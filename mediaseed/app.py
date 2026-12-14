@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import hashlib
+import hmac
 import ipaddress
 import json
 import os
@@ -156,6 +157,9 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
             token = Path(vpn_token_file).read_text().strip()
             response = await vpn_pool.request(method, "/api/integration/" + path, coalesce=method == "GET" and path == "status", json=payload if content is None else None, content=content, headers={"X-MediaSeed-Key": token})
             if response.status_code >= 400:
+                if path == "rpc" and (payload or {}).get("path") == "search/resolve" and response.status_code == 503:
+                    if response.json().get("detail") == "Torrent client rejected the request":
+                        raise HTTPException(502, "The search plugin could not prepare this result. Search again or choose another source.")
                 storage_error = "The destination's .incomplete folder is unavailable, read-only or on another filesystem"
                 if response.status_code == 409 and response.json().get("detail") == storage_error:
                     raise HTTPException(409, storage_error)
@@ -181,8 +185,11 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
             CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, csrf TEXT NOT NULL, expires REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS attempts (address TEXT PRIMARY KEY, count INTEGER NOT NULL, started REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS hub_attempts (digest TEXT PRIMARY KEY, verifier TEXT NOT NULL, expires REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS view_secret (id INTEGER PRIMARY KEY CHECK(id=1), seed BLOB NOT NULL);
+            INSERT OR IGNORE INTO view_secret(id,seed) VALUES(1,randomblob(32));
             CREATE TABLE IF NOT EXISTS hub_sessions (digest TEXT PRIMARY KEY, token TEXT NOT NULL, user_id TEXT NOT NULL);
         """)
+        view_seed = connection.execute("SELECT seed FROM view_secret WHERE id=1").fetchone()[0]
         if "language" not in {row["name"] for row in connection.execute("PRAGMA table_info(accounts)")}:
             connection.execute("ALTER TABLE accounts ADD COLUMN language TEXT NOT NULL DEFAULT 'da'")
     (data / "mediaseed.sqlite").chmod(0o600)
@@ -293,6 +300,11 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
             session = connection.execute("SELECT * FROM sessions WHERE digest=? AND expires>?", (digest, time.time())).fetchone()
             managed = connection.execute("SELECT * FROM hub_sessions WHERE digest=?", (digest,)).fetchone()
         if not session:
+            raise HTTPException(401, "Sign in required")
+        # A browser tab can outlive a session cookie replaced in another tab.
+        # Do not let the old tab paint data from a different account.
+        bound = request.headers.get("X-MediaSeed-Session", "")
+        if request.method == "GET" and bound and not secrets.compare_digest(bound.encode(), session["csrf"].encode()):
             raise HTTPException(401, "Sign in required")
         with database() as connection:
             account = connection.execute("SELECT language FROM accounts LIMIT 1").fetchone()
@@ -418,7 +430,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     @app.get("/healthz")
     def health():
-        return {"status": "healthy", "version": "0.1.48"}
+        return {"status": "healthy", "version": "0.1.49"}
 
     @app.get("/api/auth/status")
     async def status(request: Request):
@@ -470,7 +482,11 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
             local = request.headers.get("host", "").lower() == urlsplit(base).netloc.lower() and ipaddress.ip_address(urlsplit(base).hostname).is_private
         except ValueError:
             local = False
-        return {"hubHomeUrl": (hub_url if local else hub_browser_url) if hub_url else None, "managed": bool(hub_url), "themeOverride": theme_override(database, session.get("id")), "navigationOverride": navigation_override(database, session.get("id")), **{key: session[key] for key in ("csrf", "id", "username", "role", "language", "appearance", "theme") if key in session}}
+        # Separate from authentication. Only this account and role can unwrap
+        # a short-lived view in the same tab, even through an SSO redirect.
+        scope = json.dumps([hub_url, session.get("id"), session["role"]]).encode()
+        view_key = base64.b64encode(hmac.digest(view_seed, scope, "sha256")).decode()
+        return {"viewKey": view_key, "viewScope": hashlib.sha256(view_key.encode()).hexdigest()[:24], "hubHomeUrl": (hub_url if local else hub_browser_url) if hub_url else None, "managed": bool(hub_url), "themeOverride": theme_override(database, session.get("id")), "navigationOverride": navigation_override(database, session.get("id")), **{key: session[key] for key in ("csrf", "id", "username", "role", "language", "appearance", "theme") if key in session}}
 
     @app.get("/api/storage")
     def storage(session=Depends(authorized)):

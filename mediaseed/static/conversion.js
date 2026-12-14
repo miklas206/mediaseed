@@ -64,9 +64,20 @@
     }catch(error){status.textContent=error.message;}
   }
   function decorate() {
-    if(typeof appRole==='undefined'||appRole==='viewer')return;
     const toolbar=document.querySelector('#torrent-move-toolbar');
-    if(toolbar&&!toolbar.querySelector('[data-conversion-history]')){const b=button('Conversions','Konverteringer',history);b.dataset.conversionHistory='';toolbar.prepend(b);}
+    const historyButton=toolbar?.querySelector('[data-conversion-history]');
+    if(typeof appRole==='undefined'||appRole==='viewer'){
+      historyButton?.remove();
+      return;
+    }
+    const label=text('Conversions','Konverteringer');
+    if(historyButton){
+      if(historyButton.textContent!==label)historyButton.textContent=label;
+    }else if(toolbar){
+      const b=button('Conversions','Konverteringer',history);
+      b.dataset.conversionHistory='';
+      toolbar.prepend(b);
+    }
     for(const item of document.querySelectorAll('#torrents>.torrent')) {
       const menu=item.querySelector('.torrent-menu-content');if(!menu||menu.querySelector('[data-convert-video]'))continue;
       const row=torrents.find(row=>row.hash===item.dataset.hash);if(!row||row.progress!==1)continue;

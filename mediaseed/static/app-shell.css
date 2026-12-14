@@ -104,3 +104,8 @@ body { font-size: 1rem; }
 :root[data-look] #app-navigation .app-nav-icon svg.lucide { width:19px; height:19px; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; }
 
 :root[data-look="precision-terminal"] #app-navigation button:is([aria-pressed="true"],[aria-selected="true"]) { box-shadow:none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  #workspace .view:not([hidden]) { animation: seed-view-enter 140ms ease-out; }
+  @keyframes seed-view-enter { from { opacity: .8; } to { opacity: 1; } }
+}

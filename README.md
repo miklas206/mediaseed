@@ -1,5 +1,9 @@
 # MediaSeed
 
+## 0.1.49 · Tilbage til køen
+
+Ved udløb i en sikker browserfane kan den samme konto og rolle genoptage fanen, søgningen, filtrene, sidetallet og placeringen i op til 15 minutter. Visningen gemmes krypteret i fanen. Kø og VPN-status hentes på ny. Log ud for at fjerne visningen. Hvis browseren blokerer lagring eller Web Crypto, åbnes standardvisningen efter login. Brug MediaVPN 0.2.40 eller nyere for magnetlinks fra søgeplugins, der først slår en detaljeside op.
+
 ## 0.1.48 · Samme funktioner fra ny installation og opdatering
 
 Åbn **Indstillinger → Browserudvidelse** på en iPhone og følg [Userscripts-guiden](docs/safari-userscripts.md). På computer kan du fortsat hente browserpakken. **Søg torrents** bruger qBittorrents plugins via MediaVPN 0.2.39 eller nyere. Vælg en verificeret VPN-forbindelse først. Deaktiverede plugins forbliver deaktiverede. Valg af søgeresultat åbner tilføjelsesdialogen, hvor du kontrollerer placering og bekræfter. Udgivelsen samler også de eksisterende rettelser til RSS, lydspor, konvertering og upload.

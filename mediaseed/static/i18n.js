@@ -1,6 +1,9 @@
 // Account language; English source keys and Danish translations.
 (() => {
 const messages = {
+  "The search plugin could not prepare this result. Search again or choose another source.": "Søgepluginet kunne ikke klargøre dette resultat. Søg igen eller vælg en anden kilde.",
+  "Last updated at {0} · Refreshing…": "Opdateret kl. {0} · Henter nyt…",
+  "Your session expired. Sign in again to continue.": "Din session er udløbet. Log ind igen for at fortsætte.",
   "Download Safari source for Apple packaging": "Hent Safari-kilde til Apple-pakning",
   "1. Find suggestions · 2. Choose a film · 3. Add to queue": "1. Find forslag · 2. Vælg film · 3. Tilføj til kø",
   "Balanced · 30 Mbit/s": "Balance · 30 Mbit/s",

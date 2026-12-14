@@ -3,16 +3,28 @@ let csrf = '';
 let needsSetup = false;
 let torrents = [];
 let torrentPage = 1;
-const listPreferenceKey = 'mediaseed.torrent-list.v1';
+const legacyListKey = 'mediaseed.torrent-list.v1';
+let listPreferenceKey = legacyListKey;
+let signedInScope;
 function saveListPreferences() {
   try { globalThis.localStorage?.setItem(listPreferenceKey, JSON.stringify({sort: document.querySelector('#sort').value, direction: document.querySelector('#sort-direction').value, pageSize: document.querySelector('#page-size').value})); } catch {}
 }
-try {
-  const saved = JSON.parse(globalThis.localStorage?.getItem(listPreferenceKey) || '{}');
-  if (['name','progress','ratio','size','added_on','completion_on','dlspeed','upspeed','eta','seeding_time','uploaded','num_seeds','state'].includes(saved.sort)) document.querySelector('#sort').value = saved.sort;
-  if (['asc','desc'].includes(saved.direction)) document.querySelector('#sort-direction').value = saved.direction;
-  if (['10','25','50','100'].includes(saved.pageSize)) document.querySelector('#page-size').value = saved.pageSize;
-} catch {}
+async function enterView(identity) {
+  signedInScope = identity.viewScope;
+  listPreferenceKey = signedInScope ? legacyListKey + '.' + signedInScope : legacyListKey;
+  try {
+    const store = globalThis.localStorage;
+    if (signedInScope && store && store.getItem(legacyListKey) !== null) {
+      if (!store?.getItem(listPreferenceKey)) store?.setItem(listPreferenceKey, store.getItem(legacyListKey));
+      store?.removeItem(legacyListKey);
+    }
+    const saved = JSON.parse(store?.getItem(listPreferenceKey) || '{}');
+    if (['name','progress','ratio','size','added_on','completion_on','dlspeed','upspeed','eta','seeding_time','uploaded','num_seeds','state'].includes(saved.sort)) document.querySelector('#sort').value = saved.sort;
+    if (['asc','desc'].includes(saved.direction)) document.querySelector('#sort-direction').value = saved.direction;
+    if (['10','25','50','100'].includes(saved.pageSize)) document.querySelector('#page-size').value = saved.pageSize;
+  } catch {}
+  await globalThis.MediaSeedView?.enter(identity);
+}
 function sortTorrentRows(rows, key, direction) {
   const text = key === 'name' || key === 'state';
   const value = row => key === 'ratio' ? seedCreditRatio(row) : row[key];
@@ -60,9 +72,12 @@ for (const label of ['Session verification failed', 'Request address not allowed
 async function api(path, body, method, contentType = 'application/json') {
   let response;
   try {
-    response = await fetch('/api/' + path, {method: method || (body ? 'POST' : 'GET'), headers: {'Content-Type': contentType, 'X-MediaSeed-CSRF': csrf}, ...(body ? {body: contentType === 'application/json' ? JSON.stringify(body) : body} : {})});
+    response = await fetch('/api/' + path, {method: method || (body ? 'POST' : 'GET'), headers: {'Content-Type': contentType, [(method || (body ? 'POST' : 'GET')) === 'GET' ? 'X-MediaSeed-Session' : 'X-MediaSeed-CSRF']: csrf}, ...(body ? {body: contentType === 'application/json' ? JSON.stringify(body) : body} : {})});
   } catch {
     throw new Error(t('The request could not be confirmed. Check the connection. If you were adding a torrent, check Downloads before trying again.'));
+  }
+  if (response.status === 401 && globalThis.MediaSeedView?.active() && path !== 'auth/login') {
+    await globalThis.MediaSeedView.expire(path !== 'auth/logout');
   }
   let result;
   try { result = await response.json(); }
@@ -71,6 +86,8 @@ async function api(path, body, method, contentType = 'application/json') {
     throw Object.assign(new Error(label || t('The server returned an unreadable response (HTTP {0}). Reload MediaSeed. If you were adding a torrent, check Downloads before trying again.', {0: response.status})), {status: response.status});
   }
   if (!result || typeof result !== 'object') throw Object.assign(new Error(t('The server returned an unreadable response (HTTP {0}). Reload MediaSeed. If you were adding a torrent, check Downloads before trying again.', {0: response.status})), {status: response.status});
+  if (response.status === 403 && result.detail === 'MediaHub access denied' && globalThis.MediaSeedView?.active())
+    await globalThis.MediaSeedView.expire(false);
   if (!response.ok) throw Object.assign(new Error(typeof result.detail === 'string' ? result.detail : t("Check the fields and try again.")), {status: response.status});
   if((method || (body ? 'POST' : 'GET'))!=='GET' && typeof seedDetailCache!=='undefined')seedDetailCache.clear();
   return result;
@@ -256,6 +273,7 @@ function applyTorrentSnapshot(rows, request) {
   if (torrentSnapshotValid) {
     lastTorrentSample = Date.now();
     torrents = rows;
+    globalThis.MediaSeedView?.beforeRows();
     const sample = torrentTraffic();
     if (sample) transferHistory.push(sample);
     transferHistory = transferHistory.slice(-24);
@@ -265,6 +283,7 @@ function applyTorrentSnapshot(rows, request) {
     }
     for (const [hash, removal] of pendingRemovals) if (removal.confirmed && !torrents.some(row => row.hash === hash)) pendingRemovals.delete(hash);
     renderTorrents();
+    globalThis.MediaSeedView?.afterRows();
     renderTraffic(torrentTraffic()); renderTransferSummary();
   } else {
     renderTraffic();
@@ -318,6 +337,9 @@ async function refreshAuxiliary() {
 }
 async function refresh() {
   if (refreshing) return; refreshing = true;
+  if (lastTorrentSample && globalThis.MediaSeedView?.active()) {
+    document.querySelector('#count').textContent = t("Last updated at {0} · Refreshing…", {0: new Date(lastTorrentSample).toLocaleTimeString(locale())});
+  }
   const request = ++torrentListRequest;
   try {
     const snapshot = await api('dashboard');
@@ -851,7 +873,7 @@ document.querySelector('#next-page').onclick = () => {torrentPage++; renderTorre
 document.querySelector('#open-rss')?.addEventListener('click', () => document.querySelector('[data-view="feeds"]').click());
 document.querySelector('#manage-trackers').onclick = () => document.querySelector('[data-view="trackers"]').click();
 function showWorkspace() { if (appRole !== 'viewer') void loadSources('feeds').catch(() => { const preview = document.querySelector('#feed-preview'); if (preview) preview.textContent = t('Feed list unavailable'); }); const rssPanel = document.querySelector('.seed-rss'); if (rssPanel) rssPanel.hidden = appRole === 'viewer'; void refreshTrackerOverview(); document.body.classList.add('signed-in'); document.querySelector('#session-loading').hidden = true; document.querySelector('#identity').hidden = true; document.querySelector('#workspace').hidden = false; document.querySelector('#logout').hidden = false; document.querySelector('#new-torrent').hidden = appRole === 'viewer'; document.querySelector('#policy-form').hidden = appRole === 'viewer'; for (const selector of ['#feed-form', '#tracker-form', '#vpn-form']) document.querySelector(selector).hidden = appRole !== 'administrator'; for (const selector of ['[data-view="feeds"]', '[data-view="trackers"]', '[data-view="torrent-search"]']) document.querySelector(selector).hidden = appRole === 'viewer'; refresh(); }
-document.querySelector('#login').onsubmit = async event => { event.preventDefault(); const body = Object.fromEntries(new FormData(event.target)); try { if (needsSetup) { await api('auth/setup', body); needsSetup = false; } csrf = (await api('auth/login', body)).csrf; const identity = await api('auth/me'); setLanguage(identity.language || 'en'); globalThis.MediaAppTheme.applyIdentity(identity); event.target.reset(); showWorkspace(); } catch (error) { notify(error); } };
+document.querySelector('#login').onsubmit = async event => { event.preventDefault(); const body = Object.fromEntries(new FormData(event.target)); try { if (needsSetup) { await api('auth/setup', body); needsSetup = false; } csrf = (await api('auth/login', body)).csrf; const identity = await api('auth/me'); setLanguage(identity.language || 'en'); globalThis.MediaAppTheme.applyIdentity(identity); event.target.reset(); await enterView(identity); showWorkspace(); } catch (error) { notify(error); } };
 document.querySelector('#refresh').onclick = refresh;
 const addDialog = document.querySelector('#add-torrent');
 const addForm = document.querySelector('#add-torrent-form');
@@ -1122,7 +1144,7 @@ addForm.onsubmit = async event => {
   } catch (error) { retryAddDraft = true; notify(error); }
   finally { addingTorrent = false; addButton.textContent = addButtonLabel; controls.forEach((control, index) => { control.disabled = disabledStates[index]; }); updateAddStart(); if (fileMode) renderTorrentFiles(); }
 };
-document.querySelector('#logout').onclick = async () => { try { await api('auth/logout', {}); location.reload(); } catch (error) { notify(error); } };
+document.querySelector('#logout').onclick = async () => { try { await api('auth/logout', {}); globalThis.MediaSeedView?.discard(); location.reload(); } catch (error) { notify(error); } };
 setInterval(() => { if (!document.hidden && document.body.classList.contains('signed-in')) { if (!document.querySelector('#vpn').hidden) refreshVpn().catch(() => {}); if (!document.querySelector('#feeds').hidden) pollSources('feeds').catch(() => {}); refresh(); } }, 5000);
 setInterval(() => { if (!document.hidden && document.body.classList.contains('signed-in')) { if (!document.querySelector('#trackers').hidden) pollSources('trackers').catch(() => {}); else if (!document.querySelector('#downloads').hidden) void refreshTrackerOverview(); } }, 60000);
 async function initializeLogin() {
@@ -1130,15 +1152,15 @@ async function initializeLogin() {
     const status = await api('auth/status'); needsSetup = status.needsSetup;
     if (status.managed) {
       document.querySelector('#login').hidden = true;
-      try { const identity = await api('auth/me'); setLanguage(identity.language || 'en'); globalThis.MediaAppTheme.applyIdentity(identity); csrf = identity.csrf; appRole = identity.role || 'administrator'; showWorkspace(); }
+      try { const identity = await api('auth/me'); setLanguage(identity.language || 'en'); globalThis.MediaAppTheme.applyIdentity(identity); csrf = identity.csrf; appRole = identity.role || 'administrator'; await enterView(identity); showWorkspace(); }
       catch (error) { if (error.status === 401) location.replace(status.loginUrl); else notify(error); }
       return;
     }
     document.querySelector('#session-loading').hidden = true; document.querySelector('#identity').hidden = false;
     document.querySelector('#identity-title').textContent = needsSetup ? t("A fresh start.") : t("Welcome back.");
-    document.querySelector('#identity-subtitle').textContent = needsSetup ? t("Create your local MediaSeed administrator.") : t("Sign in to MediaSeed.");
+    document.querySelector('#identity-subtitle').textContent = globalThis.MediaSeedView?.returning() ? t("Your session expired. Sign in again to continue.") : needsSetup ? t("Create your local MediaSeed administrator.") : t("Sign in to MediaSeed.");
     document.querySelector('#login-submit').textContent = needsSetup ? t("Create administrator") : t("Sign in");
-    if (!needsSetup) { try { const identity = await api('auth/me'); setLanguage(identity.language || 'en'); globalThis.MediaAppTheme.applyIdentity(identity); csrf = identity.csrf; appRole = identity.role || 'administrator'; showWorkspace(); } catch {} }
+    if (!needsSetup) { try { const identity = await api('auth/me'); setLanguage(identity.language || 'en'); globalThis.MediaAppTheme.applyIdentity(identity); csrf = identity.csrf; appRole = identity.role || 'administrator'; await enterView(identity); showWorkspace(); } catch {} }
   } catch (error) { notify(error); }
 }
 void initializeLogin();
@@ -1150,7 +1172,14 @@ let refreshingPreferences = false;
 async function refreshAccountPreferences() {
   if (refreshingPreferences || document.hidden || document.querySelector('#workspace').hidden) return;
   refreshingPreferences = true;
-  try { const identity = await api('auth/me'); setLanguage(identity.language || 'en'); globalThis.MediaAppTheme.applyIdentity(identity); } catch {} finally { refreshingPreferences = false; }
+  try {
+    const identity = await api('auth/me');
+    if (signedInScope && signedInScope !== identity.viewScope) {
+      await globalThis.MediaSeedView?.expire(false);
+      return;
+    }
+    setLanguage(identity.language || 'en'); globalThis.MediaAppTheme.applyIdentity(identity);
+  } catch {} finally { refreshingPreferences = false; }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshAccountPreferences(); });
 window.addEventListener('focus', () => { void refreshAccountPreferences(); });
