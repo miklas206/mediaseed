@@ -36,5 +36,5 @@
  new MutationObserver(schedule).observe(root,{attributes:true,attributeFilter:['style','class','data-look','data-appearance-mode','data-theme']});
  // Only added nodes can introduce navigation or logos; updates are idempotent.
  if(!document.getElementById('root'))new MutationObserver(records=>{if(records.some(r=>r.addedNodes.length))schedule();}).observe(document.body,{childList:true,subtree:true});
- globalThis.MediaBrandIcons={update,draw,nav};schedule();
+ globalThis.MediaBrandIcons={update,draw,nav};update();
 })();

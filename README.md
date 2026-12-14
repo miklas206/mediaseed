@@ -1,5 +1,9 @@
 # MediaSeed
 
+## 0.1.48 · Samme funktioner fra ny installation og opdatering
+
+Åbn **Indstillinger → Browserudvidelse** på en iPhone og følg [Userscripts-guiden](docs/safari-userscripts.md). På computer kan du fortsat hente browserpakken. **Søg torrents** bruger qBittorrents plugins via MediaVPN 0.2.39 eller nyere. Vælg en verificeret VPN-forbindelse først. Deaktiverede plugins forbliver deaktiverede. Valg af søgeresultat åbner tilføjelsesdialogen, hvor du kontrollerer placering og bekræfter. Udgivelsen samler også de eksisterende rettelser til RSS, lydspor, konvertering og upload.
+
 ## 0.1.47 · Fælles topbjælke og sidefod
 
 MediaSeeds hovedside og udvidelsesguide bruger MediaHubs ramme. Begge viser appens kørende version og har samme returvej til den tilknyttede Hub.

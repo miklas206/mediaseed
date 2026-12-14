@@ -19,6 +19,7 @@ from mediaseed.conversion_naming import output_name
 from mediaseed.conversion_decoder import select_decoder
 from mediaseed.conversion_options import options_dict
 from mediaseed.conversion_media import command, probe, restore_flags, validate, video
+from mediaseed.conversion_audio import append_ac3
 
 STOP = threading.Event()
 
@@ -39,7 +40,8 @@ def contained(path, roots):
 
 def process(queue, job, roots):
     identifier = job['id']
-    options=options_dict(job.get('options'))
+    base_options=options_dict(job.get('options'))
+    ac3=job.get('audioAc3',False)
     if not re.fullmatch('[a-f0-9]{32}', identifier): raise ValueError('Invalid identity')
     work, source = Path(job['work']), Path(job['source'])
     if (job['bitrate'] not in (20,30,40) or not contained(source, roots)
@@ -59,6 +61,8 @@ def process(queue, job, roots):
     result.mkdir(exist_ok=True)
     for index, entry in enumerate(job['files']):
         from mediaseed.moves import file_path
+        options={**base_options}
+        if 'audioTracks' in entry:options.update(audio='tracks',audio_tracks=entry['audioTracks'])
         current_file=entry['name'];metrics={}
         original = file_path(source, entry['name'])
         if fingerprint(original) != entry['identity']: raise ValueError('Original changed')
@@ -66,7 +70,7 @@ def process(queue, job, roots):
         target.parent.mkdir(parents=True, exist_ok=True)
         before = probe(original)
         if target.exists():
-            validate(before, probe(target),options=options);continue
+            validate(before, probe(target),options=options,ac3=ac3);continue
         if cancelled(): break
         partial = work/('partial-'+str(index)+'.mkv')
         partial.unlink(missing_ok=True)
@@ -98,8 +102,11 @@ def process(queue, job, roots):
             if cancelled(): break
             if child.returncode != 0: raise ValueError('Encoding failed')
         status('verifying', 100*(index+.9)/len(job['files']))
+        if ac3:
+            append_ac3(before,partial,options,cancelled)
+            if cancelled():break
         restore_flags(before, partial,options=options)
-        validate(before, probe(partial),options=options)
+        validate(before, probe(partial),options=options,ac3=ac3)
         if fingerprint(original) != entry['identity']: raise ValueError('Original changed')
         partial.rename(target)
     if cancelled():
@@ -119,21 +126,25 @@ def process(queue, job, roots):
     identities = {output_name(f): fingerprint(file_path(result, output_name(f))) for f in job['files']}
     if sum(v[0] for v in identities.values()) >= job['originalBytes']:
         raise ValueError('The converted result does not save space')
-    atomic(result/'.mediaseed-converted.json', {'id':identifier, 'verified':True, 'files':list(identities), 'identities':identities, 'companionIdentities':companions, 'bitrate':job['bitrate'],'options':options})
+    atomic(result/'.mediaseed-converted.json', {'id':identifier, 'verified':True, 'files':list(identities), 'identities':identities, 'companionIdentities':companions, 'bitrate':job['bitrate'],'options':base_options,'audioAc3':ac3})
     status('ready',100)
 
 
-def gpu_test():
-    with tempfile.TemporaryDirectory() as folder:
+def gpu_test(scratch=None):
+    # Test on the writable queue filesystem; /tmp is a small hardened tmpfs.
+    with tempfile.TemporaryDirectory(dir=scratch) as folder:
         original, target = Path(folder)/'source.mkv', Path(folder)/'result.mkv'
-        subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=s=256x144:r=24:d=0.5','-c:v','ffv1',str(original)],check=True,capture_output=True,timeout=30)
+        subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=s=256x144:r=24:d=0.5','-f','lavfi','-i','sine=duration=0.5','-c:v','ffv1','-c:a','pcm_s16le',str(original)],check=True,capture_output=True,timeout=30)
         subprocess.run(command(original,target,20,probe(original)),check=True,capture_output=True,timeout=60)
+        restore_flags(probe(original),target)
         validate(probe(original),probe(target))
         # A compressed HEVC input is needed to exercise NVDEC, not just NVENC.
         decoded=Path(folder)/'nvdec.mkv'
         before=probe(target)
         subprocess.run(command(target,decoded,20,before),check=True,capture_output=True,timeout=60)
-        validate(before,probe(decoded))
+        append_ac3(before,decoded)
+        restore_flags(before,decoded)
+        validate(before,probe(decoded),ac3=True)
 
 
 def main():
@@ -143,13 +154,13 @@ def main():
     for sig in (signal.SIGTERM,signal.SIGINT): signal.signal(sig, lambda *_: STOP.set())
     with (queue/'worker.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        try: gpu_test();ready=True
+        try: gpu_test(queue);ready=True
         except Exception:
             logging.exception('NVIDIA HEVC readiness test failed')
             ready=False
         def heartbeat():
             while not STOP.is_set():
-                atomic(queue/'worker.json', {'at':time.time(),'ready':ready,'capabilities':['conversion-options-v1']})
+                atomic(queue/'worker.json', {'at':time.time(),'ready':ready,'capabilities':['conversion-options-v1','conversion-audio-v2']})
                 STOP.wait(5)
         threading.Thread(target=heartbeat,daemon=True).start()
         def analysis():

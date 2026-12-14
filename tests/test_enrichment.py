@@ -381,7 +381,9 @@ def test_manual_refresh_respects_tracker_scope(tmp_path):
     cache.accounts = lambda kind: [ACCOUNT, other]
     cache.enrichment.save(HASH, other, {'search': 5})
     async def scenario():
-        assert await cache.refresh({'hash': HASH, 'name': 'Test', 'tracker': 'https://foreign.invalid/announce'}) == 'unavailable'
+        assert await cache.refresh({'hash': HASH, 'name': 'Test', 'tracker': 'https://foreign.invalid/announce'}) == 'queued'
+        # Public artwork is independent; foreign trackers never acquire API jobs.
+        assert cache.enrichment.load(HASH, other) == {'search': 5}
         assert await cache.refresh({'hash': HASH, 'name': 'Test', 'tracker': 'https://t.nordicbytes.org/secret'}) == 'queued'
         assert cache.enrichment.load(HASH, other) == {'search': 5}
     asyncio.run(scenario())

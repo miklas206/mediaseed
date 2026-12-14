@@ -51,6 +51,9 @@ def test_existing_converted_video_is_not_copied_or_overwritten(tmp_path,monkeypa
    monkeypatch.setattr(helper,'automatic_release',lambda *a,**k:([],'p2p',{'rule':'1.9','status':'ok','text':'Synthetic verified release'},[]))
   preview=c.post('/api/upload/description/preview',json=body)
   assert preview.status_code==200,preview.text
+  if scenario=='credited':
+   assert '.x265.' in preview.json()['releaseTitle']
+   assert next(t for t in preview.json()['observedVideos'][0]['technical'] if t['@type']=='Video')['Format']=='HEVC'
   assert '20.00 Mbit/s' in preview.json()['description'] and '24.00 Mbit/s' in preview.json()['nfo']
   if scenario=='folder_collision':
    # Exercise the guarded edit directly with a known existing destination.
@@ -99,6 +102,8 @@ def test_existing_converted_video_is_not_copied_or_overwritten(tmp_path,monkeypa
   current=next(j for j in manager.records() if j['id']==job['id']);assert current['files'][0]['output']==final.name
   if scenario=='credited':
    assert result['readyForReview'] and result['conversionProof']['id']==job['id']
+   assert '.x265.' in final.name
+   assert result['releaseName']==preview.json()['releaseTitle']
    rule=next(c for c in result['checks'] if c['rule']=='1.4 MDTECH');assert rule['status']=='ok'
    original_payload=(final.read_bytes(),nfo.read_bytes(),torrent.content)
    from mediaseed.upload_nfo_repair import original_file_text

@@ -60,6 +60,8 @@ class Covers:
         self.recovery_needed = lambda torrents: {}
         self.username = username or (lambda identifier: None)
         self.enrichment = Enrichment(self)
+        from mediaseed.public_covers import PublicCovers
+        self.public = PublicCovers(self)
 
     def remember(self, identifier, account, attributes):
         if str(attributes.get("info_hash", "")).lower() != identifier.lower():
@@ -98,8 +100,6 @@ class Covers:
     async def tick(self):
         async with self.lock:
             accounts = self.accounts("trackers")[:10]
-            if not accounts:
-                return
             response = await self.qbit("/api/v2/torrents/info", payload={"limit": 500})
             torrents = response.json()
             if not isinstance(torrents, list):
@@ -130,10 +130,11 @@ class Covers:
                           or needed.get(str(row["hash"]).lower(), True)]
             await self.enrichment.run(candidates, accounts)
             self.pending = {key: value for key, value in self.pending.items() if key not in observed}
+            await self.public.run([row for row in torrents if isinstance(row, dict)])
             self.cleanup()
 
     def enqueue(self, identifier, name):
-        if not self.accounts("trackers") or self.path(identifier) is None or not isinstance(name, str) or not name.strip():
+        if self.path(identifier) is None or not isinstance(name, str) or not name.strip():
             return False
         if time.monotonic() - self.checked.get(identifier, -1000) < 300:
             return False
@@ -146,7 +147,7 @@ class Covers:
         identifier = torrent["hash"].lower()
         accounts = matching_accounts(self.accounts("trackers")[:10], torrent.get("tracker"))
         if not accounts:
-            return "unavailable"
+            return "queued" if self.public.request_refresh(torrent) else "cooldown"
         async with self.lock:
             if len(self.pending) >= 100 and identifier not in self.pending:
                 return "busy"

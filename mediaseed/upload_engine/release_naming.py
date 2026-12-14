@@ -161,6 +161,13 @@ def release_title(body, videos, metadata=None):
         tokens.extend(dynamic_range_tags(videos))
         tokens.append({'x265': 'HEVC', 'x264': 'AVC'}.get(codec, codec))
     else:
+        # NordicBytes staff's corrected encode naming uses x265. Scope this
+        # convention to our conversion-only workflow, whose preparation verifies
+        # the conversion receipt. Keep observed codec/encoder metadata untouched.
+        if (codec == 'HEVC' and getattr(body, 'profile', '') == 'nordicbytes'
+                and body.media_mode == 'in_place'
+                and getattr(body, 'release_owner', 'self') == 'self'):
+            codec = 'x265'
         tokens.append(codec)
         tokens.extend(dynamic_range_tags(videos))
     tokens.extend(audio_tokens(videos))

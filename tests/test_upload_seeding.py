@@ -225,3 +225,105 @@ def test_manual_seed_add_uses_supported_mediavpn_upload_parameters(tmp_path):
         assert not any(path.endswith('/start') for path,_,_ in f.state['calls'])
         await f.bridge.close()
     asyncio.run(run())
+
+
+@pytest.mark.parametrize('envelope', ['wrapped', 'root'])
+def test_page_link_accepts_tracker_detail_envelopes_and_tab_anchor(tmp_path,envelope):
+    async def run():
+        f=setup(tmp_path)
+        async def tracker(account,path,method='GET',**kwargs):
+            assert method=='GET'
+            if path=='/api/torrents/123':
+                row={'id':'123','attributes':{'download_link':'https://nordicbytes.org/torrents/download/123.synthetic'}}
+                return httpx.Response(200,json={'data':row} if envelope=='wrapped' else row)
+            assert path=='/torrents/download/123.synthetic'
+            return httpx.Response(200,content=f.canonical)
+        f.bridge.tracker_request=tracker
+        result=await f.manager.enqueue(IDENTIFIER,ACCOUNT,'https://nordicbytes.org/torrents/123/?tab=mediainfo#media-info',None)
+        assert result['status']=='queued' and result['url']=='https://nordicbytes.org/torrents/123'
+        await f.bridge.close()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize('change',['none','changed','legacy','wrong-torrent'])
+def test_new_hash_receipt_skips_only_redundant_check(tmp_path,change):
+    from mediaseed.upload_hash_proof import verified_torrent
+    async def run():
+        f=setup(tmp_path)
+        folder=f.video.parent
+        content,proof=verified_torrent(make_torrent,[(f.video,f.video.name),(folder/'Movie.nfo','Movie.nfo')],folder.name,'https://t.nordicbytes.org/announce/synthetic-passkey')
+        f.job['hashProof']=proof
+        if change=='legacy':f.job.pop('hashProof')
+        if change=='changed':
+            stat=f.video.stat();f.video.write_bytes(b'x'*stat.st_size)
+            import os
+            os.utime(f.video,ns=(stat.st_atime_ns,stat.st_mtime_ns))
+        if change=='wrong-torrent':proof['torrentSha256']='0'*64
+        original=f.qbit
+        async def qbit(path,method='GET',payload=None,files=None):
+            response=await original(path,method,payload,files)
+            if path.endswith('/add') and payload.get('skip_checking')=='true':f.state['row'].update(state='stoppedUP',progress=1)
+            return response
+        f.manager.qbit=qbit
+        await f.manager.enqueue(IDENTIFIER,ACCOUNT,'',f.canonical)
+        for _ in range(6):await f.manager.tick()
+        adds=[data for path,_,data in f.state['calls'] if path.endswith('/add')]
+        rechecks=[path for path,_,_ in f.state['calls'] if path.endswith('/recheck')]
+        if change=='none':
+            assert adds[0]['skip_checking']=='true' and not rechecks
+            assert f.manager.read(IDENTIFIER)['status']=='waiting_vpn'
+            assert not any(path.endswith('/start') for path,_,_ in f.state['calls'])
+            f.state['vpn']=True
+            await f.manager.tick();await f.manager.tick()
+            assert f.manager.read(IDENTIFIER)['status']=='seeding'
+        else:
+            assert 'skip_checking' not in adds[0] and rechecks
+        await f.bridge.close()
+    asyncio.run(run())
+
+
+def test_prepared_torrent_is_default_and_never_calls_tracker(tmp_path):
+    from mediaseed.upload_hash_proof import verified_torrent
+    async def run():
+        f=setup(tmp_path)
+        content,proof=verified_torrent(make_torrent,[(f.video,f.video.name),(f.video.with_suffix('.nfo'),'Movie.nfo')],f.video.parent.name,'https://t.nordicbytes.org/announce/synthetic-passkey')
+        f.job['hashProof']=proof
+        async def no_tracker(*args,**kwargs):pytest.fail('Prepared torrent must not call tracker')
+        f.bridge.tracker_request=no_tracker
+        result=await f.manager.enqueue(IDENTIFIER,ACCOUNT,'',None)
+        assert result['status']=='queued' and f.manager.read(IDENTIFIER)['hashProofVerified']
+        assert (f.manager.root/(IDENTIFIER+'.torrent')).read_bytes()==content
+        await f.bridge.close()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize('problem',['legacy','changed'])
+def test_prepared_torrent_requires_current_hash_proof(tmp_path,problem):
+    from mediaseed.upload_hash_proof import verified_torrent
+    async def run():
+        f=setup(tmp_path)
+        _,proof=verified_torrent(make_torrent,[(f.video,f.video.name),(f.video.with_suffix('.nfo'),'Movie.nfo')],f.video.parent.name,'https://t.nordicbytes.org/announce/synthetic-passkey')
+        if problem=='changed':
+            f.job['hashProof']=proof
+            f.video.write_bytes(b'x'*f.video.stat().st_size)
+        with pytest.raises(HTTPException) as error:
+            await f.manager.enqueue(IDENTIFIER,ACCOUNT,'',None)
+        assert error.value.status_code==409 and not f.state['calls']
+        await f.bridge.close()
+    asyncio.run(run())
+
+
+def test_client_rejecting_fast_seed_does_not_trigger_full_recheck(tmp_path):
+    from mediaseed.upload_hash_proof import verified_torrent
+    async def run():
+        f=setup(tmp_path)
+        _,proof=verified_torrent(make_torrent,[(f.video,f.video.name),(f.video.with_suffix('.nfo'),'Movie.nfo')],f.video.parent.name,'https://t.nordicbytes.org/announce/synthetic-passkey')
+        f.job['hashProof']=proof
+        # This synthetic client deliberately ignores skip_checking and remains 0%.
+        await f.manager.enqueue(IDENTIFIER,ACCOUNT,'',f.canonical)
+        for _ in range(6):await f.manager.tick()
+        value=f.manager.read(IDENTIFIER)
+        assert value['status']=='failed' and 'ingen ny filkontrol' in value['message']
+        assert not any(path.endswith('/recheck') or path.endswith('/start') for path,_,_ in f.state['calls'])
+        await f.bridge.close()
+    asyncio.run(run())

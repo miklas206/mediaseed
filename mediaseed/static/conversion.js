@@ -58,7 +58,7 @@
         event.preventDefault();const indexes=chosen.filter(input=>input.checked).map(input=>Number(input.value));
         if(!indexes.length){feedback.textContent=text('Choose at least one video','Vælg mindst én video');return;}
         start.disabled=true;
-        try{await api('conversions',{torrent_hash:row.hash,indexes,bitrate:Number(rate.value),location:location.value,folder:folder.value,release_tag:tag.value,options:options.value()});await history();}
+        try{await api('conversions',{torrent_hash:row.hash,indexes,bitrate:Number(rate.value),location:location.value,folder:folder.value,release_tag:tag.value,options:options.value()});await history();window.dispatchEvent(new Event('conversion-queued'));}
         catch(error){feedback.textContent=error.message;start.disabled=!featureReady(worker);}
       };
     }catch(error){status.textContent=error.message;}

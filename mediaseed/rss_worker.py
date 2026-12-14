@@ -128,16 +128,39 @@ class RssWorker:
                     self.reports[feed["id"]] = "Afventer VPN eller gyldige feedposter"
 
     async def process(self, feed, items):
-        if urlsplit(feed["url"]).netloc != "nordicbytes.org":
+        second_id = self.second_id(feed)
+        sources = [(feed["id"], feed["url"])]
+        if feed.get("second_url"):
+            sources.append((second_id, feed["second_url"]))
+        elif "MediaSeed-RSS-" + second_id in items:
+            await self.qbit("/api/v2/rss/removeItem", "POST", {"path": "MediaSeed-RSS-" + second_id})
+        reports = []
+        for source_id, url in sources:
+            try:
+                await self.process_source(feed, items, source_id, url)
+            except Exception:
+                if len(sources) == 1:
+                    raise
+                self.reports[feed["id"]] = "Afventer VPN eller gyldige feedposter"
+            reports.append(self.reports.get(feed["id"], ""))
+        self.reports[feed["id"]] = " · ".join(dict.fromkeys(reports))
+
+    @staticmethod
+    def second_id(feed):
+        return feed.get("second_id") or hashlib.sha256(("rss-2:" + feed["id"]).encode()).hexdigest()[:24]
+
+    async def process_source(self, feed, items, source_id, url):
+        if urlsplit(url).netloc != "nordicbytes.org":
             self.reports[feed["id"]] = "Kun NordicBytes-feeds er aktiveret endnu"
             return
         destination = self.destination(feed)
-        item_path = "MediaSeed-RSS-" + feed["id"]
+        item_path = "MediaSeed-RSS-" + source_id
         item = items.get(item_path)
         if not isinstance(item, dict):
             configured = {"MediaSeed-RSS-" + row["id"] for row in self.rows("feeds")}
+            configured.update("MediaSeed-RSS-" + self.second_id(row) for row in self.rows("feeds") if row.get("second_url"))
             stale = [path for path, row in items.items()
-                     if isinstance(row, dict) and row.get("url") == feed["url"]
+                     if isinstance(row, dict) and row.get("url") == url
                      and re.fullmatch(r"MediaSeed-RSS-[a-f0-9]{24}", path)
                      and path not in configured]
             if stale:
@@ -150,10 +173,10 @@ class RssWorker:
                 raise ValueError("Invalid client categories")
             if item_path not in categories:
                 await self.qbit("/api/v2/torrents/createCategory", "POST", {"category": item_path, "savePath": destination})
-            await self.qbit("/api/v2/rss/addFeed", "POST", {"url": feed["url"], "path": item_path})
+            await self.qbit("/api/v2/rss/addFeed", "POST", {"url": url, "path": item_path})
             self.reports[feed["id"]] = "Feed oprettet i VPN-klienten; afventer poster"
             return
-        if item.get("url") != feed["url"]:
+        if item.get("url") != url:
             await self.qbit("/api/v2/rss/removeItem", "POST", {"path": item_path})
             self.reports[feed["id"]] = "Feedadresse ændret; synkroniserer"
             return
@@ -178,7 +201,7 @@ class RssWorker:
             address = urlsplit(link)
             if address.scheme != "https" or address.netloc != "nordicbytes.org" or not re.match(r"^/torrents?/download/[^/]+", address.path) or address.fragment:
                 continue
-            token = hashlib.sha256((feed["id"] + "\n" + str(article.get("id", "")) + "\n" + link).encode()).hexdigest()
+            token = hashlib.sha256((source_id + "\n" + str(article.get("id", "")) + "\n" + link).encode()).hexdigest()
             with self.database() as connection:
                 if connection.execute("SELECT 1 FROM rss_history WHERE token=?", (token,)).fetchone():
                     self.observe(feed, observation, article, 'already_processed')

@@ -15,4 +15,85 @@
 .conversion-panel-action{margin-left:auto;font-size:.85rem;font-weight:400;color:var(--muted,#9aafbd);white-space:nowrap}
 .conversion-panel:not([open]) .when-open,.conversion-panel[open] .when-closed{display:none}
 
-.conversion-mux-dialog .conversion-remove-confirm{display:flex;align-items:flex-start;gap:.7rem}.conversion-mux-dialog .conversion-remove-confirm input{width:auto;flex:none;margin-top:.3rem}
+.media-conversion-dialog fieldset{min-width:0}.media-conversion-dialog fieldset legend,.media-conversion-dialog .conversion-option-check span{overflow-wrap:anywhere}.media-conversion-dialog fieldset[hidden]{display:none}
+
+/* Compact conversion workspace: one task at a time, five results per page. */
+#conversions{gap:.85rem}#conversions p{margin:.4rem 0}#conversions h2{margin:0 0 .5rem}
+#conversions [hidden]{display:none!important}
+#conversions .conversion-summary .workspace-card{padding:.65rem .9rem;gap:.15rem}
+#conversions .conversion-summary strong{font-size:1.25rem}
+.conversion-navigation{display:flex;gap:.5rem;flex-wrap:wrap}
+.conversion-navigation button{flex:1;min-height:44px}
+.conversion-navigation button[aria-pressed=true]{border-color:var(--accent,#edc46c);background:var(--accent,#edc46c);color:var(--bg,#101b26);font-weight:700}
+.conversion-navigation span{font-variant-numeric:tabular-nums;margin-left:.3rem}
+#conversions .conversion-advice-controls{gap:.75rem;margin-top:.8rem}
+.conversion-advice-controls label{flex:1;min-width:170px}
+.conversion-advice-controls input,.conversion-advice-controls select{width:100%;min-width:0}
+#conversion-queue-selected{max-width:100%;white-space:normal;flex:1}
+#conversions .conversion-advice-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 0}
+.conversion-advice-info{min-width:0;flex:1}.conversion-advice-row>button{flex:none}
+#conversions .conversion-advice-row summary,#conversions .conversion-job-details summary{font-size:.85rem;font-weight:400;color:var(--muted,#9aafbd);min-height:28px}
+#conversions .conversion-job{padding:.75rem 0}#conversions .conversion-job h3{font-size:1rem}
+.conversion-job-details{margin:.5rem 0}.conversion-help{border-top:1px solid var(--border,#36574e);padding-top:1rem;margin-top:1rem}
+.conversion-help p{max-width:85ch}.conversion-pagination{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.75rem 0}
+.conversion-pagination span{font-size:.85rem;text-align:center}.conversion-pagination button{min-height:44px}
+.conversion-history-tools{display:flex;align-items:center;gap:1rem;margin:.5rem 0}
+.conversion-advanced>summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600}
+.media-conversion-dialog .conversion-advanced fieldset{margin-top:.75rem}
+@media(max-width:650px){
+ .conversion-navigation{gap:.35rem}.conversion-navigation button{padding:.6rem .4rem;font-size:.85rem}
+ #conversions .conversion-advice-controls{display:grid;grid-template-columns:1fr}
+ #conversions .conversion-advice-row{flex-wrap:wrap;gap:.5rem}.conversion-advice-info{flex-basis:100%}
+ #conversions .conversion-advice-row>button{margin-left:1.75rem}
+ .conversion-history-tools{flex-wrap:wrap;gap:.25rem}
+}
+#conversions .conversion-navigation{margin:0;padding:0;border:0}
+#conversions .conversion-pagination{padding:0;border:0}
+#conversions .conversion-pick{min-height:28px;color:var(--text)}
+#conversions .conversion-pick input{min-height:18px;width:18px;height:18px;padding:0;margin:0}
+#conversions .conversion-summary .workspace-card{min-height:0}
+@media(max-width:650px){
+ #conversions .conversion-summary .workspace-card{display:flex;justify-content:space-between;align-items:center;padding:.5rem .65rem;gap:.4rem}
+ #conversions .conversion-summary .workspace-card span{font-size:.75rem}
+ #conversions .conversion-summary strong{font-size:1rem;white-space:nowrap}
+}
+
+#conversions #conversion-mux-panel{margin-top:1rem}#conversions #conversion-mux-recommendations .conversion-advice-row{display:block}
+
+/* Status overview and compact rows, with secondary details below the actions. */
+#conversions .conversion-history-filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.65rem;margin:1rem 0}
+#conversions .conversion-status-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:.3rem;text-align:left;padding:.8rem;border:1px solid var(--border);border-top:3px solid currentColor;border-radius:10px;background:var(--surface);min-height:105px;font-size:.85rem;line-height:1.35}
+#conversions .conversion-status-card strong{font-size:1.7rem;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--text)}
+#conversions .conversion-status-card small{font-size:.72rem;color:var(--muted)}
+#conversions .conversion-status-card[aria-pressed=true]{background:var(--surface);color:var(--text);outline:2px solid var(--accent);outline-offset:2px;border-color:var(--accent)}
+#conversions .conversion-status-card:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+#conversions .conversion-status-card[data-history-filter=all]{grid-column:1/-1;min-height:38px;flex-direction:row;align-items:center;justify-content:flex-start;gap:.6rem;border:1px solid var(--border);padding:.4rem .65rem;justify-self:start}
+#conversions .conversion-status-card[data-history-filter=all] strong{font-size:.9rem}
+#conversions .conversion-status-card[data-history-filter=all] small{display:none}
+#conversions .conversion-history-pending{color:var(--warning,#e5ad56)}
+#conversions .conversion-history-discarded{color:var(--muted)}
+#conversions .conversion-history-row{display:flex;flex-direction:column;gap:.4rem;padding:1rem 0}
+.conversion-job-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;min-width:0}
+#conversions .conversion-job-heading h3{min-width:0;font-size:.92rem;line-height:1.5;margin:0}
+#conversions .conversion-job-heading .conversion-history-badge{flex:none;margin:0;white-space:nowrap;font-size:.72rem}
+#conversions .conversion-history-row .conversion-job-actions{gap:.5rem}
+#conversions .conversion-history-row .conversion-job-actions button{min-height:38px;padding:.4rem .7rem;font-size:.82rem}
+#conversions .conversion-history-row .conversion-job-details{order:5;margin:0}
+#conversions .conversion-history-row .conversion-discard{margin-left:auto}
+#conversions .conversion-history-tools{border-top:1px solid var(--border);padding-top:.75rem;margin-top:1rem;font-size:.8rem}
+#conversions .conversion-history-tools button{font-size:.8rem}
+#conversions .conversion-history-help{font-size:.75rem;max-width:95ch;margin-top:1rem}
+@media(max-width:900px){#conversions .conversion-history-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){
+ #conversions .conversion-history-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+ #conversions .conversion-status-card{min-height:94px;padding:.65rem;font-size:.8rem}
+ #conversions .conversion-status-card strong{font-size:1.4rem}
+ .conversion-job-heading{flex-direction:column;gap:.35rem}
+ #conversions .conversion-history-row .conversion-discard{margin-left:0}
+ #conversions .conversion-history-row .conversion-job-actions button{min-height:44px}
+}
+
+#conversions .conversion-history-badge{display:inline-block;padding:.2rem .5rem;border:1px solid currentColor;border-radius:5px;font-size:.8rem}
+#conversions .conversion-history-removed{color:var(--healthy,#43d39b)}
+#conversions .conversion-history-kept{color:var(--muted,#94a5bc)}
+#conversions .conversion-history-issues{color:var(--danger,#fa7c87)}

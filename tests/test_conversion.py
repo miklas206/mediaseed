@@ -28,7 +28,7 @@ def setup(tmp_path):
     (release/'Film.mkv').write_bytes(b'x'*1000)
     (release/'Film.da.srt').write_bytes(b'subtitle original')
     queue=tmp_path/'queue';queue.mkdir()
-    atomic(queue/'worker.json',{'ready':True,'at':time.time()})
+    atomic(queue/'worker.json',{'ready':True,'at':time.time(),'capabilities':['conversion-options-v1','conversion-audio-v2']})
     @contextmanager
     def database():
         with sqlite3.connect(tmp_path/'jobs.db') as db:yield db
@@ -69,7 +69,7 @@ def result(manager,queue,size=400):
     record=manager.records()[0];out=Path(record['work'])/'result';out.mkdir()
     video=out/output_name(record['files'][0]);video.parent.mkdir();video.write_bytes(b'y'*size)
     subtitle=out/record['companions'][0].get('output', 'Release/Film.da.srt');subtitle.write_bytes(b'subtitle original')
-    atomic(out/'.mediaseed-converted.json',{'id':record['id'],'verified':True,'files':[video.relative_to(out).as_posix()],
+    atomic(out/'.mediaseed-converted.json',{'id':record['id'],'verified':True,'audioAc3':record.get('audioAc3',False),'files':[video.relative_to(out).as_posix()],
         'identities':{video.relative_to(out).as_posix():fingerprint(video)},'companionIdentities':{subtitle.relative_to(out).as_posix():fingerprint(subtitle)}})
     atomic(queue/(record['id']+'.status.json'),{'id':record['id'],'state':'ready','progress':100})
     return record,out
@@ -110,7 +110,7 @@ def test_unready_space_incomplete_unsafe_and_duplicate_requests_fail_closed(setu
     atomic(queue/'worker.json',{'ready':True,'at':0})
     with pytest.raises(HTTPException):asyncio.run(manager.create(choice()))
     assert not manager.records()
-    atomic(queue/'worker.json',{'ready':True,'at':time.time()})
+    atomic(queue/'worker.json',{'ready':True,'at':time.time(),'capabilities':['conversion-options-v1','conversion-audio-v2']})
     with pytest.raises(HTTPException):asyncio.run(manager.create(choice(indexes=[0,0])))
     with pytest.raises(HTTPException):asyncio.run(manager.create(choice(folder='Release')))
     row['progress']=.5
@@ -197,7 +197,7 @@ def test_cancelled_legacy_nested_job_is_acknowledged_without_retry_loop(setup,mo
     atomic(queue/(record['id']+'.cancel'),{'id':record['id']})
     stop=threading.Event()
     monkeypatch.setattr(worker,'STOP',stop)
-    monkeypatch.setattr(worker,'gpu_test',lambda:None)
+    monkeypatch.setattr(worker,'gpu_test',lambda *args:None)
     monkeypatch.setattr(worker.threading,'Thread',Mock())
     monkeypatch.setenv('MEDIASEED_CONVERSION_QUEUE',str(queue))
     monkeypatch.setenv('MEDIASEED_CONVERSION_ROOTS',json.dumps([str(root)]))
@@ -275,7 +275,7 @@ def test_worker_dispatches_queue_in_creation_order_not_uuid_order(tmp_path,monke
         atomic(queue/(ident+'.request.json'),{'id':ident,'created':created})
     processed=[];stop=threading.Event()
     monkeypatch.setattr(worker,'STOP',stop)
-    monkeypatch.setattr(worker,'gpu_test',lambda:None)
+    monkeypatch.setattr(worker,'gpu_test',lambda *args:None)
     monkeypatch.setattr(worker.threading,'Thread',Mock())
     monkeypatch.setenv('MEDIASEED_CONVERSION_QUEUE',str(queue))
     monkeypatch.setenv('MEDIASEED_CONVERSION_ROOTS','[]')
@@ -320,9 +320,10 @@ def test_advice_accepts_real_url_query_values_and_returns_numeric_target(tmp_pat
 
 def test_explicit_options_require_new_worker_and_preserve_legacy_jobs(setup):
     manager,root,queue,*_=setup
+    atomic(queue/'worker.json',{'ready':True,'at':time.time(),'capabilities':['conversion-options-v1']})
     with pytest.raises(HTTPException,match='409'):asyncio.run(manager.create(choice(options={'dolby_vision':False})))
     assert not manager.records()
-    atomic(queue/'worker.json',{'ready':True,'at':time.time(),'capabilities':['conversion-options-v1']})
+    atomic(queue/'worker.json',{'ready':True,'at':time.time(),'capabilities':['conversion-options-v1','conversion-audio-v2']})
     asyncio.run(manager.create(choice(options={'dolby_vision':False,'subtitles':'none'})))
     record=manager.records()[0]
     assert record['options']['dolby_vision'] is False and not record['companions']
@@ -360,7 +361,7 @@ def test_companions_respect_language_and_attachments_choices():
 
 def test_publication_rejects_receipt_with_different_options(setup):
     manager,root,queue,*_=setup
-    atomic(queue/'worker.json',{'ready':True,'at':time.time(),'capabilities':['conversion-options-v1']})
+    atomic(queue/'worker.json',{'ready':True,'at':time.time(),'capabilities':['conversion-options-v1','conversion-audio-v2']})
     asyncio.run(manager.create(choice(options={'dolby_vision':False})))
     record,out=result(manager,queue)
     receipt=out/'.mediaseed-converted.json';data=json.loads(receipt.read_text());data['options']={**record['options'],'dolby_vision':True};atomic(receipt,data)

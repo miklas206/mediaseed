@@ -15,7 +15,8 @@ def supplementary_track(track):
 
 
 def primary_audio(tracks):
-    candidates = [t for t in tracks if t.get('@type') == 'Audio' and not supplementary_track(t)]
+    candidates = [t for t in tracks if t.get('@type') == 'Audio' and not supplementary_track(t)
+                  and not (t.get('Format') == 'AC-3' and t.get('Title') == 'AC-3 · kompatibilitet')]
     defaults = [t for t in candidates if str(t.get('Default', '')).lower() in {'yes', 'true', '1'}]
     if len(defaults) > 1 or not defaults and len(candidates) > 1:
         raise ValueError('Flere hovedlydspor uden entydigt standardspor. Vælg ét standardlydspor i filen før navngivning.')
@@ -98,7 +99,7 @@ def audio_tokens(videos):
         elif count in {'6', '8'} and all('LFE' in layout.split() for layout in layouts):
             channel_tag = str(int(count) - 1) + '.1'
             if label in {'DTS-HD.MA', 'DTS-HD.HRA'}:
-                result[0] += channel_tag
+                result[0] += '.' + channel_tag
             else:
                 result.append(channel_tag)
     def atmos(track):

@@ -1,5 +1,5 @@
-"""Explicit original-torrent removal after verified converted-copy seeding."""
-import hashlib,json,time
+"""Explicit original-torrent removal after verification of the independent converted copy."""
+import asyncio,hashlib,json,time
 from pathlib import Path
 from fastapi import HTTPException
 from pydantic import BaseModel,ConfigDict,Field
@@ -25,8 +25,10 @@ class OriginalRemoval:
         return job
     async def preview(self,identifier):
         m=self.manager;job=self.job(identifier)
+        if job.get('convertedRemoval',{}).get('status') in {'pending','removed'}:raise HTTPException(409,'Den konverterede kopi er slettet eller ved at blive slettet. Originalen bevares.')
         previous=job.get('originalRemoval',{})
-        if previous.get('status') in {'pending','removed'}:return {'status':previous['status'],'message':previous['message']}
+        if previous.get('status') in {'pending','removed'}:
+            return {k:v for k,v in previous.items() if k in {'status','message','phase','requestedAt','checkedAt','removedAt','remainingFiles','totalFiles'}}
         if not IDENTITY.fullmatch(job['hash']):raise HTTPException(409,'Originalens identitet mangler.')
         m.guard('/api/v2/torrents/delete',{'hashes':job['hash']})
         rows=await m.read('info',{})
@@ -96,15 +98,40 @@ class OriginalRemoval:
         snapshot={'conversion':identifier,'hash':job['hash'],'added':job['added'],'source':str(root),'files':files,'outputs':outputs,'seedHashes':sorted(seed_hashes)}
         token=hashlib.sha256(json.dumps(snapshot,sort_keys=True).encode()).hexdigest()
         return {'status':'ready','confirmation':token,'name':original.get('name',job['name']),'sourceFolder':str(source_content),'deleteBytes':sum(f['identity'][0] for f in files),'fileCount':len(files),'files':[f['name'] for f in files[:30]],'convertedFolder':str(destination),'snapshot':snapshot,'storage':selected}
+    async def stop_original(self,job):
+        m=self.manager
+        async def observed():
+            rows=await m.read('info',{'hashes':job['hash'],'limit':1})
+            original=next((r for r in rows if r.get('hash')==job['hash']),None)
+            if not original or original.get('added_on')!=job['added']:
+                raise HTTPException(409,'Originaltorrentens identitet er ændret. Ingen filer slettes.')
+            return original.get('state') in {'stoppedUP','pausedUP'}
+        if await observed():return
+        try:
+            response=await m.qbit('/api/v2/torrents/stop','POST',{'hashes':job['hash']})
+            if response.status_code not in {200,204}:raise ValueError('Stop rejected')
+        except Exception:
+            raise HTTPException(503,'Originalens seeding kunne ikke stoppes sikkert. Ingen sletning er bestilt. Opdater status og prøv igen.') from None
+        for attempt in range(20):
+            if await observed():return
+            if attempt<19:await asyncio.sleep(.25)
+        raise HTTPException(409,'Afventer at originalens seeding stopper. Ingen sletning er bestilt. Opdater status og prøv igen.')
+
     async def remove(self,identifier,body):
         if body.confirmed is not True:raise HTTPException(422,'Bekræft at originaltorrenten og dens filer skal slettes.')
         m=self.manager
         async with m.lock,m.cleanup.lock:
             plan=await self.preview(identifier)
             if plan['status'] in {'pending','removed'}:return plan
-            if body.confirmation!=plan['confirmation']:raise HTTPException(409,'Filer eller seeding er ændret. Åbn gennemgangen igen før sletning.')
-            job=self.job(identifier);snapshot=plan['snapshot'];root=Path(snapshot['source']);stat=root.stat()
-            job['originalRemoval']={'status':'pending','message':'Fjernelse bestilt. Venter på bekræftelse fra torrentklienten.','requestedAt':time.time(),'snapshot':snapshot,'storage':plan['storage'],'rootIdentity':[stat.st_dev,stat.st_ino]}
+            if body.confirmation!=plan['confirmation']:raise HTTPException(409,'Filer eller torrentoplysninger er ændret. Åbn gennemgangen igen før sletning.')
+            job=self.job(identifier)
+            await self.stop_original(job)
+            # Stopping is asynchronous. Recheck original files and the verified converted copy before deletion.
+            plan=await self.preview(identifier)
+            if plan.get('confirmation')!=body.confirmation:
+                raise HTTPException(409,'Filer eller torrentoplysninger er ændret efter stop. Ingen filer slettes. Åbn gennemgangen igen.')
+            snapshot=plan['snapshot'];root=Path(snapshot['source']);stat=root.stat()
+            job['originalRemoval']={'status':'pending','message':'Originalens seeding er stoppet. Fjernelse bestilt; venter på bekræftelse fra torrentklienten.','requestedAt':time.time(),'snapshot':snapshot,'storage':plan['storage'],'rootIdentity':[stat.st_dev,stat.st_ino]}
             m.save(job)
             try:
                 response=await m.qbit('/api/v2/torrents/delete','POST',{'hashes':job['hash'],'deleteFiles':'true'})
@@ -114,20 +141,35 @@ class OriginalRemoval:
                 raise HTTPException(503,'Sletningen kunne ikke bekræftes. Opdater status; der sendes ikke automatisk et nyt slettekald.') from None
             m.cleanup.forget(job['hash'])
             return {'status':'pending','message':job['originalRemoval']['message']}
-    async def refresh(self):
+    async def refresh(self,identifier=None):
         m=self.manager
         async with m.lock:
-            pending=[j for j in m.records() if j.get('originalRemoval',{}).get('status')=='pending']
+            pending=[j for j in m.records() if j.get('originalRemoval',{}).get('status')=='pending' and (identifier is None or j['id']==identifier)]
             if not pending:return
-            rows=await m.read('info',{});present={r.get('hash') for r in rows}
             for job in pending:
                 value=job['originalRemoval']
-                if job['hash'] in present:continue
+                rows=await m.read('info',{'hashes':job['hash'],'limit':1})
+                present=any(r.get('hash')==job['hash'] for r in rows)
+                value.update(checkedAt=time.time(),totalFiles=len(value['snapshot']['files']))
+                if present:
+                    value.update(phase='client',message='Venter på at torrentklienten fjerner originaltorrenten. Ingen ny sletteanmodning sendes.')
+                    m.save(job);continue
                 try:
                     _,root=m.storage.directory(value['storage']['location'],value['storage']['folder'])
                     stat=root.stat()
-                    if [stat.st_dev,stat.st_ino]!=value['rootIdentity']:continue
-                    if any(Path(f['path']).exists() or Path(f['path']).is_symlink() for f in value['snapshot']['files']):continue
-                except (OSError,HTTPException):continue
-                value.update(status='removed',removedAt=time.time(),message='Originaltorrenten og dens filer er fjernet. Den konverterede kopi er bevaret.')
+                    if [stat.st_dev,stat.st_ino]!=value['rootIdentity']:
+                        raise ValueError('Storage changed')
+                    remaining=0
+                    for entry in value['snapshot']['files']:
+                        try:Path(entry['path']).lstat()
+                        except FileNotFoundError:continue
+                        remaining+=1
+                except (OSError,HTTPException,ValueError):
+                    value.update(phase='storage',message='Torrenten er fjernet fra klienten, men lageret kan ikke bekræftes. Filernes sletning er endnu ikke verificeret.')
+                    m.save(job);continue
+                value['remainingFiles']=remaining
+                if remaining:
+                    value.update(phase='files',message=f'Torrenten er fjernet fra klienten. Afventer sletning af {remaining} af {value["totalFiles"]} originalfiler.')
+                else:
+                    value.update(status='removed',phase='complete',removedAt=time.time(),message='Originaltorrenten og dens filer er fjernet. Den konverterede kopi er bevaret.')
                 m.save(job)

@@ -44,6 +44,7 @@ class FeedSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     name: str = Field(min_length=1, max_length=80)
     url: str = Field(default="", max_length=4096)
+    second_url: str | None = Field(default=None, max_length=4096)
     location: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9-]{1,80}$")
     folder: str = Field(default="", max_length=1000)
     ratio: float = Field(default=1, ge=1, le=1000, allow_inf_nan=False)
@@ -68,7 +69,7 @@ class FeedSettings(BaseModel):
             raise ValueError("Expected a relative download folder")
         return value
 
-    @field_validator("url")
+    @field_validator("url", "second_url")
     @classmethod
     def address_shape(cls, value):
         if value:
@@ -116,11 +117,13 @@ def queue_summary(torrents, limit=None):
     return {"limit": limit, "active": len(active), "waiting": waiting, "rssActive": rss, "manualActive": len(active) - rss - ratio, "boundedView": len(torrents) >= 500, **({"ratioActive": ratio} if ratio else {})}
 
 
-async def add_stopped(qbit, ratio, content=None, magnet=None, start=False, vpn_status=None, tag=None, savepath="/downloads", category=None):
+async def add_stopped(qbit, ratio, content=None, magnet=None, start=False, vpn_status=None, tag=None, savepath="/downloads", category=None, skip_checking=False):
     if start and (vpn_status is None or not (await vpn_status()).get("downloadsEnabled")):
         raise HTTPException(409, "Starting requires a verified VPN. Choose add on pause instead.")
     paused = "false" if start else "true"
     payload = {"stopped": paused, "paused": paused, "savepath": savepath, "ratioLimit": str(ratio), "seedingTimeLimit": "2940", "shareLimitAction": "Stop"}
+    if skip_checking:
+        payload["skip_checking"] = "true"
     if tag:
         payload["tags"] = tag
     if category:
@@ -158,6 +161,8 @@ class InsightSettings(BaseModel):
 def install_features(app, authorized, database, qbit, vpn_status=None, data_dir=None, cleanup=None, credit=None, storage=None):
     from mediaseed.torrent_import import install_import_status
     install_import_status(app,authorized,qbit,storage,cleanup)
+    from mediaseed.native_search import install_search
+    install_search(app, authorized, database, qbit, vpn_status)
     tracker_cache = {}
     intelligence = Intelligence(database)
     traffic = TrafficHistory(database)
@@ -200,6 +205,15 @@ def install_features(app, authorized, database, qbit, vpn_status=None, data_dir=
                 raise HTTPException(422, "A source credential is required")
             payload[secret] = existing[secret]
         if kind == "feeds":
+            if payload.get("second_url") is None:
+                payload["second_url"] = (existing or {}).get("second_url", "")
+            if payload["second_url"]:
+                if payload["url"] == payload["second_url"]:
+                    raise HTTPException(422, "Enter two different feed URLs")
+                if any(urlsplit(url).netloc != "nordicbytes.org" for url in (payload["url"], payload["second_url"])):
+                    raise HTTPException(422, "Only NordicBytes HTTPS RSS sources are enabled")
+            if existing and existing.get("second_id"):
+                payload["second_id"] = existing["second_id"]
             if payload.get("location") is not None:
                 if storage is None:
                     raise HTTPException(409, "Download folder is unavailable or read-only")
@@ -319,6 +333,7 @@ def install_features(app, authorized, database, qbit, vpn_status=None, data_dir=
         account = next((a for a in rows("trackers") if a["id"] == identifier), None)
         return cached["public"].get("username") if cached and account and cached["key"] == identity(account) and time.monotonic() - cached["checked"] < 360 and cached["public"].get("status") == "ok" else None
     covers = Covers(data_dir, rows, cached_tracker_read, qbit, username=tracker_username) if data_dir else None
+    app.state.public_covers = covers.public if covers else None
     rss_worker = RssWorker(database, rows, qbit, vpn_status, storage=storage) if vpn_status else None
     if rss_worker:
         rss_worker.cleanup = cleanup
@@ -598,7 +613,7 @@ def install_features(app, authorized, database, qbit, vpn_status=None, data_dir=
 
     @app.get("/api/feeds")
     def feeds(session=Depends(authorized)):
-        return [{key: value for key, value in row.items() if key != "url"} | {"configured": True, "upload":feed_summary(row["id"]), "paused": not row.get("enabled", False), "status": rss_worker.reports.get(row["id"], "Afventer VPN/feedposter") if rss_worker and row.get("enabled") else "Pauset"} for row in rows("feeds")]
+        return [{key: value for key, value in row.items() if key not in {"url", "second_url", "second_id"}} | {"configured": True, "upload":feed_summary(row["id"]), "paused": not row.get("enabled", False), "status": rss_worker.reports.get(row["id"], "Afventer VPN/feedposter") if rss_worker and row.get("enabled") else "Pauset"} for row in rows("feeds")]
 
     @app.get("/api/feeds/{identifier}")
     def feed_details(identifier: str, session=Depends(authorized)):

@@ -251,3 +251,37 @@ def test_capacity_rejection_does_not_consume_new_article_or_retry_old_intent(tmp
     assert not writes
     with database() as db:
         assert db.execute('SELECT COUNT(*) FROM rss_history').fetchone()[0] == 1
+
+
+def test_two_sources_share_feed_history_and_destination(tmp_path):
+    @contextmanager
+    def database():
+        with sqlite3.connect(tmp_path / "combined.sqlite") as db:
+            yield db
+
+    feed = {"id": "a"*24, "url": "https://nordicbytes.org/rss/a",
+            "second_url": "https://nordicbytes.org/rss/b", "enabled": True, "folder": "jul"}
+    items = {}
+    for number, (source, url) in enumerate([(feed["id"], feed["url"]), (RssWorker.second_id(feed), feed["second_url"])]):
+        items["MediaSeed-RSS-" + source] = {"url": url, "articles": [
+            {"id": str(number), "title": f"Show {number}", "torrentURL": f"https://nordicbytes.org/torrents/download/{number}"}]}
+    imports = []
+
+    async def vpn():
+        return {"downloadsEnabled": True}
+
+    async def qbit(path, method="GET", payload=None, files=None):
+        if path.endswith("/items"):
+            return httpx.Response(200, json=items)
+        if path.endswith("/torrent"):
+            return httpx.Response(200, content=payload["url"].encode())
+        if path.endswith("/add"):
+            imports.append(payload["savepath"])
+            return httpx.Response(200, json={"success_count": 1, "failure_count": 0, "added_torrent_ids": [format(len(imports), "040x")]})
+        return httpx.Response(204)
+
+    worker = RssWorker(database, lambda kind: [feed], qbit, vpn)
+    asyncio.run(worker.tick())
+    asyncio.run(worker.tick())
+    assert imports == ["/downloads/jul", "/downloads/jul"]
+    assert {row["title"] for row in worker.history(feed["id"])} == {"Show 0", "Show 1"}

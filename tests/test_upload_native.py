@@ -35,6 +35,8 @@ def test_native_queue_artifacts_and_source_preservation(tmp_path,monkeypatch):
    if job['state'] not in ('queued','working'):break
    time.sleep(.02)
   assert job['state']=='done',job
+  assert job['hashProof']['version']==1
+  assert job['hashProof']['files'][0]['name']==movie.name
   import asyncio
   native_result=asyncio.run(app.state.native_uploader.request('/api/upload-helper/'+identifier))
   assert native_result.json()['state']=='done'

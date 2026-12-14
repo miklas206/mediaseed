@@ -57,10 +57,10 @@ message.addEventListener('mouseleave', resumeNotification);
 message.addEventListener('blur', resumeNotification);
 const errorLabels = {'Invalid credentials': t("Your username or password is incorrect."), 'Try again later': t("Too many login attempts. Try again shortly."), 'Torrent client is not configured': t("The torrent client is not connected yet."), 'Sign in required': t("Sign in to continue."), 'Tracker API key lacks access': t("The API key cannot access the tracker's torrents."), 'Tracker rate limit reached; try again later': t("The tracker limits requests. Try again shortly."), 'Tracker request failed': t("The tracker could not provide a response."), 'Tracker unavailable or invalid response': t("The tracker is unavailable or returned an unknown response."), 'Unsafe tracker download address': t("The tracker returned a download URL that is not approved."), 'Torrent client rejected the torrent file': t("qBittorrent rejected the torrent file.")};
 for (const label of ['Session verification failed', 'Request address not allowed. Open MediaSeed using its configured address.', 'Request origin not allowed. Reload MediaSeed using its configured address.']) errorLabels[label] = t(label);
-async function api(path, body, method) {
+async function api(path, body, method, contentType = 'application/json') {
   let response;
   try {
-    response = await fetch('/api/' + path, {method: method || (body ? 'POST' : 'GET'), headers: {'Content-Type': 'application/json', 'X-MediaSeed-CSRF': csrf}, ...(body ? {body: JSON.stringify(body)} : {})});
+    response = await fetch('/api/' + path, {method: method || (body ? 'POST' : 'GET'), headers: {'Content-Type': contentType, 'X-MediaSeed-CSRF': csrf}, ...(body ? {body: contentType === 'application/json' ? JSON.stringify(body) : body} : {})});
   } catch {
     throw new Error(t('The request could not be confirmed. Check the connection. If you were adding a torrent, check Downloads before trying again.'));
   }
@@ -210,10 +210,14 @@ function renderTorrents() {
   for (const [id, value] of [['seed-download-speed', measured ? `${bytes(measured.dl_info_speed)}/s` : '\u2014'], ['seed-upload-speed', measured ? `${bytes(measured.up_info_speed)}/s` : '\u2014'], ['seed-torrent-count', torrentSnapshotValid ? String(torrents.length) : '\u2014']]) {
     const node = document.querySelector('#' + id); if (node) node.textContent = value;
   }
+  for (const id of ['filter', 'source-filter']) {
+    const control = document.querySelector('#' + id);
+    if (control && !control.value) control.value = 'all';
+  }
   const search = document.querySelector('#search').value.toLocaleLowerCase(); const filter = document.querySelector('#filter').value; const sort = document.querySelector('#sort').value;
   const visible = torrents.filter(row => !pendingRemovals.has(row.hash));
   const rows = visible.filter(row => String(row.name).toLocaleLowerCase().includes(search) && (filter === 'all' || (filter === 'checking' ? String(row.state).startsWith('checking') : state(row) === filter)));
-  const source = document.querySelector('#source-filter').value;
+  const source = document.querySelector('#source-filter').value || 'all';
   const tracker = document.querySelector('#tracker-filter')?.value || '';
   const filtered = rows.filter(row => (source === 'all' || (row.category === 'MediaSeed-Ratio' ? 'ratio' : String(row.category || '').startsWith('MediaSeed-RSS-') ? 'rss' : 'manual') === source) && (!tracker || seedTracker(row) === tracker)); rows.splice(0, rows.length, ...filtered);
   sortTorrentRows(rows, sort, document.querySelector('#sort-direction').value || (sort === 'name' ? 'asc' : 'desc'));
@@ -846,7 +850,7 @@ document.querySelector('#previous-page').onclick = () => {torrentPage--; renderT
 document.querySelector('#next-page').onclick = () => {torrentPage++; renderTorrents();};
 document.querySelector('#open-rss')?.addEventListener('click', () => document.querySelector('[data-view="feeds"]').click());
 document.querySelector('#manage-trackers').onclick = () => document.querySelector('[data-view="trackers"]').click();
-function showWorkspace() { if (appRole !== 'viewer') void loadSources('feeds').catch(() => { const preview = document.querySelector('#feed-preview'); if (preview) preview.textContent = t('Feed list unavailable'); }); const rssPanel = document.querySelector('.seed-rss'); if (rssPanel) rssPanel.hidden = appRole === 'viewer'; void refreshTrackerOverview(); document.body.classList.add('signed-in'); document.querySelector('#session-loading').hidden = true; document.querySelector('#identity').hidden = true; document.querySelector('#workspace').hidden = false; document.querySelector('#logout').hidden = false; document.querySelector('#new-torrent').hidden = appRole === 'viewer'; document.querySelector('#policy-form').hidden = appRole === 'viewer'; for (const selector of ['#feed-form', '#tracker-form', '#vpn-form']) document.querySelector(selector).hidden = appRole !== 'administrator'; for (const selector of ['[data-view="feeds"]', '[data-view="trackers"]']) document.querySelector(selector).hidden = appRole === 'viewer'; refresh(); }
+function showWorkspace() { if (appRole !== 'viewer') void loadSources('feeds').catch(() => { const preview = document.querySelector('#feed-preview'); if (preview) preview.textContent = t('Feed list unavailable'); }); const rssPanel = document.querySelector('.seed-rss'); if (rssPanel) rssPanel.hidden = appRole === 'viewer'; void refreshTrackerOverview(); document.body.classList.add('signed-in'); document.querySelector('#session-loading').hidden = true; document.querySelector('#identity').hidden = true; document.querySelector('#workspace').hidden = false; document.querySelector('#logout').hidden = false; document.querySelector('#new-torrent').hidden = appRole === 'viewer'; document.querySelector('#policy-form').hidden = appRole === 'viewer'; for (const selector of ['#feed-form', '#tracker-form', '#vpn-form']) document.querySelector(selector).hidden = appRole !== 'administrator'; for (const selector of ['[data-view="feeds"]', '[data-view="trackers"]', '[data-view="torrent-search"]']) document.querySelector(selector).hidden = appRole === 'viewer'; refresh(); }
 document.querySelector('#login').onsubmit = async event => { event.preventDefault(); const body = Object.fromEntries(new FormData(event.target)); try { if (needsSetup) { await api('auth/setup', body); needsSetup = false; } csrf = (await api('auth/login', body)).csrf; const identity = await api('auth/me'); setLanguage(identity.language || 'en'); globalThis.MediaAppTheme.applyIdentity(identity); event.target.reset(); showWorkspace(); } catch (error) { notify(error); } };
 document.querySelector('#refresh').onclick = refresh;
 const addDialog = document.querySelector('#add-torrent');
@@ -938,27 +942,52 @@ function openAdd() {
 const addLocation = document.querySelector('#add-location');
 const addFolder = document.querySelector('#add-folder');
 let addFolderPath = '', addStorageReady = false, storageRequest = 0, addLocations = [];
+let addStoragePending = false, addStorageError = '';
+function addStorageProblem() {
+  return addStorageError || t(addStoragePending ? 'Loading storage' : 'Choose an available writable folder');
+}
+function renderAddStorageStatus() {
+  const status = document.querySelector('#add-storage-status'), retry = document.querySelector('#add-storage-retry');
+  if (status) status.textContent = addStorageReady ? '' : addStorageProblem();
+  if (retry) { retry.hidden = addStorageReady || addStoragePending; retry.disabled = addStoragePending; }
+}
+function beginAddStorageRequest() {
+  addStorageReady = false; addStoragePending = true; addStorageError = ''; renderAddStorageStatus();
+  return ++storageRequest;
+}
+function failAddStorageRequest(error, request) {
+  if (request !== storageRequest) return;
+  addStorageReady = false; addStoragePending = false; addStorageError = errorLabels[error.message] || error.message; renderAddStorageStatus();
+}
 async function loadAddStorage() {
-  addStorageReady = false; const request = ++storageRequest;
+  const request = beginAddStorageRequest(); addLocations = [];
   addLocation.replaceChildren(new Option(t('Loading storage'), '')); addLocation.disabled = true;
-  const catalog = await api('storage'); if (request !== storageRequest || !addDialog.open) return;
-  addLocations = catalog.locations;
-  addLocation.replaceChildren(...addLocations.map(row => { const option = new Option(t(row.label) + (row.writable ? '' : ' - ' + t('Read-only')), row.id); option.disabled = !row.available; return option; }));
-  addLocation.value = catalog.defaultLocation; addLocation.disabled = false;
-  await loadAddFolders('');
+  try {
+    const catalog = await api('storage'); if (request !== storageRequest || !addDialog.open) return;
+    addLocations = catalog.locations;
+    addLocation.replaceChildren(...addLocations.map(row => { const option = new Option(t(row.label) + (row.writable ? '' : ' - ' + t('Read-only')), row.id); option.disabled = !row.available; return option; }));
+    addLocation.value = catalog.defaultLocation; addLocation.disabled = false;
+    await loadAddFolders('');
+  } catch (error) { failAddStorageRequest(error, request); throw error; }
 }
 async function loadAddFolders(path) {
-  addStorageReady = false; const request = ++storageRequest, location = addLocation.value;
+  const request = beginAddStorageRequest(), location = addLocation.value;
   addFolder.disabled = true;
-  const rows = await api(`storage/folders?location=${encodeURIComponent(location)}&folder=${encodeURIComponent(path)}`);
-  if (request !== storageRequest || !addDialog.open) return;
-  addFolderPath = path; addStorageReady = rows.writable;
-  document.querySelector('#add-folder-path').textContent = '/' + path;
-  document.querySelector('#add-folder-up').disabled = !path;
-  addFolder.replaceChildren(new Option(t('Use this folder'), ''), ...rows.folders.map(row => new Option(row.name + (row.writable ? '' : ' - ' + t('Read-only')), row.name)));
-  addFolder.disabled = false;
-  const capacity = addLocations.find(row => row.id === location);
-  document.querySelector('#add-storage-capacity').textContent = t('{0} free of {1}', {0: bytes(capacity.freeBytes), 1: bytes(capacity.totalBytes)}) + (rows.writable ? '' : ' - ' + t('Read-only')) + (rows.truncated ? ' - ' + t('Only the first 200 folders are shown') : '');
+  try {
+    const rows = await api(`storage/folders?location=${encodeURIComponent(location)}&folder=${encodeURIComponent(path)}`);
+    if (request !== storageRequest || !addDialog.open) return;
+    addFolderPath = path; addStorageReady = rows.writable === true; addStoragePending = false;
+    document.querySelector('#add-folder-path').textContent = '/' + path;
+    document.querySelector('#add-folder-up').disabled = !path;
+    addFolder.replaceChildren(new Option(t('Use this folder'), ''), ...rows.folders.map(row => new Option(row.name + (row.writable ? '' : ' - ' + t('Read-only')), row.name)));
+    addFolder.disabled = false;
+    const capacity = addLocations.find(row => row.id === location);
+    document.querySelector('#add-storage-capacity').textContent = t('{0} free of {1}', {0: bytes(capacity.freeBytes), 1: bytes(capacity.totalBytes)}) + (rows.writable ? '' : ' - ' + t('Read-only')) + (rows.truncated ? ' - ' + t('Only the first 200 folders are shown') : '');
+    renderAddStorageStatus();
+  } catch (error) { failAddStorageRequest(error, request); throw error; }
+}
+function retryAddStorage() {
+  return addLocations.some(row => row.id === addLocation.value) ? loadAddFolders(addFolderPath) : loadAddStorage();
 }
 addLocation.onchange = () => { void loadAddFolders('').catch(notify); };
 addFolder.onchange = () => { if (addFolder.value) void loadAddFolders([addFolderPath, addFolder.value].filter(Boolean).join('/')).catch(notify); };
@@ -1045,7 +1074,7 @@ addForm.onsubmit = async event => {
   event.preventDefault(); if (addingTorrent) return;
   const fileMode = addForm.elements.namedItem('mode').value === 'file'; const ratio = 1;
   const start = event.submitter?.value === 'start';
-  if (!addStorageReady) { showNotification(t('Choose an available writable folder')); return; }
+  if (!addStorageReady) { globalThis.MediaSeedAdd?.showFolderStep(); showNotification(addStorageProblem()); return; }
   const location = addLocation.value, folder = addFolderPath;
   const magnet = addForm.elements.namedItem('url').value.trim();
   const cleanup = addCleanupPolicy();

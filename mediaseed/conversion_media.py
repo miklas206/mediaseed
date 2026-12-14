@@ -66,7 +66,7 @@ def command(source,target,bitrate,data,reader=None,options=None):
     if dv and policy['dolby_vision']:args+=['--dolby-vision-profile','8.1','--dolby-vision-rpu','copy']
     return args
 
-def validate(original,result,options=None):
+def validate(original,result,options=None,ac3=False):
     policy=options_dict(options)
     before,after=video(original),video(result)
     for field in ('width','height','pix_fmt','color_transfer','color_primaries','color_space'):
@@ -88,7 +88,12 @@ def validate(original,result,options=None):
                         s.get('tags',{}).get('title',''),s.get('disposition',{}).get('default',0),s.get('disposition',{}).get('forced',0))
                        for s in (selected_streams(data,kind,policy) if expected else [s for s in data['streams'] if s['codec_type']==kind]))
     for kind in ('audio','subtitle','attachment'):
-        if tracks(original,kind,True)!=tracks(result,kind):raise ValueError('Kontrol fejlede: '+kind+'-spor ændret.')
+        expected=tracks(original,kind,True)
+        if kind=='audio' and ac3:
+            from mediaseed.conversion_audio import extra_signature
+            signature=extra_signature(original,policy)
+            if signature:expected[signature]+=1
+        if expected!=tracks(result,kind):raise ValueError('Kontrol fejlede: '+kind+'-spor ændret.')
     chapters=original.get('chapters',[]) if policy['chapters'] else []
     if len(chapters)!=len(result.get('chapters',[])):
         raise ValueError('Kontrol fejlede: kapitler mangler.')

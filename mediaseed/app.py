@@ -373,8 +373,11 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
             move_manager.guard(path, payload)
         if path == "/api/v2/torrents/add" and method == "POST":
             destination = (payload or {}).get("savepath", "/downloads")
-            payload = {**(payload or {}), "downloadPath": storage_catalog.incomplete(destination),
-                       "useDownloadPath": "true", "autoTMM": "false"}
+            if (payload or {}).get("skip_checking") == "true":
+                payload = {**payload, "useDownloadPath": "false", "autoTMM": "false"}
+            else:
+                payload = {**(payload or {}), "downloadPath": storage_catalog.incomplete(destination),
+                           "useDownloadPath": "true", "autoTMM": "false"}
         if vpn_url:
             selection = vpn_selection()
             if selection["provider"] != "mediavpn" or selection["disconnect_pending"]:
@@ -383,8 +386,11 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
                 capabilities = (await vpn_request("status")).get("torrentCapabilities", [])
                 if "destination-incomplete" not in capabilities:
                     raise HTTPException(409, "Update MediaVPN to support destination-local .incomplete folders before adding downloads")
+                if payload.get("skip_checking") == "true" and "verified-seeding" not in capabilities:
+                    raise HTTPException(409, "Opdatér MediaVPN for at genbruge pakkens hashes uden ny filkontrol.")
             if files:
                 query = urlencode({"ratio": float(payload.get("ratioLimit", 1)), "savepath": payload.get("savepath", "/downloads"), "category": payload.get("category", ""), "start": "true" if payload.get("stopped") == "false" else "false", "tags": payload.get("tags", "")})
+                if payload.get("skip_checking") == "true":query += "&skip_checking=true"
                 result = await vpn_request("upload?" + query, "POST", content=files["torrents"][1])
             else:
                 result = await vpn_request("rpc", "POST", {"path": path.removeprefix("/api/v2/"), "method": method, "payload": payload or {}})
@@ -412,7 +418,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     @app.get("/healthz")
     def health():
-        return {"status": "healthy", "version": "0.1.47"}
+        return {"status": "healthy", "version": "0.1.48"}
 
     @app.get("/api/auth/status")
     async def status(request: Request):
@@ -517,6 +523,8 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
             rows = response.json()
             if not isinstance(rows, list):
                 raise ValueError()
+            source_records = app.state.torrent_sources()
+            artwork_records = app.state.public_covers.metadata_many(str(row.get("hash", "")).lower() for row in rows[:500] if isinstance(row, dict)) if app.state.public_covers else {}
             result = []
             native_moves = await asyncio.to_thread(native_move_progress.snapshot, rows[:500])
             swarm_samples = app.state.swarm.snapshot(rows[:500])
@@ -549,8 +557,17 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
                     cached = data / "cover-cache" / (hashlib.sha256(identifier.lower().encode()).hexdigest() + ".img")
                     if cached.is_file():
                         public["cover"] = "/api/covers/" + identifier.lower()
+                        artwork = artwork_records.get(identifier.lower())
+                        if artwork:
+                            public["cover_source"] = artwork["source"]
+                            public["cover_link"] = artwork["link"]
                 if not public.get("tracker_name") and public["tracker_provider"] == "nordicbytes":
                     public["tracker_name"] = "NordicBytes"
+                source = source_records.get(identifier.lower())
+                if source:
+                    public["source_name"] = source["name"]
+                elif tracker_host and not public.get("tracker_name"):
+                    public["source_name"] = tracker_host
                 result.append(public)
             return result
         except (ValueError, AttributeError):
@@ -857,6 +874,9 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
     @app.get("/")
     def home():
         return FileResponse(STATIC / "index.html")
+
+    from mediaseed.safari_setup import install_safari
+    install_safari(app)
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app

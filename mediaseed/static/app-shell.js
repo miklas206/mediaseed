@@ -8,6 +8,7 @@
   nav.classList.add('app-navigation');
   const paths = {
     downloads:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/>',
+    "torrent-search":'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
     feeds:'<path d="M4 4a16 16 0 0 1 16 16M4 11a9 9 0 0 1 9 9"/><circle cx="5" cy="19" r="1"/>',
     'ratio-scout':'<path d="m3 17 6-6 4 4 8-10m-6 0h6v6"/>',
     trackers:'<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/>',
@@ -19,7 +20,14 @@
   const icon = path => {const holder=document.createElement('span');holder.className='app-nav-icon';holder.setAttribute('aria-hidden','true');holder.innerHTML=`<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;return holder;};
   for(const button of nav.querySelectorAll('button')) {
     const label=document.createElement('span');label.className='app-nav-label';while(button.firstChild)label.append(button.firstChild);
-    button.append(icon(paths[button.dataset.view||button.dataset.vpnTab]||paths.apps),label);
+    const name=button.dataset.view||button.dataset.vpnTab;
+    const holder=icon(paths[name]||paths.apps);
+    if(globalThis.MediaBrandIcons){
+      holder.replaceChildren(MediaBrandIcons.nav(name));holder.dataset.prisme=name;
+      // Hydration may have run before the shell wrapped the button label.
+      for(const duplicate of label.querySelectorAll('.prisme-nav-icon'))duplicate.remove();
+    }
+    button.append(holder,label);
   }
   const placeholder = document.createComment('app navigation'); nav.before(placeholder);
   const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'app-navigation-toggle';

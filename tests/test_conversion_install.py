@@ -95,3 +95,12 @@ def test_deferred_upgrade_waits_without_stopping_encoder_or_changing_requests(tm
     installer.wait_for_idle(tmp_path,complete)
     assert sleeps==[15] and request.read_bytes()==original
     installer.wait_for_idle(tmp_path,lambda _:pytest.fail('Already idle'))
+
+
+def test_fresh_and_upgrade_images_include_audio_toolchain():
+    root=Path(__file__).parents[1]
+    for name in ('Dockerfile','converter/Dockerfile'):
+        source=(root/name).read_text()
+        assert 'ffmpeg' in source and 'mkvtoolnix' in source
+    # COPY includes the new module on fresh builds and replacement worker images.
+    assert 'COPY mediaseed ./mediaseed' in (root/'converter/Dockerfile').read_text()

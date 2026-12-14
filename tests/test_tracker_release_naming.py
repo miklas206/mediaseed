@@ -10,13 +10,29 @@ def body(**changes):
 
 def test_actual_converted_movie_uses_observed_primary_audio_and_standard_quality():
  title,files=release_names(body(),[video()],{'year':2015})
- assert title=='Furious.7.2015.NORDiC.2160p.UHD.BluRay.HEVC.DV.HDR.DTS-HD.HRA7.1-MDTECH'
+ assert title=='Furious.7.2015.NORDiC.2160p.UHD.BluRay.HEVC.DV.HDR.DTS-HD.HRA.7.1-MDTECH'
  assert files['film.mkv']==title.removesuffix('-MDTECH')+'.MDTECH.mkv'
- assert 'MA7.1' not in title and 'REMUX' not in title
+ assert 'MA.7.1' not in title and 'REMUX' not in title
 
 @pytest.mark.parametrize('library,expected',[('x265 4.0','x265'),('Lavc hevc_nvenc','HEVC'),('','HEVC')])
 def test_encoder_not_guessed_from_codec(library,expected):
  assert technical_tokens([video(Encoded_Library=library)])[1]==expected
+
+@pytest.mark.parametrize('profile,mode,owner,remux,expected',[
+ ('nordicbytes','in_place','self','','x265'),
+ ('generic','in_place','self','','HEVC'),
+ ('nordicbytes','release','self','','HEVC'),
+ ('nordicbytes','source','other','','HEVC'),
+ ('nordicbytes','release','self','REMUX','HEVC'),
+])
+def test_nordicbytes_encode_convention_is_scoped(profile,mode,owner,remux,expected):
+ b=body(profile=profile,release_owner=owner);b.media_mode=mode;b.release_format=remux
+ v=video(Encoded_Library='Lavc hevc_nvenc')
+ title,files=release_names(b,[v],{'year':2015})
+ assert '.'+expected+'.' in title
+ assert files['film.mkv']==title.removesuffix('-MDTECH')+'.MDTECH.mkv'
+ assert technical_tokens([v])[1]=='HEVC'
+ assert v['technical'][0]['Encoded_Library']=='Lavc hevc_nvenc'
 
 def test_cropped_progressive_raster_uses_release_quality():
  assert technical_tokens([video(Height='1608')])[0]=='2160p'
@@ -36,7 +52,7 @@ def test_converted_film_cannot_claim_remux():
  b=body();b.release_format='REMUX'
  with pytest.raises(NamingError,match='konverteret'):release_names(b,[video()],{'year':2015})
 
-@pytest.mark.parametrize('evidence,label',[('DTS-HD Master Audio','DTS-HD.MA7.1'),('DTS-HD HRA','DTS-HD.HRA7.1'),('','DTS')])
+@pytest.mark.parametrize('evidence,label',[('DTS-HD Master Audio','DTS-HD.MA.7.1'),('DTS-HD HRA','DTS-HD.HRA.7.1'),('','DTS')])
 def test_dts_profiles(evidence,label):
  v=video();v['technical']=[{**v['technical'][1],'Format_Commercial_IfAny':evidence}]
  assert audio_tokens([v])[0]==label

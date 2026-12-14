@@ -22,7 +22,10 @@ def title_queries(name):
         return []
     title = normalized[:marker.start()].strip()
     specific = normalized[:marker.end()].strip()
-    return list(dict.fromkeys([specific, title]))
+    # Release filenames can merge words that the tracker title separates.
+    # Broaden long titles once; callers must still verify the exact info hash.
+    prefix = " ".join(title.split()[:3])
+    return list(dict.fromkeys([specific, title, prefix]))
 
 
 class Enrichment:
@@ -199,6 +202,7 @@ class Enrichment:
                         try:
                             await self.covers.download(poster, path)
                             if path.is_file() and time.time() - path.stat().st_mtime < 60:
+                                self.covers.public.clear_metadata(identifier)
                                 state.update(image=0, image_at=time.time() + 86400, force_image=False)
                                 self.save(identifier, account, state)
                         except Exception as error:  # noqa: BLE001 - retain independent image retry

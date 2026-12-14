@@ -50,14 +50,18 @@ async function initializeExtensionDownload() {
   let brave = false; try { brave = await navigator.brave?.isBrave() || false; } catch {}
   const detected = detectMediaSeedBrowser(navigator.userAgent, navigator.userAgentData?.brands || [], brave);
   const select = document.getElementById('extension-browser'); select.value = detected.package;
+  const appleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (appleMobile) select.closest('section').hidden = true;
   document.getElementById('extension-detected').textContent = t("Detected: {0}. You can change the selection above.", {0: detected.label});
   document.getElementById('extension-origin').textContent = location.origin;
+  const scriptLink = document.getElementById('safari-userscript-install');
+  if (scriptLink) scriptLink.href = '/browser/mediaseed.user.js?origin=' + encodeURIComponent(location.origin);
   const update = () => {
     const browser = select.value;
-    for (const key of ['chromium', 'firefox', 'safari']) document.getElementById('install-' + key).hidden = browser !== key;
+    for (const key of ['chromium', 'firefox', 'safari']) document.getElementById('install-' + key).hidden = appleMobile || browser !== key;
     const link = document.getElementById('extension-download');
     link.href = `/static/extensions/mediaseed-${browser}${browser === 'safari' ? '-source' : ''}.zip`;
-    link.textContent = browser === 'safari' ? t("Download Safari source for Xcode") : browser === 'firefox' ? t("Download for Firefox") : t("Download for Chrome / Edge / Brave / Opera");
+    link.textContent = browser === 'safari' ? t("Hent Safari-kilde til Apple-pakning") : browser === 'firefox' ? t("Download for Firefox") : t("Download for Chrome / Edge / Brave / Opera");
   };
   select.addEventListener('change', update); update();
   const link = document.getElementById('extension-download'), progress = document.getElementById('extension-progress'), notice = document.getElementById('message');

@@ -7,7 +7,7 @@ import shutil
 import time
 import uuid
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
@@ -33,6 +33,16 @@ def atomic(path, document):
         temporary.unlink(missing_ok=True)
 
 
+def audio_metadata(path):
+    import subprocess
+    try:
+        result=subprocess.run(['ffprobe','-v','error','-select_streams','a','-show_streams','-of','json',str(path)],
+            capture_output=True,text=True,check=True,timeout=60)
+        return json.loads(result.stdout)
+    except (subprocess.SubprocessError,ValueError) as error:
+        raise ValueError('Lydspor kunne ikke læses') from error
+
+
 def fingerprint(path):
     info = path.stat()
     if not path.is_file() or path.resolve(strict=True) != path:
@@ -49,6 +59,9 @@ class ConversionChoice(BaseModel):
     folder: str = Field(default='', max_length=1000)
     release_tag: str = Field(default='MDTech', pattern=r'^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$')
     options: ConversionOptions | None=None
+
+
+    audio_tracks: dict[Annotated[int,Field(ge=0)],list[Annotated[int,Field(strict=True,ge=0)]]]=Field(default_factory=dict,max_length=10000)
 
 
 class ConversionPreferences(BaseModel):
@@ -76,7 +89,10 @@ class Conversions:
     def preferences(self,owner):
         with self.database() as db:
             row=db.execute('SELECT document FROM media_conversion_preferences WHERE owner=?',(owner,)).fetchone()
-        return ConversionPreferences.model_validate_json(row[0]).model_dump() if row else ConversionPreferences().model_dump()
+        value=ConversionPreferences.model_validate_json(row[0]).model_dump() if row else ConversionPreferences().model_dump()
+        if value['options']['audio'] in ('none','tracks'):
+            value['options'].update(audio='all',audio_tracks=None)
+        return value
 
     def save_preferences(self,owner,value):
         with self.database() as db:
@@ -95,7 +111,7 @@ class Conversions:
     def clear_history(self):
         with self.database() as db:
             before=db.total_changes
-            db.execute("INSERT OR IGNORE INTO media_conversion_history_hidden SELECT id,? FROM media_conversions WHERE status IN ('complete','cancelled','error')",(time.time(),))
+            db.execute("INSERT OR IGNORE INTO media_conversion_history_hidden SELECT id,? FROM media_conversions WHERE status IN ('complete','cancelled','error') AND COALESCE(json_extract(document,'$.convertedRemoval.status'),'') != 'pending'",(time.time(),))
             return db.total_changes-before
 
     def save(self, job):
@@ -162,8 +178,10 @@ class Conversions:
 
     async def create(self, choice):
         if not self.readiness()['ready']: raise HTTPException(409, self.readiness()['reason'])
-        if choice.options is not None and 'conversion-options-v1' not in self.readiness().get('capabilities',[]):
+        if 'conversion-audio-v2' not in self.readiness().get('capabilities',[]):
             raise HTTPException(409, 'Update the conversion worker before using conversion options. Existing jobs are preserved.')
+        if choice.options is not None and choice.options.audio in ('none','tracks'):
+            raise HTTPException(422, 'Vælg hovedlyd til AC-3-kompatibilitetssporet.')
         async with self.lock, self.cleanup.lock:
             if len([j for j in self.records() if j['status'] not in TERMINAL]) >= 50:
                 raise HTTPException(409, 'Finish or cancel pending conversions first')
@@ -172,6 +190,18 @@ class Conversions:
             chosen = [f for f in videos if f['index'] in indexes]
             if len(indexes) != len(choice.indexes) or len(chosen) != len(indexes):
                 raise HTTPException(422, 'Choose available complete video files')
+            if set(choice.audio_tracks)-indexes:
+                raise HTTPException(422, 'Lydvalg skal tilhøre de valgte videofiler')
+            for entry in chosen:
+                if entry['index'] in choice.audio_tracks:
+                    tracks=choice.audio_tracks[entry['index']]
+                    try:
+                        from mediaseed.conversion_options import selected_streams
+                        data=await asyncio.to_thread(audio_metadata,file_path(source_root,entry['name']))
+                        selected_streams(data,'audio',{'audio':'tracks','audio_tracks':tracks})
+                    except (ValueError, OSError):
+                        raise HTTPException(422, 'Vælg mindst ét eksisterende lydspor pr. fil') from None
+                    entry['audioTracks']=tracks
             from mediaseed.conversion_mux_jobs import source_hashes
             if any(row['hash'] in source_hashes(j) and j['status'] not in TERMINAL for j in self.records()):
                 raise HTTPException(409, 'This torrent already has a conversion')
@@ -222,7 +252,7 @@ class Conversions:
                 raise HTTPException(409, 'Converted library folder must not be a symbolic link')
             work.mkdir(mode=0o700)
             self.queue.mkdir(mode=0o700, parents=True, exist_ok=True)
-            job = {'id': identifier, 'created': time.time(), 'status': 'queued', 'hash': row['hash'],
+            job = {'audioAc3': True, 'id': identifier, 'created': time.time(), 'status': 'queued', 'hash': row['hash'],
                    'added': row.get('added_on'), 'name': str(row.get('name', ''))[:500], 'bitrate': choice.bitrate,
                    'source': str(source_root), 'work': str(work), 'destination': str(target),
                    'releaseTag': choice.release_tag, 'files': chosen, 'companions': list(companions.values()), 'error': None, 'originalBytes': sum(f['size'] for f in chosen)}
@@ -301,6 +331,9 @@ class Conversions:
             'fileCount': len(job['files']), 'progress': job.get('progress', 0),
             'outputBytes': job.get('outputBytes'), 'potentialSavingBytes': max(0, job['originalBytes']-job.get('outputBytes', job['originalBytes'])),
             'destination': job['destination'], 'originalsRetained': job.get('originalRemoval',{}).get('status')!='removed',
+            'audioAc3': bool(job.get('audioAc3')),
+            'audioTracks': {str(f['index']):f['audioTracks'] for f in job['files'] if 'audioTracks' in f},
+            'convertedRemoval':{k:v for k,v in job.get('convertedRemoval',{}).items() if k in {'status','message','requestedAt','removedAt'}},
             'originalRemoval':{k:v for k,v in job.get('originalRemoval',{}).items() if k in {'status','message','requestedAt','removedAt'}},'options':options_dict(job.get('options')),
             **{k: job.get(k) for k in ('updated','started','fps','speed','etaSeconds','currentFile','worker')},
             'kind':job.get('kind','conversion'),
@@ -366,8 +399,10 @@ class Conversions:
         # atomic rename, allowing recovery after publish but before the DB commit.
         existing = target if target.exists() else output
         receipt = json.loads((existing/'.mediaseed-converted.json').read_text())
-        if job.get('options') is not None and receipt.get('options')!=options_dict(job['options']):
+        if job.get('options') is not None and options_dict(receipt.get('options'))!=options_dict(job['options']):
             raise ValueError('Output settings do not match the requested options')
+        if job.get('audioAc3') and receipt.get('audioAc3') is not True:
+            raise ValueError('Missing AC-3 verification')
         if receipt.get('id') != job['id'] or receipt.get('verified') is not True:
             raise ValueError('Missing verified receipt')
         if receipt.get('files') != [output_name(f) for f in job['files']]:
@@ -425,6 +460,8 @@ def install_conversions(app, authorized, database, qbit, storage, cleanup, queue
     app.state.conversions = manager
     from mediaseed.conversion_originals import OriginalRemoval,RemoveOriginal
     originals=OriginalRemoval(manager);app.state.conversion_originals=originals
+    from mediaseed.conversion_copies import install_copy_removal
+    install_copy_removal(app, authorized, manager)
     dependency = Depends(authorized)
 
     @app.get('/api/conversions')
@@ -439,7 +476,9 @@ def install_conversions(app, authorized, database, qbit, storage, cleanup, queue
     @app.get('/api/conversions/{identifier}/original')
     async def original_preview(identifier:str,session=dependency):
         if session.get('role')=='viewer':raise HTTPException(403,'Fjernelse kræver skriveadgang.')
-        try:return {k:v for k,v in (await originals.preview(identifier)).items() if k not in {'snapshot','storage'}}
+        try:
+            await originals.refresh(identifier)
+            return {k:v for k,v in (await originals.preview(identifier)).items() if k not in {'snapshot','storage'}}
         except (OSError,ValueError,KeyError):raise HTTPException(409,'Originalen eller den konverterede kopi kunne ikke kontrolleres. Ingen filer slettes.') from None
 
     @app.post('/api/conversions/{identifier}/original/remove',status_code=202)
@@ -475,6 +514,21 @@ def install_conversions(app, authorized, database, qbit, storage, cleanup, queue
         row, _, videos, selected = await manager.inspect(identifier)
         return {'name': row.get('name'), 'files': [{k:v[k] for k in ('index','name','size')} for v in videos],
                 'storage': selected, 'destinationStorage': {'location': selected['location'], 'folder': ''}}
+
+    @app.get('/api/conversions/torrents/{identifier}/audio/{index}')
+    async def audio_files(identifier: str, index: int, session=dependency):
+        _,root,videos,_=await manager.inspect(identifier)
+        entry=next((f for f in videos if f['index']==index),None)
+        if entry is None:raise HTTPException(404,'Videofilen findes ikke')
+        path=file_path(root,entry['name'])
+        try:
+            data=await asyncio.to_thread(audio_metadata,path)
+            if fingerprint(path)!=entry['identity']:raise ValueError('Original changed')
+        except (ValueError,OSError):
+            raise HTTPException(409,'Lydspor kunne ikke læses. Kontrollér filen og FFprobe-installationen.') from None
+        return {'tracks':[{'index':i,'codec':s.get('codec_name','unknown'),'channels':s.get('channels'),
+            'language':s.get('tags',{}).get('language','und'),'title':s.get('tags',{}).get('title',''),
+            'default':bool(s.get('disposition',{}).get('default'))} for i,s in enumerate(data['streams'])]}
 
     @app.post('/api/conversions', status_code=202)
     async def create(body: ConversionChoice, session=dependency):

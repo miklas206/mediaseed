@@ -40,7 +40,7 @@ def plan_episodes(body, catalogue, today=None):
             prefix=Path(file).stem[:marker.start()].strip(' ._-')
             prefix=re.sub(r'(?:[ ._(-](?:19|20)\d{2}\)?)$','',prefix)
             if prefix and normalized(prefix) not in show_names:
-                unresolved.append({'file':file,'message':'Serienavnet i filen passer ikke til den valgte TMDB-serie. Kontrollér serien og angiv eventuelt afsnittet manuelt.'})
+                unresolved.append({'file':file,'suggestedSeason':int(numbers[0][0]),'suggestedEpisode':int(numbers[0][1]),'reason':'series_name','message':'Serienavnet i filen passer ikke til den valgte TMDB-serie. Kontrollér serien og angiv eventuelt afsnittet manuelt.'})
                 continue
             identity = tuple(map(int, numbers[0]))
         if identity is not None:

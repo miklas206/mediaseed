@@ -8,7 +8,8 @@ class ConversionOptions(BaseModel):
     model_config=ConfigDict(extra='forbid')
     dolby_vision: bool=True
     preset: Literal['P4','P5','P7']='P7'
-    audio: Literal['all','languages','none']='all'
+    audio: Literal['all','languages','tracks','none']='all'
+    audio_tracks: list[Annotated[int,Field(strict=True,ge=0)]] | None=Field(default=None,min_length=1,max_length=256)
     audio_languages: list[Language]=Field(default_factory=lambda:['dan','eng'],min_length=1,max_length=12)
     subtitles: Literal['all','languages','none']='all'
     subtitle_languages: list[Language]=Field(default_factory=lambda:['dan','eng'],min_length=1,max_length=12)
@@ -33,6 +34,11 @@ def selected_streams(data,kind,value=None):
     key='audio' if kind=='audio' else 'subtitles'
     if options[key]=='none':return []
     if options[key]=='all':return streams
+    if kind=='audio' and options[key]=='tracks':
+        indexes=options['audio_tracks'] or []
+        if not indexes or len(set(indexes))!=len(indexes) or any(i>=len(streams) for i in indexes):
+            raise ValueError('Ingen lydspor: vælg eksisterende lydspor i filen')
+        return [s for i,s in enumerate(streams) if i in indexes]
     wanted={language(v) for v in options['audio_languages' if kind=='audio' else 'subtitle_languages']}
     return [s for s in streams if language(s.get('tags',{}).get('language')) in wanted]
 

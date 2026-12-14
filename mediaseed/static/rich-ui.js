@@ -1,11 +1,17 @@
 /* MediaSeed workspace. Data stays on the existing authenticated APIs. */
 function seedPoster(row, large = false) {
   const holder = element('span', undefined, 'seed-poster' + (large ? ' large' : ''));
-  holder.setAttribute('aria-hidden', 'true'); holder.dataset.tone = seedProgressTone(row);
-  holder.textContent = /error|missing/i.test(row.state) ? '!' : /checking|moving/i.test(row.state) ? '↻' : /paused|stopped/i.test(row.state) ? 'Ⅱ' : Number(row.progress) >= 1 ? '↑' : '↓';
+  holder.setAttribute('aria-label', 'Cover: ' + String(row.name || 'Torrent')); holder.dataset.tone = seedProgressTone(row);
+  const title = String(row.name || 'Torrent').replace(/[._]/g, ' ').split(/\b(?:19|20)\d{2}\b|\bS\d{1,3}(?:E\d{1,3})?\b|\b\d{3,4}p\b/i)[0].trim() || String(row.name);
+  holder.append(element('span', title, 'poster-title'));
   if (row.cover && /^\/api\/covers\/[a-f0-9]{40,64}$/.test(row.cover)) {
     const image = document.createElement('img'); image.src = row.cover; image.alt = ''; image.loading = 'lazy';
-    image.onerror = () => image.remove(); holder.append(image);
+    image.onerror = () => { image.closest('a')?.remove(); image.remove(); };
+    if (row.cover_link && /^https:\/\/(?:itunes\.apple\.com\/movie\/id\d+|www\.tvmaze\.com\/shows\/\d+)$/.test(row.cover_link)) {
+      const link = element('a'); link.href = row.cover_link; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      link.title = 'Cover: ' + row.cover_source; link.setAttribute('aria-label', row.cover_source === 'Apple iTunes' ? 'Se filmen på iTunes' : 'Se serien på TVmaze');
+      link.append(image, element('span', row.cover_source === 'Apple iTunes' ? 'Se på iTunes' : 'TVmaze', 'poster-attribution')); holder.append(link);
+    } else holder.append(image);
   }
   return holder;
 }
@@ -47,8 +53,8 @@ function seedBadges(row, preview = false) {
 }
 function seedTracker(row) {
   // Tracker identity is known from its announce host before API metadata matches.
-  return row.tracker_name || row.tracker_benefits?.tracker ||
-    (row.tracker_provider === 'nordicbytes' ? 'NordicBytes' : t('Tracker unknown'));
+  return row.source_name || row.tracker_name || row.tracker_benefits?.tracker ||
+    (row.tracker_provider === 'nordicbytes' ? 'NordicBytes' : t('External torrent'));
 }
 function seedSource(row) {
   if (row.category === 'MediaSeed-Ratio') return t('Earlier automatic downloads');
@@ -374,7 +380,7 @@ async function richPreview() {
     const results=[];
     const sources=fileMode?files:[document.querySelector('#add-magnet').value];
     for(let offset=0;offset<sources.length;offset+=4){const group=await Promise.all(sources.slice(offset,offset+4).map(async source=>{
-      const response=await fetch('/api/torrent-preview',{method:'POST',headers:{'Content-Type':fileMode?'application/x-bittorrent':'application/json','X-MediaSeed-CSRF':csrf},body:fileMode?source:JSON.stringify({magnet:source})});const data=await response.json();if(!response.ok)throw new Error(t('Torrent information unavailable'));return data;
+      const data=await api('torrent-preview',fileMode?source:{magnet:source},'POST',fileMode?'application/x-bittorrent':'application/json');if(!Array.isArray(data.estimates))throw new Error(t('Torrent information unavailable'));return data;
     }));if(generation!==richPreview.request||!addDialog.open)return;results.push(...group);}
     const accounts=new Map();for(const result of results)for(const estimate of result.estimates){const key=estimate.accountId||estimate.name;const saved=accounts.get(key)||{...estimate,charged:0,count:0,chargeKnown:true};saved.chargeKnown=saved.chargeKnown&&typeof estimate.charged==='number';saved.charged+=estimate.charged??0;saved.count++;accounts.set(key,saved);}
     target.replaceChildren(element('strong',t('Account ratio after adding')));
@@ -392,7 +398,7 @@ async function richPreview() {
     if(!accounts.size&&!results.some(result=>result.lookupStatus&&result.lookupStatus!=='matched'))target.append(element('p',t('Ratio estimate needs a known torrent size and fresh tracker account data.'),'muted'));
     const total=results.every(r=>typeof r.size==='number')?results.reduce((sum,r)=>sum+r.size,0):null;
     target.append(element('p',`${sources.length} · ${t('Size')}: ${total===null?t('Unknown'):trackerBytes(total)}`,'muted'),element('small',t('Estimate uses matched tracker API data. Existing files and future uploads can affect the actual result.'),'muted'));
-  }catch(error){if(generation===richPreview.request)target.replaceChildren(element('strong',t('Account ratio after adding')),element('p',t(error.message),'muted'));}
+  }catch(error){if(generation===richPreview.request)target.replaceChildren(element('strong',t('Account ratio after adding')),element('p',errorLabels[error.message]||t(error.message),'muted'));}
 }
 richPreview.request=0;
 async function richFeedHistory(id, name, page = 1) {

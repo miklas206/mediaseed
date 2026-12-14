@@ -20,7 +20,13 @@
   check('attachments','Bevar vedhæftninger, billeder og NFO');
   set.append(element('p','Lyd kopieres i original kvalitet. Sprogvalg kræver sprogmærkede spor. Vedhæftninger kan indeholde skrifttyper til undertekster.','muted'));
   function sync(){for(const [mode,key] of [['audio','audio_languages'],['subtitles','subtitle_languages']]){controls[key].disabled=controls[mode].value!=='languages';controls[key].parentElement.hidden=controls[key].disabled;}controls.external_subtitles.disabled=controls.subtitles.value==='none';}
-  controls.audio.onchange=sync;controls.subtitles.onchange=sync;sync();parent.append(set);
+  controls.audio.onchange=sync;controls.subtitles.onchange=sync;sync();
+  const details=element('details',undefined,'conversion-advanced'),heading=element('summary','Tilpas lyd, undertekster og kvalitet');
+  const recap=element('p',undefined,'muted');
+  function describe(){recap.textContent=(controls.audio.value==='none'?'Ingen lydspor medtages.':controls.audio.value==='all'?'Alle originale lydspor bevares, inklusive Atmos.':'Kun valgte lydsprog bevares. Kontrollér, at Atmos-sporets sprog er med.')+' '+(controls.dolby_vision.checked?'Dolby Vision bevares.':'Dolby Vision er fravalgt; HDR10 bevares, hvis det findes.');}
+  set.addEventListener('change',describe);describe();
+  set.addEventListener('invalid',()=>{details.open=true;},true);
+  details.append(heading,set);parent.append(recap,details);
   return {value:()=>Object.fromEntries(Object.entries(controls).map(([key,input])=>[key,input.type==='checkbox'?input.checked:key.endsWith('_languages')?(input.disabled?defaults[key]:input.value.split(',').map(v=>v.trim())):input.value]))};
  }
  function summary(options){const value={...defaults,dolby_vision:true,...options};return (value.dolby_vision?'DV bevares':'Uden Dolby Vision')+' · '+value.preset+' · Lyd: '+({all:'alle',languages:value.audio_languages.join('/'),none:'ingen'}[value.audio])+' · Undertekster: '+({all:'alle',languages:value.subtitle_languages.join('/'),none:'ingen'}[value.subtitles]);}

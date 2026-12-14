@@ -69,13 +69,15 @@
   button.addEventListener('click',()=>{localMessage.hidden=true;settings.showModal();window.dispatchEvent(new Event('mediaseed-settings-open'));});
   const close=settings.querySelector('.app-settings-close');close.textContent='\u00d7';close.addEventListener('click',()=>settings.close());
   settings.addEventListener('click',event=>{const r=settings.getBoundingClientRect();if(event.target===settings && (event.clientX<r.left || event.clientX>r.right || event.clientY<r.top || event.clientY>r.bottom))settings.close();});
+  const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
   const extensionLink=document.querySelector('.browser-extension-link');
   let extension=null;
   if(extensionLink) {
     extension=document.createElement('section');extension.className='app-settings-panel app-settings-extension';
-    extension.innerHTML='<h3></h3><p class="extension-help"></p><label><span class="extension-browser-label"></span><select class="settings-extension-browser"><option value="chromium">Chrome / Edge / Brave / Opera</option><option value="firefox">Firefox</option><option value="safari">Safari / Xcode</option></select></label><div class="app-settings-actions"><a class="primary settings-extension-download" download></a></div>';
+    extension.innerHTML='<h3></h3><p class="extension-help"></p><label><span class="extension-browser-label"></span><select class="settings-extension-browser"><option value="chromium">Chrome / Edge / Brave / Opera</option><option value="firefox">Firefox</option><option value="safari">Safari / iPhone / iPad</option></select></label><div class="app-settings-actions"><a class="primary settings-extension-download" download></a></div>';
     extensionLink.className='settings-extension-guide';extension.querySelector('.app-settings-actions').append(extensionLink);settings.insertBefore(extension,localMessage);
     extension.querySelector('select').value=/Firefox/i.test(navigator.userAgent)?'firefox':/Safari/i.test(navigator.userAgent)&&!/Chrome|Chromium|Edg/i.test(navigator.userAgent)?'safari':'chromium';
+    if(appleMobile){extension.querySelector('select').value='safari';extension.querySelector('select').disabled=true;}
     extension.querySelector('select').addEventListener('change',label);
   }
 
@@ -123,8 +125,13 @@
       const browser=extension.querySelector('select').value;
       extension.querySelector('h3').textContent=da?'Browserudvidelse':'Browser extension';
       extension.querySelector('.extension-browser-label').textContent=da?'Browser':'Browser';
-      extension.querySelector('.extension-help').textContent=browser==='safari'?(da?'Safari-kilde til Xcode. Kræver en Mac og manuel pakning.':'Safari source for Xcode. Requires a Mac and manual packaging.'):(da?'Send magnetlinks og torrentfiler til MediaSeed. Installeres manuelt.':'Send magnet links and torrent files to MediaSeed. Manual installation.');
-      const download=extension.querySelector('.settings-extension-download');download.href='/static/extensions/mediaseed-'+browser+(browser==='safari'?'-source':'')+'.zip';download.textContent=browser==='safari'?(da?'Hent Safari-kilde':'Download Safari source'):(da?'Hent udvidelse':'Download extension');
+      const useGuide=appleMobile || browser==='safari';
+      extension.querySelector('.extension-help').textContent=useGuide?(da?'På iPhone og iPad: Åbn vejledningen i Safari og installér via den gratis Userscripts-app. Ingen Mac eller Developer-konto nødvendig.':'On iPhone and iPad: Open the guide in Safari and install through the free Userscripts app. No Mac or Developer account needed.'):(da?'Send magnetlinks og torrentfiler til MediaSeed. Installeres manuelt.':'Send magnet links and torrent files to MediaSeed. Manual installation.');
+      const download=extension.querySelector('.settings-extension-download');
+      download.href=useGuide?'/static/extensions.html#iphone-setup':'/static/extensions/mediaseed-'+browser+'.zip';
+      download.textContent=useGuide?(da?'Opsæt Safari på iPhone / iPad':'Set up Safari on iPhone / iPad'):(da?'Hent udvidelse':'Download extension');
+      if(useGuide)download.removeAttribute('download');else download.setAttribute('download','');
+      extensionLink.href=useGuide?'/static/extensions.html#iphone-setup':'/static/extensions.html';
       extensionLink.textContent=da?'Installationsvejledning':'Installation guide';
     }
 

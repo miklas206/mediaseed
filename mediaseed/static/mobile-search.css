@@ -1,0 +1,46 @@
+.public-search-result{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid var(--border)}
+.public-search-result>div{min-width:0;overflow-wrap:anywhere}
+.public-search-result button{flex:none}
+.public-search-result p{margin:8px 0 0;font-size:.85rem}
+#torrent-search .workspace-card{margin-bottom:20px}
+#public-search-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,.4fr) auto;align-items:end;gap:12px}
+#public-search-form input,#public-search-form select{width:100%;min-width:0}
+#workspace .seed-poster{position:relative;overflow:hidden;background:linear-gradient(155deg,#193744,#101a2b);color:#c5e4ea}
+#workspace .seed-poster .poster-title{font-size:9px;line-height:1.3;padding:5px;text-align:center;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+#workspace .seed-poster img,#workspace .seed-poster a{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#workspace .seed-poster a .poster-attribution{position:absolute;bottom:0;left:0;right:0;background:#08101be6;color:white;font-size:7px;line-height:1.2;text-align:center;z-index:1}
+@media(max-width:760px){
+ #workspace>nav[aria-label=App]{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px!important;padding:8px!important;overflow:visible!important;width:100%;box-sizing:border-box}
+ #workspace>nav[aria-label=App]>button{min-width:0!important;width:100%;padding:9px 2px!important;font-size:11px!important;line-height:1.3;white-space:normal;overflow-wrap:anywhere;gap:6px!important}
+ #workspace>nav[aria-label=App]>button svg{width:20px;height:20px;flex:none}
+ .topbar{gap:8px;padding:10px!important;flex-wrap:wrap}
+ .topbar .brand{font-size:1rem;min-width:0}
+ .topbar button,.topbar a{min-width:36px;padding:8px!important}
+ #workspace .downloads-heading{min-width:0;flex-wrap:wrap}
+ #workspace .downloads-heading .download-filters{min-width:0;width:100%;padding:12px!important}
+ #workspace .downloads-heading .toolbar{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;min-width:0}
+ #workspace .downloads-heading .toolbar>label{min-width:0;width:auto!important;flex-basis:auto!important}
+ #workspace .downloads-heading .toolbar>label:has(#search){grid-column:1/-1}
+ #workspace .downloads-heading .toolbar :is(select,input){width:100%!important;min-width:0!important;max-width:100%;font-size:16px;box-sizing:border-box;padding:10px}
+ #workspace .downloads-heading .toolbar>div{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+ #workspace .download-filters .actions{flex-wrap:wrap}
+ #public-search-form{grid-template-columns:minmax(0,1fr)}
+ .public-search-result{align-items:stretch;flex-direction:column}
+ .public-search-result button{align-self:flex-start}
+ #workspace .seed-page-heading h1{font-size:1.7rem}
+ #workspace .seed-page-heading p{font-size:.85rem;line-height:1.5}
+}
+@media(max-width:760px){
+ :root:is([data-app-navigation=topbar],[data-app-navigation=dock-top],[data-app-navigation=dock-bottom]) #app-navigation{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:4px!important;padding:6px!important;overflow:visible!important;box-sizing:border-box;max-width:100vw}
+ :root:is([data-app-navigation=topbar],[data-app-navigation=dock-top],[data-app-navigation=dock-bottom]) #app-navigation button{display:flex;flex-direction:column!important;min-width:0!important;min-height:52px!important;padding:7px 2px!important;font-size:11px!important;gap:5px!important;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+ :root[data-app-navigation=topbar] #workspace{padding-top:132px}
+ :root[data-app-navigation=dock-top] #workspace{padding-top:156px}
+ :root[data-app-navigation=dock-bottom] .app-main{padding-bottom:200px}
+ #app-navigation .app-nav-label{min-width:0}
+}
+.native-search-plugin{display:flex;align-items:center;gap:10px;padding:8px 0}
+.native-search-plugin input[type=checkbox]{width:20px;height:20px;flex:none}
+/* iOS focuses editable fields without auto-zoom at 16px. Pinch zoom stays enabled. */
+@media(max-width:900px),(pointer:coarse){
+ :root body :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select,[contenteditable=true]){font-size:16px!important}
+}

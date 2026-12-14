@@ -11,6 +11,7 @@
   header.append(intro, actions);
   const pages = {
     downloads: ['Seedbox', 'Your downloads, sharing and connection at a glance.'],
+    'torrent-search': ['Søg torrents', 'Find udgivelser med qBittorrents søgeplugins og dine trackere.'],
     feeds: ['RSS', 'Your feeds. Your filters. Automatic downloads under your control.'],
     trackers: ['Trackers', 'Account totals and history, collected in one place.'],
     insights: ['Insights', 'Alerts and seeding suggestions that need your attention.'],

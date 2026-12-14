@@ -271,6 +271,10 @@ def verify_payload(content, files, nfo_name=None):
         raise ValueError("Uploadkopiens indhold stemmer ikke med de valgte videoer")
 
 
+class MediaToolError(ValueError):
+    """Safe, actionable tool failure without paths or raw stderr."""
+
+
 def command(args, timeout=120):
     # Bound output in memory and never expose tool stderr / local paths.
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
@@ -279,13 +283,15 @@ def command(args, timeout=120):
             # C.UTF-8 is provided by the runtime and keeps MKVToolNix Unicode-safe.
             result = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=timeout, check=False,
                                     env={**os.environ, 'LC_ALL': 'C.UTF-8', 'LANG': 'C.UTF-8'})
-        except (OSError, subprocess.TimeoutExpired):
-            raise ValueError("Medieværktøjet kunne ikke køres eller overskred tidsgrænsen") from None
+        except subprocess.TimeoutExpired:
+            raise MediaToolError("Medieanalysen overskred tidsgrænsen. Prøv igen, når lageret er mindre belastet.") from None
+        except OSError:
+            raise MediaToolError("Medieværktøjet kunne ikke startes. Kontrollér installationen af MediaInfo og FFmpeg.") from None
         if result.returncode not in ({0, 1} if Path(args[0]).name == "mkvmerge" else {0}):
-            raise ValueError("Medieværktøjet afviste en fil. Kontrollér filformat og underteksternes kodning")
+            raise MediaToolError("Medieværktøjet afviste en fil. Kontrollér filformat og underteksternes kodning")
         out.seek(0, 2)
         if out.tell() > 4 * 1024**2:
-            raise ValueError("Medierapporten er for stor")
+            raise MediaToolError("Medierapporten er for stor")
         out.seek(0)
         return out.read().decode("utf-8", "replace")
 
@@ -547,7 +553,7 @@ class UploadHelper:
             key = (str(path), info.st_size, info.st_mtime_ns)
             cached = self.media_cache.get(key)
             if cached is None or time.monotonic() - cached[0] > 300:
-                raw = json.loads(command(["mediainfo", "--Output=JSON", str(path)], timeout=20))
+                raw = json.loads(command(["mediainfo", "--Output=JSON", str(path)], timeout=120))
                 tracks = raw.get("media", {}).get("track", [])
                 if not any(t.get("@type") == "Video" for t in tracks):
                     raise ValueError("En valgt fil har ikke et identificeret videospor")
@@ -919,13 +925,16 @@ class UploadHelper:
                 content=final.parent;single_file=not body.include_nfo;torrent_name=final.name if single_file else content.name;seed_parent=content if single_file else content.parent
                 if body.include_nfo:
                     nfo_name=final.with_suffix('.nfo').name;files.append((final.with_suffix('.nfo'),nfo_name))
+            hash_proof = None
             if body.torrent_mode == 'local':
                 announce = body.announce.get_secret_value().strip() if body.announce else ''
                 if not announce:
                     raise ValueError('Trackeradresse mangler. Gem passkey eller vælg nem upload på trackeren.')
-                (artifacts / 'upload.torrent').write_bytes(make_torrent(files, torrent_name if direct else content.name, announce, profile=body.profile,
+                from mediaseed.upload_hash_proof import verified_torrent
+                torrent_content, hash_proof = verified_torrent(make_torrent, files, torrent_name if direct else content.name, announce, profile=body.profile,
                     single_file=staged or direct and single_file,
-                    progress=lambda completed,total:self.progress(identifier,body,'Beregner torrentens hashes',completed,total)))
+                    progress=lambda completed,total:self.progress(identifier,body,'Beregner torrentens hashes',completed,total))
+                (artifacts / 'upload.torrent').write_bytes(torrent_content)
                 checks.append({'rule':'1.7','status':'ok','text':'Privat torrentfil oprettet, højst 1 MiB'})
             checks.append({"rule": "1.6 / 1.9 / 1.14", "status": "ok", "text": f"Uploadkopien er kontrolleret: {len(videos)} valgte videoer" + (' og egen NFO. ' if nfo_name else '. ') + f"{len(excluded)} sidefiler eller SAMPLE-elementer udeladt"})
             checks.append({"rule": "handling", "status": "ok" if metadata.get("status") == "ok" else "missing", "text": "Handling hentet fra TMDB" if metadata.get("status") == "ok" else metadata.get("message", "Handlingen kunne ikke hentes")})
@@ -937,6 +946,7 @@ class UploadHelper:
             result = {"title": facts.title, "releaseName": body.title, "profile": body.profile, "ruleVersion": RULE_VERSION, "originalNfoFiles": names, "releaseEvidence": release_evidence, "releaseType": release_type, "automaticChecksVersion": 3, "automaticChecksAt": time.time(), "hasTorrent": False, "screenshotCount": body.screenshot_count if body.screenshots else 0, "generatedNfo": "captain-quack.nfo", "descriptionFile": "description.txt", "torrentCreation": "tracker", "excludedFiles": excluded, "checks": checks, "readyForReview": all(c["status"] == "ok" for c in checks), "description": description, "metadata": metadata, "videos": videos, "seedingFolder": str(seed_parent), "contentFolder":str(content), "destination":exported, "message": "Klar til din gennemgang" if all(c["status"] == "ok" for c in checks) else "Kladden er lavet, men der mangler kontroller", "notes": ["Seedingmappen indeholder en separat kopi. Originalerne er bevaret.", "Staff har sidste ord. Uden trusted-uploader-rang skal upload godkendes af staff.", "Screenshots vises her og uploades via trackerens godkendte billedforløb.", "Captain Quack-NFO og original NFO er separate uploadbilag. Den genererede NFO erstatter ikke original Scene-NFO.", "Beskrivelse, MediaInfo og screenshots er uploadbilag og ligger ikke i selve torrenten.", "Brug trackerens nemme upload til at oprette torrenten. Hjælperen opretter ingen torrentfil."]}
             result.update(hasTorrent=body.torrent_mode=='local', torrentCreation=body.torrent_mode,
                           episodeMapping=[e.model_dump(exclude={'release_title'}) for e in body.episode_overrides])
+            if hash_proof is not None:result['hashProof'] = hash_proof
             result['releaseOwner'] = body.release_owner
             result['originalGroup'] = body.original_group if body.release_owner == 'other' else None
             if body.release_owner == 'other':
@@ -1160,11 +1170,12 @@ def install_upload_helper(app, authorized, data, storage, database, destinations
         helper.owner(session)
         if not helper.capabilities()["mediainfo"]:
             raise HTTPException(409, "Beskrivelsen afventer installation af MediaInfo")
-        if not helper.preview_lock.acquire(blocking=False):
-            raise HTTPException(409, "En beskrivelse er ved at blive lavet. Prøv igen om et øjeblik")
+        # Description and conversion duplicate checks use this same endpoint.
+        # Serialize them so the second reuses the first media scan's cache.
+        helper.preview_lock.acquire()
         try:
             return helper.preview(body)
-        except NamingError as exc:
+        except (NamingError, MediaToolError) as exc:
             raise HTTPException(422, str(exc)) from None
         except (ValueError, OSError):
             raise HTTPException(422, "Beskrivelsen kunne ikke laves. Kontrollér at videoen er tilgængelig og færdigdownloadet") from None

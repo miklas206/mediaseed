@@ -19,9 +19,17 @@ async def prepared(fixture):
   db.execute('CREATE TABLE uploader_seeding(job TEXT PRIMARY KEY,document TEXT)');db.execute('INSERT INTO uploader_seeding VALUES(?,?)',('c'*24,json.dumps(seed)))
  row['content_path']='/downloads/Release'
  seeded={'hash':seed['hash'],'name':'Converted','save_path':'/downloads','content_path':'/downloads/'+video.parent.relative_to(root).as_posix(),'state':'stalledUP','progress':1}
- state={'rows':[row,seeded],'deleteCalls':[],'deleteFails':False,'filesProgress':1}
+ state={'rows':[row,seeded],'deleteCalls':[],'deleteFails':False,'filesProgress':1,'stopCalls':[],'stopFails':False,'stopAccepted':True}
  async def qbit(path,method='GET',payload=None,files=None):
+  if method=='POST' and path.endswith('/stop'):
+   assert payload=={'hashes':row['hash']}
+   state['stopCalls'].append(payload)
+   if state['stopFails']:raise HTTPException(503,'Synthetic stop failure')
+   if state['stopAccepted']:row['state']='stoppedUP'
+   if state.get('afterStop'):state['afterStop']()
+   return httpx.Response(200)
   if method=='POST':
+   assert row['state'] in {'stoppedUP','pausedUP'}
    assert path.endswith('/delete') and payload=={'hashes':row['hash'],'deleteFiles':'true'}
    state['deleteCalls'].append(payload)
    if state['deleteFails']:raise HTTPException(503,'Synthetic lost response')
@@ -40,7 +48,7 @@ def test_explicit_remove_deletes_only_original_then_reconciles_without_repeat(se
   assert not state['deleteCalls']
   body=RemoveOriginal(confirmed=True,confirmation=plan['confirmation'])
   assert (await remove.remove(job['id'],body))['status']=='pending'
-  assert len(state['deleteCalls'])==1 and fingerprint(video)==identity
+  assert len(state['stopCalls'])==len(state['deleteCalls'])==1 and fingerprint(video)==identity
   assert (await remove.remove(job['id'],body))['status']=='pending' and len(state['deleteCalls'])==1
   state['rows']=state['rows'][1:];await remove.refresh();assert m.records()[0]['originalRemoval']['status']=='pending'
   (root/'Release/Film.mkv').unlink();(root/'Release/Film.da.srt').unlink();await remove.refresh()
