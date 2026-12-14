@@ -21,13 +21,10 @@
     const label=document.createElement('span');label.className='app-nav-label';while(button.firstChild)label.append(button.firstChild);
     button.append(icon(paths[button.dataset.view||button.dataset.vpnTab]||paths.apps),label);
   }
-  const back=document.createElement('a');back.className='app-hub-back';back.hidden=true;
-  const backLabel=document.createElement('span');back.append(icon('<path d="m10 6-6 6 6 6M4 12h16"/>'),backLabel);header.insertBefore(back,header.querySelector('#logout'));
-
   const placeholder = document.createComment('app navigation'); nav.before(placeholder);
   const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'app-navigation-toggle';
   toggle.textContent = '☰'; toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-controls','app-navigation');
-  nav.id = 'app-navigation'; header.insertBefore(toggle, header.firstChild);
+  nav.id = 'app-navigation'; header.insertBefore(toggle, header.querySelector('.brand'));
   const control = document.createElement('label'); control.className = 'app-navigation-setting';
   const caption = document.createElement('span'), select = document.createElement('select');
   const choices = [['follow-hub','Follow MediaHub'],['sidebar','Sidebar'],['topbar','Top navigation'],['dock-top','Top dock'],['dock-bottom','Bottom dock'],['launcher','Compact menu']];
@@ -40,9 +37,6 @@
   const text = value => globalThis.MediaAppI18n?.t(value) || value;
   function close() {root.dataset.navigationOpen='false';toggle.setAttribute('aria-expanded','false');}
   function apply() {
-    backLabel.textContent=text('Back to MediaHub');back.title=text('Back to MediaHub');back.setAttribute('aria-label',back.title);
-    let hubUrl=null;try{const url=new URL(identity?.hubHomeUrl);if(identity?.managed&&url.protocol==='https:'&&!url.username&&!url.password&&!url.search&&!url.hash&&url.pathname==='/')hubUrl=url.href;}catch{}
-    back.hidden=!hubUrl||document.querySelector('#workspace').hidden;if(hubUrl)back.href=hubUrl;else back.removeAttribute('href');
     const override = identity?.managed ? identity.navigationOverride : local;
     const value = valid(override) ? override : valid(identity?.appearance?.navigation) ? identity.appearance.navigation : 'topbar';
     root.dataset.appNavigation = value;
@@ -69,7 +63,7 @@
   window.addEventListener('mediahub-identity', event => {if(!saving){identity=event.detail;apply();}});
   new MutationObserver(apply).observe(root,{attributes:true,attributeFilter:['lang']});
   const workspace=document.querySelector('#workspace');
-  const visibility=()=>{nav.hidden=workspace.hidden;toggle.hidden=workspace.hidden;back.hidden=workspace.hidden||!back.hasAttribute('href');};
+  const visibility=()=>{nav.hidden=workspace.hidden;toggle.hidden=workspace.hidden;};
   new MutationObserver(visibility).observe(workspace,{attributes:true,attributeFilter:['hidden']});
   apply(); visibility();
 })();

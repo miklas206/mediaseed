@@ -39,7 +39,14 @@ async function saveExtensionPackage(path) {
   } finally { anchor.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
 }
 async function initializeExtensionDownload() {
-  try { const response = await fetch('/api/auth/me', {credentials: 'same-origin'}); if (response.ok) setLanguage((await response.json()).language || 'en'); } catch {}
+  try {
+    const response = await fetch('/api/auth/me', {credentials: 'same-origin'});
+    if (response.ok) {
+      const identity = await response.json();
+      setLanguage(identity.language || 'en');
+      globalThis.MediaAppTheme.applyIdentity(identity);
+    }
+  } catch {}
   let brave = false; try { brave = await navigator.brave?.isBrave() || false; } catch {}
   const detected = detectMediaSeedBrowser(navigator.userAgent, navigator.userAgentData?.brands || [], brave);
   const select = document.getElementById('extension-browser'); select.value = detected.package;

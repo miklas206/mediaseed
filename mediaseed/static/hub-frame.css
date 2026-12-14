@@ -1,0 +1,98 @@
+/* Match the MediaHub sidebar frame using the active app palette. */
+:root {
+  --app-header-height: 64px;
+  --hub-frame-fill: linear-gradient(160deg, color-mix(in srgb, var(--surface) 93%, var(--accent)), color-mix(in srgb, var(--bg) 95%, transparent));
+}
+:root[data-look="precision-terminal"], :root[data-look="edge-signal"], :root[data-look="classic"] { --hub-frame-fill: var(--bg); }
+:root[data-look="floating-layers"] { --hub-frame-fill: linear-gradient(160deg, var(--raised), var(--bg)); }
+:root[data-look="soft-orbit"] { --hub-frame-fill: linear-gradient(170deg, color-mix(in srgb, var(--surface) 92%, var(--secondary, var(--accent))), var(--bg)); }
+:root[data-appearance-mode="light"]:not([data-look="classic"]) { --hub-frame-fill: linear-gradient(165deg, var(--surface), color-mix(in srgb, var(--bg) 94%, var(--accent))); }
+body:has(.extension-topbar) { min-height: 100dvh; display: flex; flex-direction: column; }
+body > header.topbar {
+  box-sizing: border-box;
+  min-height: var(--app-header-height);
+  height: auto;
+  padding: 8px 24px;
+  gap: 12px;
+  align-items: center;
+  background: var(--hub-frame-fill);
+  border-bottom: 1px solid var(--line);
+}
+
+body > header.topbar > .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.topbar > .brand :is(img, .brand-mark) { width: 28px; height: 28px; }
+.topbar > .brand strong { font-size: 18px; }
+.topbar > .brand .brand-parent { display: none; }
+.topbar.extension-topbar { display: flex; justify-content: flex-start; }
+.extension-topbar > .extension-home { margin-inline-start: auto; }
+
+.topbar [data-hub-return] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--text);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.topbar [data-hub-return][hidden] { display: none; }
+.topbar [data-hub-return]:hover { background: var(--raised); }
+.topbar [data-hub-return]:focus-visible,
+.extension-topbar a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+body > footer.hub-frame-footer {
+  box-sizing: border-box;
+  position: relative;
+  z-index: 19;
+  margin-top: auto;
+  min-height: 40px;
+  padding: 10px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+  background: var(--hub-frame-fill);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+}
+.hub-frame-footer .footer-version { margin: 0; }
+:root[data-app-navigation="sidebar"] #app-navigation {
+  top: var(--app-header-height);
+  flex-wrap: nowrap;
+  overflow-y: auto;
+}
+@media (max-width: 900px) {
+  :root[data-app-navigation="topbar"] .topbar #app-navigation { top: 100%; }
+  /* The search layout forces a grid on workspace navigation, even when closed. */
+  :root:is([data-app-navigation="sidebar"], [data-app-navigation="launcher"]) #workspace > #app-navigation {
+    display: none !important;
+  }
+  :root[data-navigation-open="true"]:is([data-app-navigation="sidebar"], [data-app-navigation="launcher"]) #workspace > #app-navigation {
+    display: flex !important;
+    overflow-y: auto !important;
+  }
+}
+@media (max-width: 760px) {
+  :root { --app-header-height: 60px; }
+  .topbar > .brand :is(img, .brand-mark) { width: 26px; height: 26px; }
+  body > header.topbar { padding: 8px 12px !important; gap: 5px; flex-wrap: wrap; }
+  body > footer.hub-frame-footer { padding: 8px 16px; align-items: flex-start; flex-direction: column; font-size: 10px; gap: 3px; }
+  .topbar [data-hub-return] { padding-inline: 4px !important; gap: 4px; }
+  .topbar > .brand strong { font-size: 17px; }
+  body > header.extension-topbar { flex-wrap: nowrap; }
+  .extension-topbar .extension-home { font-size: 12px; text-align: end; }
+  .topbar [data-hub-return] .return-label { display: none; }
+}
+
+:root[data-app-navigation="dock-bottom"] .hub-frame-footer { padding-bottom: 84px; }

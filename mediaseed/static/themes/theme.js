@@ -40,8 +40,8 @@
   settings.querySelector('.app-settings-panel').append(control);
   const button = document.createElement('button'); button.type = 'button'; button.className = 'app-settings-button'; button.setAttribute('aria-haspopup','dialog'); button.setAttribute('aria-controls','app-settings');
   button.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 3-.6 2.2-2 .9L4.3 5.5 2.5 8.6l1.6 1.6-.2 2.2-1.4 1.7 1.8 3.1 2.1-.6 2 1 .6 2.4h3.6l.6-2.4 2-1 2.1.6 1.8-3.1-1.4-1.7-.2-2.2 1.6-1.6-1.8-3.1-2.1.6-2-.9L12.6 3Z"/><circle cx="10.8" cy="11.5" r="3"/></svg><span></span>';
-  const topbar = document.querySelector('.topbar'); topbar?.insertBefore(button,topbar.querySelector('#logout'));
-  document.body.append(settings);
+  const topbar = document.querySelector('.topbar:not(.extension-topbar)'); topbar?.insertBefore(button,topbar.querySelector('#logout'));
+  if (topbar) document.body.append(settings);
   const localMessage=settings.querySelector('.app-settings-message');
   if (document.querySelector('#downloads')) {
     const downloadsPanel = document.createElement('section'); downloadsPanel.className = 'app-settings-panel';

@@ -1,5 +1,9 @@
 # MediaSeed
 
+## 0.1.47 · Fælles topbjælke og sidefod
+
+MediaSeeds hovedside og udvidelsesguide bruger MediaHubs ramme. Begge viser appens kørende version og har samme returvej til den tilknyttede Hub.
+
 ## 0.1.46 · RSS og VPN-status
 
 RSS viser den aktuelle VPN-status. Vælg **Vis VPN-forbindelse** for at åbne forbindelsen. I feedguiden kan du åbne **Avancerede filtre** for at angive søgeord, størrelsesgrænse og trackerkrav. Ved redigering åbnes eksisterende filtre automatisk.
