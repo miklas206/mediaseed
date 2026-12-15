@@ -14,8 +14,8 @@
    const response=await fetch('/static/upload-workspace.html');if(!response.ok)throw Error('Uploadformularen kunne ikke hentes. Genindlæs MediaSeed.');
    const root=document.getElementById('uploader-workspace');root.innerHTML=await response.text();
    window.MediaAppI18n.captureTemplate(root);
-   const {default:initialize}=await import('/static/upload-workspace.js?v=3694ca15ac90');await initialize(root);
-   initialized=true;status.textContent='Gennemgå oplysningerne og dubletkontrollen før publicering.';
+   const {default:initialize}=await import('/static/upload-workspace.js?v=6f1ec0d35046');await initialize(root);
+   initialized=true;status.hidden=true;status.textContent='Gennemgå oplysningerne og dubletkontrollen før publicering.';
   }catch(e){status.textContent=e.message;}finally{loading=null;}})();
   return loading;
  }

@@ -19,6 +19,7 @@ function seedBadges(row, preview = false) {
   const wrap = element('span', undefined, 'seed-badges');
   if (!preview && row.own_upload === true) {
     const badge = element('span', t('Your own upload'), 'seed-badge');
+    wrap.dataset.ownUpload = 'true';
     badge.title = t('Uploader confirmed against your linked tracker account');
     wrap.append(badge);
   }

@@ -24,7 +24,10 @@
   fetch('/healthz', {cache: 'no-store'})
     .then(response => response.ok ? response.json() : null)
     .then(health => {
-      if (typeof health?.version === 'string') version.textContent = health.version;
+      if (typeof health?.version !== 'string') return;
+      if (version) version.textContent = health.version;
+      const login = document.querySelector('.login-version');
+      if (login) login.textContent = health.version;
     })
     .catch(() => {});
 })();

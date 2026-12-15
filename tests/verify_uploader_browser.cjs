@@ -24,7 +24,7 @@ const assert=require('node:assert/strict');
   });
   await page.goto(base+'/');await page.locator('#workspace').waitFor({state:'visible'});
   await page.locator('[data-view=conversions]').click();
-  await page.locator('#conversions details summary').click();
+  await page.locator('[data-conversion-view=history]').click();
   await page.locator('#conversion-completed').getByRole('button',{name:'Klargør upload'}).click();
   await page.locator('#uploader').waitFor({state:'visible'});
   assert.equal(await page.locator('#uploader iframe').count(),0);
@@ -130,6 +130,7 @@ const assert=require('node:assert/strict');
   await review.getByText(/Der findes en teknisk tilsvarende/).first().waitFor();
   await review.locator('details').first().evaluate(e=>e.open=false);
   if(width===1440){
+   await review.getByLabel('Torrent til seeding').selectOption('link');
    await review.getByLabel('Link til den færdige upload').fill('https://nordicbytes.org/torrents/9');
    assert.equal(await review.getByRole('button',{name:'Start seeding',exact:true}).isDisabled(),true);
    await review.locator('input[type=checkbox]').check();
@@ -141,7 +142,7 @@ const assert=require('node:assert/strict');
    assert.equal(await review.getByRole('button',{name:'Seeder',exact:true}).isDisabled(),true);
    // Clearing history must leave the conversion receipt usable by the uploader.
    await page.locator('[data-view=conversions]').click();
-   await page.locator('#conversion-completed').evaluate(e=>e.parentElement.open=true);
+   await page.locator('[data-conversion-view=history]').click();
    await page.locator('#conversion-clear-history').click();
    await page.locator('#conversion-history-state').getByText(/poster fjernet/).waitFor();
    assert.equal(await page.locator('#conversion-completed .conversion-job').count(),0);

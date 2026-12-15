@@ -44,8 +44,14 @@ with tempfile.TemporaryDirectory(prefix='mediaseed-native-upload-') as tmp:
   db.execute('INSERT INTO settings VALUES(?,?,?)',('trackers','test',json.dumps({'id':'test','name':'Synthetic NordicBytes','provider':'nordicbytes','api_key':'synthetic-api-key'})))
   db.execute('INSERT INTO insight_metadata VALUES(?,?,?)',('1'*40,time.time(),json.dumps({'tmdb_id':12})))
  tracks=TRACKS+[{"@type":"Text","Format":"UTF-8","Language":"ar","Forced":"No"},{"@type":"Text","Format":"UTF-8","Language":"es","Forced":"No"},{"@type":"Text","Format":"PGS","Language":"es","Forced":"No","Title":"Spanish SDH"}]
- engine.command=lambda args,**kwargs:json.dumps({'media':{'track':tracks}}) if '--Output=JSON' in args else 'Full synthetic HEVC MediaInfo'
- helper=app.state.native_uploader.helper;helper.capabilities=lambda:{'mediainfo':True,'ffmpeg':True,'mkvmerge':True}
+ tracks=[dict(t,Default='Yes' if t.get('Format')=='MLP FBA' else 'No') if t.get('@type')=='Audio' else t for t in tracks]
+ def synthetic_tool(args,**kwargs):
+  if args[0]=='ffprobe':
+   return json.dumps({'streams':[{'field_order':'progressive','tags':{'ENCODER':'NVIDIA NVENC'}}]})
+  if '--Output=JSON' in args:return json.dumps({'media':{'track':tracks}})
+  return 'Full synthetic HEVC MediaInfo'
+ engine.command=synthetic_tool
+ helper=app.state.native_uploader.helper;helper.capabilities=lambda:{'mediainfo':True,'ffmpeg':True,'ffprobe':True,'mkvmerge':True}
  originalrequest=helper.metadata.request
  helper.metadata.request=lambda path,body=None:{'configured':True,'tvdbConfigured':False} if path=='/status' else originalrequest(path,body)
  helper.metadata.details=lambda body:{'status':'ok','kind':'movie','tmdb':12,'imdb':'tt1234567','title':'Synthetic film','overview':'Synthetic synopsis'}
@@ -56,6 +62,7 @@ with tempfile.TemporaryDirectory(prefix='mediaseed-native-upload-') as tmp:
  with helper.database() as db:db.execute('INSERT INTO upload_jobs VALUES(?,?,?,?,?)',(upload,'studio','done',json.dumps(ready),time.time()))
  torrent=nordicbytes_download(bencode({b'announce':b'https://t.nordicbytes.org/announce/synthetic',b'info':{b'name':name.encode(),b'length':1000,b'piece length':16384,b'pieces':hashlib.sha1(media.read_bytes()).digest(),b'private':1}}))
  artifacts=helper.data/'upload-helper'/upload;artifacts.mkdir(parents=True);(artifacts/'upload.torrent').write_bytes(torrent);(artifacts/'captain-quack.nfo').write_text('Synthetic credits');(artifacts/'description.txt').write_text(ready['description']);(artifacts/'original-001.nfo').write_text('Synthetic original NFO');(artifacts/'screenshot-001-1.png').write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='))
+ (artifacts/'description.bbcode.txt').write_text(ready['description'])
  def tracker(r):
   if r.method=='POST':state['writes']+=1;return httpx.Response(200,json={'success':True,'data':'https://nordicbytes.org/torrents/download/9.synthetic'})
   if r.url.path.endswith('/upload'):return httpx.Response(405,headers={'Allow':'POST'})

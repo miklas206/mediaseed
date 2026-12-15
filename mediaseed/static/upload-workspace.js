@@ -82,6 +82,13 @@ function destinationPicker(container,initial={},preparation=false){
  }
  const result={value:()=>({destination_location:select.value,destination_folder:folder,...options()}),valid:()=>ready,options,draftOptions:rawOptions,sharedSeriesName:()=>seriesName.value,
  setOptions:value=>{layout.value=['series_episodes','episode','flat','folder'].includes(value.destination_layout)?value.destination_layout:form.elements.kind.value==='episode'?'series_episodes':'episode';folderName.value=value.destination_name||'';seriesName.value=value.series_name||'';display();},
+ async restore(value) {
+   select.value=value.destination_location;
+   folder=value.destination_folder;
+   this.setOptions(value);
+   await load();
+   if(!ready)throw Error();
+ },
  suggest:value=>{proposed=value;display();}};
  layout.onchange=()=>{saveUploadDraft();for(const [key,draft] of uploadDrafts)uploadDrafts.set(key,{...draft,destination_layout:currentLayout()});display();scheduleDescription();};
  seriesName.oninput=()=>{saveUploadDraft();for(const [key,draft] of uploadDrafts)uploadDrafts.set(key,{...draft,series_name:seriesName.value});display();scheduleDescription();};folderName.oninput=()=>{saveUploadDraft();display();scheduleDescription();};
@@ -102,7 +109,7 @@ function suggestedTitle(file){return file.split('/').at(-1).replace(/\.[^.]+$/,'
 function sourceCreditFor(file){const title=suggestedTitle(file),group=originalReleaseGroup(file)||originalReleaseGroup(folder.split('/').at(-1)||'');return 'Original release: '+title+'\n'+(group?'Original group: '+group:'Original group not identified');}
 function showStep(value){
  if(editingStep())saveUploadDraft();
- step=value;root.classList.toggle('preparing',editingStep());$('#upload-apply-upload-settings').hidden=value!==4||descriptionTab!=='settings';if(value!==6)furthestStep=Math.max(furthestStep,value);
+ step=value;draftStore?.save();root.classList.toggle('preparing',editingStep());$('#upload-apply-upload-settings').hidden=value!==4||descriptionTab!=='settings';if(value!==6)furthestStep=Math.max(furthestStep,value);
  for(const n of [1,2,3,4,5,6]){
   $('#upload-step-'+n).hidden=n!==value;const indicator=$('#upload-indicator-'+n);indicator.disabled=n!==value&&(n>furthestStep||n===6);
   if(n===value)indicator.setAttribute('aria-current','step');else indicator.removeAttribute('aria-current');
@@ -454,7 +461,7 @@ function keywordEditor(job){
 function jobAccordion(job,open){
  const wrapper=node('details',undefined,'job-accordion'),summary=node('summary');wrapper.open=open;
  const missing=(job.checks||[]).filter(c=>c.status!=='ok').length;
- const status=job.state==='done'?(missing?'Klar · '+missing+' kontroller mangler':'Klar'):job.state==='working'?(job.progress?.percent!=null?'Klargør · '+job.progress.percent+' %':'Klargør'):job.state==='queued'?'I kø':'Fejl';
+ const status=job.state==='done'?(missing?'Klar · '+missing+' kontroller mangler':'Klar'):job.state==='working'?(job.progress?.percent!=null?'Klargør · '+job.progress.percent+' %':'Klargør'):job.state==='queued'?'I kø':job.state==='interrupted'?'Afbrudt':job.state==='resumed'?'Genoptaget':'Fejl';
  summary.append(node('span',job.title||'Uploadpakke','job-title'),node('span',status,'job-state'));wrapper.append(summary,renderJob(job));return wrapper;
 }
 function preparedPreviewModel(job){
@@ -504,6 +511,7 @@ function renderJob(job){
   if(missing.length){const details=node('details');details.open=true;details.append(node('summary',missing.length+' ting mangler før publicering','checks-summary'));const list=node('ul');for(const check of missing)list.append(node('li',check.text));details.append(list);row.append(details);}
 
  }else row.append(node('p',job.message||'Pakken kunne ikke laves. Prøv igen efter at have kontrolleret filerne.','missing'));
+ MediaPreparation.annotate(row,job,id=>submitReviewed({},id));
  const remove=node('button','Fjern kladde · behold medier','delete');remove.type='button';remove.onclick=async()=>{try{await api('upload-helper/'+job.id,null,'DELETE');keywordDrafts.delete(job.id);try{localStorage.removeItem('mediaupload.keywords.v1.'+job.id);}catch{}if(activeJob===job.id){activeJob=Array.from(root.querySelectorAll('[data-job-id]')).map(e=>e.dataset.jobId).find(id=>id!==job.id)||'';window.history.replaceState(null,'',activeJob?'#pakke-'+activeJob:location.pathname);if(!activeJob)showStep(1);}await refresh();}catch(e){message(e.message,true);}};row.append(remove);return row;
 }
 function renderJobs(jobs){
@@ -512,7 +520,7 @@ function renderJobs(jobs){
  for(const target of targets)for(const child of Array.from(target.children)){if(child.dataset.jobId)existing.set(child.dataset.jobId,child);else child.remove();}
  const ordered=activeJob?[...jobs].sort((a,b)=>Number(b.id===activeJob)-Number(a.id===activeJob)||(a.created??0)-(b.created??0)):jobs;
  for(const job of ordered){
-  const target=activeJob?$('#upload-jobs'):['working','queued'].includes(job.state)?$('#upload-queue-jobs'):$('#upload-older-jobs'),value=JSON.stringify(job);let row=existing.get(job.id);
+  const target=activeJob?$('#upload-jobs'):['working','queued','interrupted'].includes(job.state)?$('#upload-queue-jobs'):$('#upload-older-jobs'),value=JSON.stringify(job);let row=existing.get(job.id);
   existing.delete(job.id);if(!row||row.dataset.jobSignature!==value){const open=row?row.open:job.id===activeJob,focused=row?.contains(document.activeElement)&&document.activeElement.classList.contains('keyword-editor')?document.activeElement:null,selection=focused?[focused.selectionStart,focused.selectionEnd]:null;if(row)row.remove();row=jobAccordion(job,open);row.dataset.jobId=job.id;row.dataset.jobSignature=value;if(selection)restoreFocus.push([row,selection]);}desired.get(target).push(row);
  }
  for(const row of existing.values())row.remove();
@@ -552,6 +560,89 @@ form.addEventListener('invalid',event=>{
  });
 },true);
 form.addEventListener('input',event=>event.target.removeAttribute('aria-invalid'));
+let draftStore;
+function readDraft() {
+  const videos = selectedVideos();
+  if (step === 6) return null;
+  if (!videos.length) return false;
+  saveUploadDraft();
+  const values = {};
+  for (const name of [...advancedKeys, 'profile', 'kind', 'release_owner', 'original_group', 'tmdb', 'media_mode', 'torrent_mode', 'include_nfo', 'source_verified', 'subtitles_verified', 'duplicates_checked', 'complete']) {
+    const field = form.elements[name];
+    if (field) values[name] = field.type === 'checkbox' ? field.checked : field.value;
+  }
+  const subtitles = Array.from($('#upload-subtitles').querySelectorAll('.subtitle-row'), r => ({
+    file: r.dataset.file, video: r.querySelector('.target').value, language: r.querySelector('.language').value
+  }));
+  return {
+    step, values, location: $('#upload-location').value, folder, videos,
+    destination: mainDestinationPicker?.value(), subtitles,
+    drafts: [...uploadDrafts], edited: [...editedUploadTitles], overrides: [...episodeOverrides],
+    active: activeUploadKey, defaults: uploadDefaults,
+    imports: files.filter(item => item.kind==='subtitle' && item.file.startsWith('@uploaded/'))
+  };
+}
+async function recoverDraft(saved) {
+  if (activeJob) return;
+  const locationField = $('#upload-location');
+  locationField.value = saved.location;
+  if (!locationField.value) throw Error();
+  folder = saved.folder;
+  await browse();
+  for (const input of $('#upload-files').querySelectorAll('input')) input.checked = saved.videos.includes(input.value);
+  $('#upload-allow-pack').checked = saved.videos.length>1;
+  inferSelection();
+  if (selectedVideos().length !== saved.videos.length) throw Error();
+  files.push(...(saved.imports || []));
+  for (const [name,value] of Object.entries(saved.values)) {
+    const field = form.elements[name];
+    if (field?.type==='checkbox') field.checked = value;
+    else if (field) field.value = value;
+  }
+  previousReleaseOwner = form.elements.release_owner.value;
+  ownershipControls(); mediaControls(); trackerControls();
+  for (const row of $('#upload-subtitles').querySelectorAll('.subtitle-row')) {
+    const sub = saved.subtitles.find(item => item.file === row.dataset.file);
+    if(!sub) continue;
+    row.querySelector('.target').value = sub.video;
+    row.querySelector('.language').value = sub.language;
+    const include=row.querySelector('input[type=checkbox]');
+    if(include) include.checked=Boolean(sub.video);
+  }
+  if(saved.destination && mainDestinationPicker) await mainDestinationPicker.restore(saved.destination);
+  episodeOverrides = new Map(saved.overrides);
+  uploadDrafts = new Map(saved.drafts);
+  uploadDefaults = saved.defaults;
+  activeUploadKey = saved.active;
+  editedUploadTitles.clear();
+  for (const key of saved.edited) editedUploadTitles.add(key);
+  showStep(Math.min(5,Math.max(1,saved.step)));
+  if(editingStep())scheduleDescription();
+}
+async function submitReviewed(body, restart=''){
+  if (busy) return;
+  busy=true;
+  updateSubmit();
+  const method=restart?'upload-helper/'+restart+'/resume':'upload-helper';
+  message('Kontrollerer filer, plads og adgang…');
+  try{
+    const plan=await api(restart?method:method+'/review',body,'POST');
+    if(!await MediaPreparation.review(form.parentElement,plan)){
+      message('Intet er startet. Du kan rette dine valg.');
+      return;
+    }
+    const job=await api(method+'?approved='+encodeURIComponent(plan.review),body,'POST');
+    if(!restart)draftStore?.discard();
+    activeJob=job.id;
+    window.history.replaceState(null,'','#pakke-'+activeJob);
+    showStep(6);
+    form.elements.announce.value='';
+    message((job.uploadCount>1?job.uploadCount+' separate uploads er lagt i kø. ':'Opgaven er lagt i kø. ')+'Du kan trykke Ny upload og tilføje den næste.');
+    await refresh();
+  }catch(e){message(e.message,true);}
+  finally{busy=false;updateSubmit();}
+}
+
 form.onsubmit=async event=>{
  event.preventDefault();if(busy)return;saveUploadDraft();const data=new FormData(form),body={...uploadDefaults};
  try{body.tmdb=parseTmdb(data.get('tmdb'));}catch(e){message(e.message,true);$('#upload-tmdb-reference').focus();return;}
@@ -565,11 +656,12 @@ form.onsubmit=async event=>{
  body.location=$('#upload-location').value;body.folder=folder;body.videos=selectedVideos();body.subtitles=[];
  if(!['source','in_place'].includes(body.media_mode)&&destinationLocations.length){if(!mainDestinationPicker?.valid()){message('Vælg en tilgængelig mappe på mediedrevet.',true);return;}Object.assign(body,mainDestinationPicker.value());}
  for(const row of (form.elements.release_owner.value==='other'?[]:$('#upload-subtitles').querySelectorAll('.subtitle-row'))){const video=row.querySelector('.target').value,language=row.querySelector('.language').value;if(!video)continue;if(!body.videos.includes(video)){message('Vælg den rigtige video til underteksten.',true);return;}if(!language){message('Vælg sproget for den ekstra undertekst.',true);row.querySelector('.language').focus();return;}body.subtitles.push({file:row.dataset.file,video,language});}
- busy=true;updateSubmit();message('Starter din uploadpakke…');
- try{const job=await api('upload-helper',body,'POST');activeJob=job.id;window.history.replaceState(null,'','#pakke-'+activeJob);showStep(6);form.elements.announce.value='';message((job.uploadCount>1?job.uploadCount+' separate uploads er lagt i kø. ':'Opgaven er lagt i kø. ')+'Du kan trykke Ny upload og tilføje den næste.');await refresh();busy=false;updateSubmit();}catch(e){busy=false;updateSubmit();message(e.message+' Kontrollér tidligere uploadpakker før du prøver igen.',true);void refresh().catch(()=>{});}
+ await submitReviewed(body);
 };
-await (async()=>{try{csrf=(await fetch('/api/auth/me').then(r=>r.json())).csrf;const roots=await api('storage');for(const row of roots.locations)$('#upload-location').append(new Option(row.label,row.id));let preferred='';try{preferred=localStorage.getItem(locationPreference)||'';}catch{}if(roots.locations.some(r=>r.id===preferred))$('#upload-location').value=preferred;else if(roots.locations.some(r=>r.id==='tv'))$('#upload-location').value='tv';const destinations=await api('destinations');destinationLocations=destinations.locations;$('#upload-destination-section').hidden=!destinations.configured;if(destinations.configured)mainDestinationPicker=destinationPicker($('#upload-destination-picker'),{location:$('#upload-location').value},true);mediaControls();await Promise.all([browse(),refresh(),metadataStatus(),trackerStatus()]);
+await (async()=>{try{const identity=await fetch('/api/auth/me').then(r=>r.json());csrf=identity.csrf;const roots=await api('storage');for(const row of roots.locations)$('#upload-location').append(new Option(row.label,row.id));let preferred='';try{preferred=localStorage.getItem(locationPreference)||'';}catch{}if(roots.locations.some(r=>r.id===preferred))$('#upload-location').value=preferred;else if(roots.locations.some(r=>r.id==='tv'))$('#upload-location').value='tv';const destinations=await api('destinations');destinationLocations=destinations.locations;$('#upload-destination-section').hidden=!destinations.configured;if(destinations.configured)mainDestinationPicker=destinationPicker($('#upload-destination-picker'),{location:$('#upload-location').value},true);mediaControls();await Promise.all([browse(),refresh(),metadataStatus(),trackerStatus()]);
 window.MediaSeedUpload.handoff=async hint=>{showStep(1);$('#upload-location').value=hint.location;folder=hint.folder;await browse();for(const input of $('#upload-files').querySelectorAll('input'))input.checked=hint.files.includes(input.value);inferSelection();form.elements.title.value=hint.title;form.elements.source_credit.value=hint.source_credit;form.elements.source_type.value=hint.source_type;if(hint.tmdb)form.elements.tmdb.value=String(hint.tmdb);form.elements.media_mode.value='source';form.elements.include_nfo.checked=false;mediaControls();if(trackerConfigured){form.elements.torrent_mode.value='local';trackerControls();}renderSubtitles();updateSubmit();};
+const about=MediaPreparation.explain(form,true,identity.version);
+draftStore=await MediaPreparation.enableDraft(identity,readDraft,recoverDraft,form,about,Boolean(activeJob)).catch(()=>null);
 if(activeJob)showStep(6);message(activeJob?'Din uploadpakke vises nedenfor.':'Klar. Vælg din video, og tryk Videre.');setInterval(()=>{if(!document.hidden&&!root.closest(".view").hidden)void refresh().catch(e=>message(e.message,true));},5000);}catch(e){message(e.message,true);throw e;}})();
 
 }

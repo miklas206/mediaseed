@@ -1,5 +1,15 @@
 # MediaSeed
 
+## 0.1.59 · Gennemgå og genoptag en klargøring
+
+Upload kører i MediaSeed med MediaSeeds login og jobhistorik. Den selvstændige MediaUpload har sin egen kø.
+
+- Gennemgå kilde, mål, eksempel på endeligt filnavn, bilag og fri plads, før du lægger et job i kø. Appen kontrollerer de valgte filer og adgangen igen ved godkendelse. Ved kopiering medregnes en sikkerhedsmargen på mindst 1 GiB.
+- I en sikker browserforbindelse gemmes en krypteret kladde i samme fane i op til ét døgn. Genindlæs siden for at vende tilbage. Private trackeradresser, adgangskoder og nøgler indgår ikke i kladden. Du kan vælge **Glem kladde**.
+- Efter en serverafbrydelse åbner du **Under klargøring og i kø** og vælger **Gennemgå og genoptag**. Et nyt job starter forfra med de gemte valg. Hvis den første mappe findes, kan du godkende en ny mappe, så delvise kopier bevares. Tidligere afbrudte job, der allerede har mistet deres filvalg i en ældre udgave, kræver et nyt filvalg.
+- Under den færdige pakke vises eventuelle manglende bilag. Klargøring sender intet til en tracker.
+- MediaSeed henter versionsnummeret til både login og upload fra serveren. Egne uploads har et synligt mærke i den kompakte torrentliste, når trackerens konto er bekræftet.
+
 ## 0.1.58 · Se klientens svar og sidste RSS-kontrol
 
 På **Downloads** ser du, hvornår qBittorrent sidst svarede på en forespørgsel om køen, og hvilken VPN-profil der er valgt. Et manglende svar viser den seneste liste med en advarsel. En tom kø bliver kun bekræftet efter et gyldigt svar. Tjek VPN fra samme visning. Før du skifter eller afbryder profilen, kan du se konsekvensen og annullere. Medieplaceringen skal være skrivbar, og den valgte VPN skal fortsat være bekræftet ved start.

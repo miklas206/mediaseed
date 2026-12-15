@@ -10,6 +10,7 @@ try{for(const width of [1440,390,320]){
  let language='da';
  await page.route('http://mediaseed.test/**',async route=>{
   const p=new URL(route.request().url()).pathname;
+  if(p==='/healthz')return route.fulfill({json:{status:'healthy',version:'9.8.7'}});
   if(!p.startsWith('/api/')){
    const file=path.join(__dirname,'../mediaseed',p);
    return route.fulfill({body:fs.readFileSync(file),contentType:p.endsWith('.js')?'application/javascript':p.endsWith('.css')?'text/css':'text/html'});
@@ -24,14 +25,18 @@ try{for(const width of [1440,390,320]){
   await route.fulfill({json:result});
  });
  await page.goto('http://mediaseed.test/static/index.html');
- const mine=page.locator(`#torrents [data-hash="${hashes[0]}"]`);await mine.getByText('Din egen upload',{exact:true}).waitFor();
- assert.equal(await mine.getByText('Downloadhistorik ukendt',{exact:true}).count(),0);
- for(const hash of hashes.slice(1,4))assert.equal(await page.locator(`#torrents [data-hash="${hash}"]`).getByText('Downloadhistorik ukendt',{exact:true}).count(),1);
+ const mine=page.locator(`#torrents [data-hash="${hashes[0]}"]`);await mine.locator('.seed-identity').getByText('Din egen upload',{exact:true}).waitFor();
+ assert.equal(await page.locator('.login-version').textContent(),'9.8.7');
+ assert.equal(await page.locator('.footer-version').textContent(),'9.8.7');
+ assert.equal(await mine.locator('.seed-identity').getByText('Downloadhistorik ukendt',{exact:true}).count(),0);
+ for(const hash of hashes.slice(1,4))assert.equal(await page.locator(`#torrents [data-hash="${hash}"] .seed-identity`).getByText('Downloadhistorik ukendt',{exact:true}).count(),1);
  const historic=page.locator(`#torrents [data-hash="${hashes[4]}"]`);
- assert.equal(await historic.getByText('Din egen upload',{exact:true}).count(),1);assert.equal(await historic.getByText('100% Freeleech',{exact:true}).count(),1);
+ assert.equal(await historic.locator('.seed-identity').getByText('Din egen upload',{exact:true}).count(),1);assert.equal(await historic.locator('.seed-identity').getByText('100% Freeleech',{exact:true}).count(),1);
+ await mine.locator('.seed-expand-toggle').click();
+ await mine.locator('.seed-inline-content').getByText('Din egen upload',{exact:true}).waitFor();
  await mine.locator('.torrent-name').click();await page.locator('#detail-data').getByText('Din egen upload',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
- language='en';await page.reload();await mine.getByText('Your own upload',{exact:true}).waitFor();
+ language='en';await page.reload();await mine.locator('.seed-identity').getByText('Your own upload',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);
  console.log(`Own upload ${width}px: list/details, Danish/English, confirmed vs other/unknown, no tag inference, preserved observed benefits and no overflow/errors.`);
  await page.close();

@@ -198,3 +198,10 @@
 #downloads .queue-evidence button:not([hidden]) {min-height:36px}
 #downloads .queue-evidence:not([data-current=true]) {border-color:#e7ad4a}
 #downloads .queue-evidence:not([data-current=true]) + #torrents {opacity:.85}
+/* Keep confirmed upload ownership visible in the compact row. */
+#workspace[data-torrent-layout=list] #torrents .seed-identity>.seed-badges[data-own-upload=true] {
+  display:flex;
+  flex-wrap:wrap;
+  gap:.25rem;
+  max-width:100%;
+}

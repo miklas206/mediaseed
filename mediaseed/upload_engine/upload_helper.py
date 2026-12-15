@@ -19,6 +19,8 @@ import threading
 import time
 from pathlib import Path
 from typing import Literal
+
+from . import preparation_review as review
 from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Query, Request
@@ -200,6 +202,10 @@ def safe_file(root, relative, extensions):
     if path.suffix.lower() not in extensions or path.resolve(strict=True) != path or not stat.S_ISREG(path.stat().st_mode):
         raise ValueError("Filen er utilgængelig eller en genvej")
     return path
+
+
+def selected_video(root, name):
+    return safe_file(root, name, VIDEO)
 
 
 def inspect_folder(root, recursive=True):
@@ -458,13 +464,7 @@ class UploadHelper:
         with database() as db:
             db.execute("CREATE TABLE IF NOT EXISTS upload_jobs (id TEXT PRIMARY KEY, owner TEXT NOT NULL, state TEXT NOT NULL, result TEXT NOT NULL, created REAL NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS upload_queue (id TEXT PRIMARY KEY, request TEXT NOT NULL)")
-            for interrupted in db.execute("SELECT j.id,q.request FROM upload_jobs j JOIN upload_queue q ON j.id=q.id WHERE j.state='working'").fetchall():
-                pending=json.loads(interrupted['request'])
-                if pending.get('operation')=='export':
-                    restored=pending['result'];restored['destinationError']='Kopieringen blev afbrudt. Den oprindelige uploadpakke er bevaret. Vælg en ny destinationsmappe for at prøve igen.'
-                    db.execute("UPDATE upload_jobs SET state='done',result=? WHERE id=?",(json.dumps(restored),interrupted['id']))
-            db.execute("UPDATE upload_jobs SET state='interrupted',result=? WHERE state='working'", (json.dumps({"message": "Forberedelsen blev afbrudt af en genstart. Slet kladden og opret den igen."}),))
-            db.execute("DELETE FROM upload_queue WHERE id NOT IN (SELECT id FROM upload_jobs WHERE state='queued')")
+            review.recover_queue(db)
         (data / "mediaupload.sqlite").chmod(0o600)
 
     def start(self):
@@ -510,7 +510,12 @@ class UploadHelper:
                         # field; 0.1.13 tracker-side requests omit announce.
                         if 'torrent_mode' not in request and request.get('announce'):
                             request['torrent_mode']='local'
-                        self.run(row['id'], Preparation.model_validate(request))
+                        stamp = request.pop("_sourceRevision", None)
+                        preparation = Preparation.model_validate(request)
+                        if stamp and review.source_files(self, preparation, selected_video)[0] != stamp:
+                            self.save(row["id"], "error", {"message": "Kilden er ændret. Vælg filerne igen."})
+                            continue
+                        self.run(row['id'], preparation)
                 except Exception:
                     self.save(row['id'], "error", {"message": "Opgaven kunne ikke klargøres. Kontrollér filerne og opret den igen."})
                 finally:
@@ -1113,6 +1118,8 @@ def install_upload_helper(app, authorized, data, storage, database, destinations
         jobs = []
         for row in rows:
             result = json.loads(row["result"])
+            if row["state"] == "done" and "videos" in result:
+                result["missingAttachments"] = review.missing_attachments(data, row["id"], result)
             if "videos" in result:
                 result["videos"] = [{k: v for k, v in video.items() if k != "report"} for video in result["videos"]]
             jobs.append({"id": row["id"], "state": row["state"], "created": row["created"], **result, **({"queuePosition": positions.get(row["id"])} if row["state"] == "queued" else {})})
@@ -1251,8 +1258,24 @@ def install_upload_helper(app, authorized, data, storage, database, destinations
                                **{key:getattr(child,key) for key in ['synopsis','source_credit','source_service','source_type','edition','release_format','release_type','screenshots','screenshot_count','destination_layout','destination_name','series_name']}} for child in children]
         return result
 
+    @app.post("/upload-helper/review")
+    def check_preparation(body: Preparation, session=Depends(authorized)):
+        return queue_preparation(body, session, preview_only=True)
+
+    @app.post("/upload-helper/{identifier}/resume")
+    def resume_preparation(identifier: str, approved: str = "", session=Depends(authorized)):
+        body, revision = review.saved_request(helper, identifier, helper.owner(session), Preparation)
+        return queue_preparation(body, session, preview_only=not approved, approved=approved,
+                                 previous=identifier, revision=revision)
+
     @app.post("/upload-helper", status_code=202)
-    def prepare(body: Preparation, session=Depends(authorized)):
+    def prepare(body: Preparation, session=Depends(authorized), approved: str = ""):
+        return queue_preparation(body, session, approved=approved)
+
+    def queue_preparation(body, session, *, preview_only=False, approved="", previous=None, revision=None):
+        converted = None
+        targets = []
+        redirected = False
         owner = helper.owner(session)
         if not body.title or body.title.startswith(".") or any(c in body.title for c in '/\\:') or any(ord(c) < 32 for c in body.title):
             raise HTTPException(422, "Vælg en almindelig titel uden skråstreger eller kolon")
@@ -1279,7 +1302,7 @@ def install_upload_helper(app, authorized, data, storage, database, destinations
             if result['status']!='ready':raise HTTPException(422,result['message'])
             try: children=uploads_for_plan(body,result)
             except ValueError as exc:raise HTTPException(422,str(exc)) from None
-        elif body.profile=='nordicbytes' and body.kind!='movie' and (len(body.videos)>1 or body.kind in {'season','series'}):
+        elif not previous and body.profile=='nordicbytes' and body.kind!='movie' and (len(body.videos)>1 or body.kind in {'season','series'}):
             raise HTTPException(422,'Brug automatisk opdeling, så pakkens fuldstændighed kan kontrolleres før klargøring.')
         try: children=apply_upload_options(body,children)
         except ValueError:raise HTTPException(422,'Kontrollér indstillingerne for de enkelte uploads') from None
@@ -1311,11 +1334,11 @@ def install_upload_helper(app, authorized, data, storage, database, destinations
                 raise HTTPException(422, 'Klargøring i samme mappe kræver ingen ekstra undertekster og ingen kopidestination. Vælg separat kopi for at indlejre tekster.')
             if body.include_nfo or body.media_mode=='in_place':
                 if len(body.videos)!=1:raise HTTPException(422,'Klargør én konverteret film ad gangen i samme mappe')
-                try:helper.in_place.locate(storage,safe_file(root,body.videos[0],VIDEO))
+                try:converted=helper.in_place.locate(storage,safe_file(root,body.videos[0],VIDEO))[0]
                 except (ValueError,OSError) as exc:raise HTTPException(409,str(exc)) from None
         elif body.destination_location:
             _,parent=helper.destinations.directory(body.destination_location,body.destination_folder)
-            if any(child.destination_layout=='folder' and os.path.lexists(parent/(child.destination_name or child.title)) for child in children):raise HTTPException(409,"En releasemappe findes allerede. Vælg en anden destinationsmappe")
+            if not previous and any(child.destination_layout=='folder' and os.path.lexists(parent/(child.destination_name or child.title)) for child in children):raise HTTPException(409,"En releasemappe findes allerede. Vælg en anden destinationsmappe")
         else:storage.output()
         try:
             for v in body.videos:
@@ -1368,16 +1391,38 @@ def install_upload_helper(app, authorized, data, storage, database, destinations
                 else:targets.append(parent/(child.destination_name or child.title))
             if len({str(path).casefold() for path in targets})!=len(targets):
                 raise HTTPException(422,'Flere uploads får samme sti til seeding. Vælg forskellige mappenavne eller automatisk navngivning.')
+            if previous and len(targets) == 1 and os.path.lexists(targets[0]):
+                # A crash can leave an incomplete, user-visible folder. Never claim or erase it.
+                children[0].destination_name = "Genoptaget-" + previous[:12]
+                children[0].destination_layout = "folder"
+                targets[0] = parent / children[0].destination_name
+                redirected = True
             if any(os.path.lexists(path) for path in targets):
                 raise HTTPException(409,'En fil eller mappe findes allerede i destinationen. Eksisterende indhold overskrives ikke.')
+        plan, stamps = review.inspect_plan(helper, children, output_names, targets, selected_video, converted)
+        if previous and (len(stamps) != 1 or revision and stamps[0] != revision):
+            raise HTTPException(409, "Kilden er ændret. Vælg filerne igen.")
+        if preview_only:
+            return {**plan, "resume": bool(previous), "redirected": redirected}
+        if approved and approved != plan["review"]:
+            raise HTTPException(409, "Filvalg eller mål har ændret sig. Kontrollér oversigten igen.")
         jobs=[]
         with database() as db:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT COUNT(*) FROM upload_jobs WHERE owner=? AND state IN ('working','queued')", (owner,)).fetchone()[0] + len(children) > 20:
                 raise HTTPException(409, "Du har 20 opgaver i kø eller under klargøring. Vent til en af dem er færdig")
+            if previous:
+                changed = db.execute(
+                    "UPDATE upload_jobs SET state='resumed',result=? WHERE id=? AND owner=? AND state='interrupted'",
+                    (json.dumps({"title": body.title, "message": "Klargøringen fortsætter i en ny opgave."}), previous, owner),
+                )
+                if changed.rowcount != 1:
+                    raise HTTPException(409, "Opgaven er allerede genoptaget eller afsluttet.")
+                db.execute("DELETE FROM upload_queue WHERE id=?", (previous,))
             for index,child in enumerate(children):
                 identifier=secrets.token_hex(12)
                 request=child.model_dump(mode='json',exclude={'announce'})
+                request["_sourceRevision"] = stamps[index]
                 if child.torrent_mode=='local':request['announce']=child.announce.get_secret_value()
                 db.execute("INSERT INTO upload_jobs VALUES (?,?,?,?,?)", (identifier, owner, "queued", json.dumps({"title": child.title, "location": child.location}), time.time()+index/1000))
                 db.execute("INSERT INTO upload_queue VALUES (?,?)", (identifier, json.dumps(request)))
@@ -1463,8 +1508,13 @@ def install_upload_helper(app, authorized, data, storage, database, destinations
         row = helper.row(identifier, helper.owner(session))
         if row["state"] in {"working", "queued"}:
             raise HTTPException(409, "Vent til forberedelsen er færdig")
-        # Remove only small attachments. Prepared media may already be seeding.
-        shutil.rmtree(data / "upload-helper" / identifier, ignore_errors=True)
+        # Serialize deletion with resume, and only remove the app's small attachments.
         with database() as db:
-            db.execute("DELETE FROM upload_jobs WHERE id=?", (identifier,))
+            db.execute("BEGIN IMMEDIATE")
+            removed = db.execute("DELETE FROM upload_jobs WHERE id=? AND owner=? AND state=?",
+                                 (identifier, helper.owner(session), row["state"]))
+            if removed.rowcount != 1:
+                raise HTTPException(409, "Status er ændret. Opdatér listen.")
+            db.execute("DELETE FROM upload_queue WHERE id=?", (identifier,))
+        shutil.rmtree(data / "upload-helper" / identifier, ignore_errors=True)
         return {"removed": True, "filesPreserved": True}

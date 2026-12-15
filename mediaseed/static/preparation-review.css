@@ -1,0 +1,209 @@
+dialog.prep-check {
+  box-sizing: border-box;
+  width: min(39rem, calc(100vw - 1.5rem));
+  max-width: none;
+  max-height: min(91dvh, 52rem);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line, #34473b);
+  border-radius: 1rem;
+  background: var(--panel, #19231e);
+  color: var(--text, #e8f1eb);
+  text-align: left;
+  box-shadow: 0 1.5rem 5rem #0005;
+  font: inherit;
+  line-height: 1.45;
+}
+dialog.prep-check[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.prep-check::backdrop {
+  background: #010a10b8;
+}
+dialog.prep-check > header,
+.prep-check > .prep-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  border: 0;
+  padding: 1rem 1.25rem;
+  position: static;
+  background: transparent;
+}
+.prep-check > header {
+  border-bottom: 1px solid var(--line);
+}
+.prep-check header h2 {
+  margin: 0;
+  font-size: 1.28rem;
+}
+.prep-check .prep-access {
+  color: var(--accent);
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+.prep-review-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 1.25rem 0.25rem;
+  overflow-wrap: anywhere;
+}
+.prep-item {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin: 1rem 0;
+}
+.prep-item dl {
+  display: grid;
+  grid-template-columns: 6.25rem minmax(0, 1fr);
+  gap: 0.6rem;
+  margin: 0;
+  font-size: 0.95rem;
+}
+.prep-item dt,
+.prep-check .prep-note,
+.prep-about,
+.prep-space span {
+  color: var(--muted);
+}
+.prep-item dd {
+  margin: 0;
+  font-weight: 540;
+  white-space: pre-wrap;
+}
+.prep-item dd:nth-of-type(3) {
+  color: var(--accent);
+  font-weight: 680;
+}
+.prep-check .prep-note,
+.prep-about,
+.prep-restored {
+  font-size: 0.9rem;
+}
+.prep-check .prep-note,
+.prep-review-body p {
+  margin: 0.75rem 0;
+}
+.prep-space {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 1rem 0;
+  padding: 0.85rem 0;
+  border-block: 1px solid var(--line);
+}
+.prep-space span {
+  font-size: 0.8rem;
+  flex: auto;
+}
+.prep-space strong {
+  margin-top: 0.18rem;
+  display: block;
+  font-size: 0.98rem;
+  color: var(--text);
+}
+.prep-check > .prep-actions {
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+}
+.prep-check .prep-actions button {
+  margin: 0;
+  min-height: 2.75rem;
+}
+.prep-about {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.prep-about summary {
+  cursor: pointer;
+  min-height: 1.8rem;
+}
+.prep-about p {
+  margin: 0.4rem 0;
+}
+.prep-attention {
+  color: var(--warn, #efd49a);
+  overflow-wrap: anywhere;
+}
+.prep-restored {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.prep-restored .prep-discard {
+  font-size: 0.83rem;
+  margin: 0;
+  min-height: 2.65rem;
+}
+@media (max-width: 35rem) {
+  .prep-item dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.16rem;
+  }
+  .prep-item dd + dt {
+    margin-top: 0.45rem;
+  }
+  .prep-item dt {
+    font-size: 0.8rem;
+  }
+  .prep-check > .prep-actions,
+  dialog.prep-check > header {
+    padding: 0.86rem 1rem;
+  }
+  .prep-check > .prep-actions button {
+    flex: auto;
+  }
+  .prep-review-body {
+    padding-inline: 1rem;
+  }
+  .prep-space {
+    gap: 0.7rem;
+  }
+}
+
+/* The upload wizard supplies its own heading and actions. */
+#workspace[data-current-view="uploader"] > .seed-page-heading {
+  display: none;
+}
+#uploader-workspace dialog.prep-check > header h2 {
+  margin: 0;
+}
+#uploader-workspace dialog.prep-check .prep-actions button,
+dialog.prep-check .prep-actions button {
+  min-height: 44px;
+  margin: 0;
+  justify-content: center;
+  text-align: center;
+  width: auto;
+}
+#uploader-workspace .prep-item {
+  margin: 1rem 0;
+  padding: 0;
+}
+#uploader-workspace .prep-about {
+  padding: 0 0 0.4rem;
+}
+@media (max-width: 35rem) {
+  dialog.prep-check > header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+  #uploader-workspace dialog.prep-check .prep-actions button {
+    flex: 1 1 auto;
+  }
+}
+/* A translucent surface must remain readable above the upload list in WebKit. */
+#uploader-workspace dialog.prep-check[open] {
+  background: linear-gradient(var(--panel), var(--panel)), #0b1a20;
+}

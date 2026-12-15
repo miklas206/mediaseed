@@ -452,7 +452,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     @app.get("/healthz")
     def health():
-        return {"status": "healthy", "version": "0.1.58"}
+        return {"status": "healthy", "version": "0.1.59"}
 
     @app.get("/api/auth/status")
     async def status(request: Request):
@@ -508,7 +508,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
         # a short-lived view in the same tab, even through an SSO redirect.
         scope = json.dumps([hub_url, session.get("id"), session["role"]]).encode()
         view_key = base64.b64encode(hmac.digest(view_seed, scope, "sha256")).decode()
-        return {"viewKey": view_key, "viewScope": hashlib.sha256(view_key.encode()).hexdigest()[:24], "hubHomeUrl": (hub_url if local else hub_browser_url) if hub_url else None, "managed": bool(hub_url), "themeOverride": theme_override(database, session.get("id")), "navigationOverride": navigation_override(database, session.get("id")), **{key: session[key] for key in ("csrf", "id", "username", "role", "language", "appearance", "theme") if key in session}}
+        return {"version": health()["version"], "viewKey": view_key, "viewScope": hashlib.sha256(view_key.encode()).hexdigest()[:24], "hubHomeUrl": (hub_url if local else hub_browser_url) if hub_url else None, "managed": bool(hub_url), "themeOverride": theme_override(database, session.get("id")), "navigationOverride": navigation_override(database, session.get("id")), **{key: session[key] for key in ("csrf", "id", "username", "role", "language", "appearance", "theme") if key in session}}
 
     @app.get("/api/storage")
     def storage(session=Depends(authorized)):
