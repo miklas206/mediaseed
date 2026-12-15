@@ -24,6 +24,7 @@ async function enterView(identity) {
     if (['10','25','50','100'].includes(saved.pageSize)) document.querySelector('#page-size').value = saved.pageSize;
   } catch {}
   await globalThis.MediaSeedView?.enter(identity);
+  globalThis.MediaLibrary?.start({call:api,report:notify,translate:t,anchor:'#seed-accounts',enabled:identity.managed && appRole==='administrator'});
 }
 function sortTorrentRows(rows, key, direction) {
   const text = key === 'name' || key === 'state';
@@ -1006,6 +1007,12 @@ async function loadAddStorage() {
     addLocations = catalog.locations;
     addLocation.replaceChildren(...addLocations.map(row => { const option = new Option(t(row.label) + (row.writable ? '' : ' - ' + t('Read-only')), row.id); option.disabled = !row.available; return option; }));
     addLocation.value = catalog.defaultLocation; addLocation.disabled = false;
+    globalThis.MediaLibrary?.download(async item=>{
+      addLocation.value=item.location;
+      if(!addLocation.value)throw new Error('Refresh the library list and confirm the folder again');
+      await loadAddFolders(item.folder);
+      if(!addStorageReady || addFolderPath!==item.folder)throw new Error('The selected library folder is not writable');
+    });
     await loadAddFolders('');
   } catch (error) { failAddStorageRequest(error, request); throw error; }
 }
@@ -1115,6 +1122,9 @@ addForm.onsubmit = async event => {
   const start = event.submitter?.value === 'start';
   if (!addStorageReady) { globalThis.MediaSeedAdd?.showFolderStep(); showNotification(addStorageProblem()); return; }
   const location = addLocation.value, folder = addFolderPath;
+  if(globalThis.MediaLibrary?.valid(location,folder)===false){globalThis.MediaSeedAdd?.showFolderStep();return;}
+  const library=globalThis.MediaLibrary?.selected(location,folder);
+  const libraryQuery=library?'&library='+library.choice+'&provider='+library.provider+'&confirmed=true':'';
   const magnet = addForm.elements.namedItem('url').value.trim();
   const cleanup = addCleanupPolicy();
   const cleanupQuery = cleanup.mode === 'never' ? '' : `&cleanup_mode=${cleanup.mode}&cleanup_hours=${cleanup.hours}&cleanup_ratio=${cleanup.ratio}&cleanup_delete_files=${cleanup.delete_files}`;
@@ -1133,7 +1143,8 @@ addForm.onsubmit = async event => {
       for (const item of pending) {
         item.state = 'uploading'; item.message = ''; renderTorrentFiles();
         try {
-          const payload = await uploadTorrentFile(item,`/api/torrents/upload?filename=${encodeURIComponent(item.file.name)}&ratio=${ratio}${cleanupQuery}&start=${start}&location=${encodeURIComponent(location)}&folder=${encodeURIComponent(folder)}`,location,folder);
+          const payload = await uploadTorrentFile(item,`/api/torrents/upload?filename=${encodeURIComponent(item.file.name)}&ratio=${ratio}${cleanupQuery}&start=${start}&location=${encodeURIComponent(location)}&folder=${encodeURIComponent(folder)}${libraryQuery}`,location,folder);
+          if(library && payload.receipt)void globalThis.MediaLibrary?.refresh(true);
           result = payload; item.state = 'added'; item.outcome = payload.duplicate ? 'duplicate' : 'new'; item.awaitingReceipt=false;
           if(payload.duplicate)duplicates++;else added++;
           item.message = payload.otherDestination ? 'The torrent already exists in another folder. Existing files were kept.' : payload.verifiedExisting || payload.duplicate ? 'Already in the torrent list; existing settings were kept.' : payload.cleanupPending ? 'Cleanup preparation pending' : payload.startRequested ? 'Start requested through VPN' : 'Added paused';
@@ -1155,7 +1166,8 @@ addForm.onsubmit = async event => {
         showNotification(summary+(reason?' '+reason:'')+(unsent?' '+t('Connection unavailable. Remaining files were not sent; reopen Add torrent to continue.'):failed?' '+t('Open Add torrent to review and retry unsuccessful files.'):''),failed||unconfirmed||unsent?'danger':'success');
         void refreshTorrents().catch(notify); return;
       }
-    } else { result = await api('torrents', {url: magnet, ratio, start, location, folder, ...(cleanup.mode === 'never' ? {} : {cleanup})}); }
+    } else { result = await api('torrents', {url: magnet, ratio, start, location, folder, ...(library?{library}:{}), ...(cleanup.mode === 'never' ? {} : {cleanup})}); }
+    if(library)void globalThis.MediaLibrary?.refresh(true);
     addDialog.close(); showNotification((result.cleanupPending ? t("Torrent added paused. The cleanup rule is awaiting preparation; your selected start will follow.") : result.startRequested ? (result.pending ? t("Magnet link received. Start selected; waiting for metadata from the torrent network.") : t("Torrent added. Start requested through VPN.")) : (result.pending ? t("Magnet link received paused. Metadata is waiting for VPN.") : t("Torrent added paused. Press Start when you want to download."))) + (result.webSourcesIgnored ? t(" Extra web sources in the link were omitted; the hash and trackers are used.") : ''), 'success');
     void refreshTorrents().catch(notify);
   } catch (error) { retryAddDraft = true; notify(error); }

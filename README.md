@@ -1,5 +1,11 @@
 # MediaSeed
 
+## 0.1.54 · Mediebiblioteker
+
+Vælg Plex eller Jellyfin under Downloadmappe, vælg biblioteket, og bekræft mappen. Kræver administratoradgang i MediaHub 0.6.110 eller nyere, en fælles mediemappe og for Jellyfin en bekræftet API-nøgle. Det almindelige mappevalg virker fortsat uden integrationen. Upload → Færdig → Udgiv i mediebibliotek genbruger en færdig kopi eller lægger en kopi i det valgte bibliotek.
+
+Under Downloads viser kvitteringen den største video i sættet. Serveren kontrollerer den færdige fil, anmoder om scanning og slår den præcise sti op. Med en aktiv Hub-session fortsætter kontrollen i baggrunden i op til 15 minutter efter scanningen. Log ind igen, hvis adgangen udløber. Gentag scanning genbruger filen. En fuld Jellyfin-scanning kræver et særskilt valg.
+
 ## 0.1.53 · Søgning med automatisk måling og fillister
 
 Der vises som udgangspunkt resultater med mindst én oplyst seeder. Vælg 0 for at få alle med. Du kan sortere efter antal seedere, filstørrelse, antal leechere, titel og kilde i begge retninger. Kildeoplysningerne kommer fra søgepluginet. Den særskilte måling er et øjebliksbillede af, hvilke dele der kunne findes. Ukendt betyder, at tilgængeligheden ikke kunne afgøres.

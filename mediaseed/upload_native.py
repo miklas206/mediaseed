@@ -58,7 +58,13 @@ class NativeUploader:
         defaults=[{'id':r['id'],'label':r['label'],'path':r['path'],'clientPath':r['path']} for r in storage.locations]
         sources=os.environ.get('MEDIASEED_UPLOAD_SOURCE_ROOTS',json.dumps(defaults))
         self.storage=Storage(sources,work)
-        destinations=Destinations(os.environ.get('MEDIASEED_UPLOAD_DESTINATION_ROOTS','[]'))
+        # Reuse only already approved content roots. Keep custom export paths and labels.
+        roots=json.loads(os.environ.get('MEDIASEED_UPLOAD_DESTINATION_ROOTS','[]'))
+        known={r['id'] for r in roots}
+        for row in storage.locations:
+            if row["id"] in {"movies","tv","other","converted-movies"} and row["id"] not in known and len(roots)<32:
+                roots.append({"id":row["id"],"label":row["label"],"path":str(storage.downloads/"media"/row["id"]),"clientPath":row["path"]})
+        destinations=Destinations(json.dumps(roots))
         async def admin(session=Depends(authorized)):
             if session.get('role')!='administrator':raise HTTPException(403,'Upload kræver administratoradgang')
             return {**session,'id':'studio'} # Existing shared preparation history.

@@ -28,6 +28,7 @@
   new MutationObserver(changed).observe(document.querySelector('#torrent-file-list'),{childList:true,subtree:true});
   globalThis.MediaSeedAdd={changed,showFolderStep:()=>addWizard.show(0)};
   const addWizard=MediaWizard({form,dialog:modal,titles:['Torrent and folder','Ratio, seeding and files'],groups:[[source,location],[summary,settings]],onStep:step=>{if(step===1)changed();},validate:step=>{
+    if(step===0 && globalThis.MediaLibrary?.valid(addLocation.value,addFolderPath)===false)return false;
     if(step===0 && !addStorageReady){globalThis.MediaSeedAdd.showFolderStep();notify(new Error(addStorageProblem()));return false;}
     if(step===0 && form.elements.namedItem('mode').value==='file' && !torrentFiles.some(item=>item.state!=='added')) {notify(new Error(t('Choose a torrent file')));return false;}
     return true;

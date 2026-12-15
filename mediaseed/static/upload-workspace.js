@@ -491,6 +491,7 @@ function preparedPreviewModel(job){
 function renderJob(job){
  const row=node('article',undefined,'job');
  if(job.state==='done'){
+  globalThis.MediaLibrary?.upload(row,job);
   mountUploadPreview(row,preparedPreviewModel(job));
   window.MediaSeedUploaderReview?.mount(row,job);
  }

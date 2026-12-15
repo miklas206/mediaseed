@@ -26,6 +26,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from mediaseed.appearance import install_theme_preferences, navigation_override, theme_override
 from mediaseed.cleanup import CleanupManager, CleanupPolicy, CleanupUpdate, cleanup_identity
+from mediaseed.upload_engine.publication import Publications, Selection
 from mediaseed.features import add_stopped, install_features, queue_summary
 from mediaseed.tracker_credit import TrackerCredit
 from mediaseed.storage import Storage
@@ -45,6 +46,7 @@ class Credentials(BaseModel):
 
 class Magnet(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    library: Selection | None = None
     url: str = Field(min_length=20, max_length=8192)
     ratio: float = Field(default=1, ge=1, le=1000, allow_inf_nan=False)
     start: bool = False
@@ -250,6 +252,8 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
         app.state.native_uploader.start()
         workers = [asyncio.create_task(cleanup.run()), asyncio.create_task(credit.run()), asyncio.create_task(move_manager.run()), asyncio.create_task(conversion_manager.run())]
         workers.append(asyncio.create_task(app.state.upload_seeding.run()))
+        if hub_url:
+            workers.append(asyncio.create_task(publications.run()))
         if vpn_url:
             workers += [asyncio.create_task(background()), asyncio.create_task(reconcile_disconnect())]
         yield
@@ -444,7 +448,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     @app.get("/healthz")
     def health():
-        return {"status": "healthy", "version": "0.1.53"}
+        return {"status": "healthy", "version": "0.1.54"}
 
     @app.get("/api/auth/status")
     async def status(request: Request):
@@ -745,13 +749,18 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
         ignored = any(key in params for key in ("xs", "as", "ws"))
         # Keep the info hash and trackers without allowing arbitrary HTTP file fetches.
         magnet = "magnet:?" + urlencode({key: value for key, value in params.items() if key not in {"xs", "as", "ws"}}, doseq=True) if ignored else body.url
+        choice = await publications.before_download(session,body.library,body.location,body.folder,body.cleanup)
         result = await cleanup.add(add_stopped, body.cleanup, body.ratio, magnet=magnet, start=body.start, vpn_status=vpn_status, savepath=storage_catalog.destination(body.location, body.folder))
+        if choice and not result.get("existing"):
+            from mediaseed.cleanup import source_hashes
+            result["receipt"]=publications.track(session,choice,hashes=source_hashes(magnet=magnet))[0]["id"]
         if ignored:
             result["webSourcesIgnored"] = True
         return result
 
     @app.post("/api/torrents/upload")
-    async def upload(request: Request, filename: str = Query(min_length=1, max_length=255), ratio: float = Query(default=1, ge=1, le=1000, allow_inf_nan=False), start: bool = Query(default=False), cleanup_mode: Literal["never", "time", "ratio", "both", "either"] = "never", cleanup_hours: float = Query(default=50, ge=1/60, le=87600, allow_inf_nan=False), cleanup_ratio: float = Query(default=1, ge=1, le=1000, allow_inf_nan=False), cleanup_delete_files: bool = False, location: str = Query(default="local", max_length=64), folder: str = Query(default="", max_length=1000), session=Depends(authorized)):
+    async def upload(request: Request, library: str | None = Query(default=None,pattern=r"^[a-f0-9]{64}$"),
+                     provider: Literal["plex","jellyfin"] | None = None, confirmed: bool = False, filename: str = Query(min_length=1, max_length=255), ratio: float = Query(default=1, ge=1, le=1000, allow_inf_nan=False), start: bool = Query(default=False), cleanup_mode: Literal["never", "time", "ratio", "both", "either"] = "never", cleanup_hours: float = Query(default=50, ge=1/60, le=87600, allow_inf_nan=False), cleanup_ratio: float = Query(default=1, ge=1, le=1000, allow_inf_nan=False), cleanup_delete_files: bool = False, location: str = Query(default="local", max_length=64), folder: str = Query(default="", max_length=1000), session=Depends(authorized)):
         savepath = storage_catalog.destination(location, folder)
         if not filename.lower().endswith(".torrent"):
             raise HTTPException(422, "Choose a .torrent file")
@@ -765,7 +774,15 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
         if not content.startswith(b"d") or not content.endswith(b"e"):
             raise HTTPException(422, "Invalid torrent file")
         policy = CleanupPolicy(mode=cleanup_mode, hours=cleanup_hours, ratio=cleanup_ratio, delete_files=cleanup_delete_files)
-        return await cleanup.add(add_stopped, policy, ratio, content=bytes(content), start=start, vpn_status=vpn_status, savepath=savepath)
+        if (library or provider or confirmed) and not (library and provider and confirmed):
+            raise HTTPException(422,"Confirm the library folder")
+        selection=Selection(choice=library,provider=provider,confirmed=True) if library else None
+        choice=await publications.before_download(session,selection,location,folder,policy)
+        result=await cleanup.add(add_stopped, policy, ratio, content=bytes(content), start=start, vpn_status=vpn_status, savepath=savepath)
+        if choice and not result.get("existing"):
+            from mediaseed.cleanup import source_hashes
+            result["receipt"]=publications.track(session,choice,hashes=source_hashes(content=bytes(content)))[0]["id"]
+        return result
 
     @app.post("/api/torrents/{action}")
     async def action(action: str, body: TorrentAction, session=Depends(authorized)):
@@ -900,6 +917,20 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     from mediaseed.uploader_bridge import install_uploader
     install_uploader(app,authorized,database,conversion_manager,storage_catalog,qbit,data,vpn_status=vpn_status)
+
+    async def send_library(session,payload):
+        if not hub_url:
+            return {"state":"setup","libraries":[]}
+        with database() as db:
+            row=db.execute("SELECT token FROM hub_sessions WHERE digest=? AND user_id=?",
+                           (session["digest"],session.get("id"))).fetchone()
+        if not row:
+            raise HTTPException(401,"Sign in through MediaHub")
+        return await hub_request("libraries/mediaseed","POST",payload,token=row[0])
+
+    publications=Publications(database,send_library,app.state.native_uploader.helper,storage_catalog,qbit)
+    publications.install(app,authorized)
+    app.state.publications=publications
 
     from mediaseed.update_gate import install_update_gate
     update_gate = install_update_gate(app, database, vpn_token_file, vpn_status, qbit)

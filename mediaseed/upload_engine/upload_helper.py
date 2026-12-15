@@ -1099,6 +1099,11 @@ def install_upload_helper(app, authorized, data, storage, database, destinations
         helper.wake.set()
         return {'id':identifier,'state':'queued'}
 
+    def export_to_library(identifier,location,folder):
+        return export_destination(identifier,ExportDestination(location=location,folder=folder),
+                                  {"id":"studio","role":"administrator"})
+    helper.export_to_library=export_to_library
+
     @app.get("/upload-helper")
     def overview(session=Depends(authorized)):
         owner = helper.owner(session)
