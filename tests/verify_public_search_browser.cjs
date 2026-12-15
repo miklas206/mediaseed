@@ -55,7 +55,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   assert.match(await page.locator('#public-search-status').textContent(),/Søgning afsluttet/);
   assert.ok(await page.locator('#native-search-plugins').textContent().then(x=>x.includes('The Pirate Bay')));
   if(width===390&&navigation==='dock-top')await page.screenshot({path:'/tmp/mediaseed-mobile-search.png',fullPage:true});
-  await page.locator('.public-search-result button').click();
+  await page.locator('.public-search-result [data-search-add]').click();
   await page.waitForSelector('#add-torrent[open]');
   assert.match(await page.locator('#add-magnet').inputValue(),/^magnet:/);
   assert.ok(await page.locator('#add-start').isDisabled());

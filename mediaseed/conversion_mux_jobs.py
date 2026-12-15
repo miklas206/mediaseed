@@ -263,6 +263,9 @@ def install_routes(app, authorized, mux):
         if session.get('role') == 'viewer':
             raise HTTPException(403, 'Muxing kræver skriveadgang.')
 
+    from .conversion_mux_preview import install_preview
+    install_preview(app, authorized, writer, mux)
+
     @app.get('/api/conversions/mux/recommendations')
     async def advice(session=dependency):
         return mux.advice()

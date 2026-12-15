@@ -1,4 +1,7 @@
 """Native qBittorrent integration; only synthetic transports and search results."""
+import base64
+import time
+
 import pytest
 import httpx
 import sqlite3
@@ -19,7 +22,11 @@ def native(tmp_path):
     def auth(x_owner: str=Header(default=''),x_role: str=Header(default='administrator')):
         if not x_owner:raise HTTPException(401)
         return {'digest':x_owner,'role':x_role}
-    async def vpn():return {'downloadsEnabled':state['ready'],'torrentCapabilities':['native-search'] if state['capable'] else []}
+    async def vpn():
+        capabilities = ['native-search'] if state['capable'] else []
+        if state.get('enabled', True):
+            capabilities.append('search-probe')
+        return {'downloadsEnabled':state['ready'], 'torrentCapabilities':capabilities}
     async def qbit(path,method='GET',payload=None):
         calls.append((path,method,payload))
         result={}
@@ -27,7 +34,12 @@ def native(tmp_path):
         if path.endswith('/bootstrap'):result={'plugins':[{'name':'piratebay','enabled':True}]}
         if path.endswith('/start'):result={'id':123}
         if path.endswith('/results'):result={'status':'Stopped','total':1,'results':[{'fileName':'Synthetic legal torrent','fileSize':123,'nbSeeders':4,'siteUrl':'https://example.org','fileUrl':'private-hidden'}]}
-        if path.endswith('/resolve'):result={'name':'Synthetic legal torrent','siteUrl':'https://example.org/some/path?secret=hidden','magnet':'magnet:?xt=urn:btih:'+'a'*40}
+        if path.endswith('/resolve'):
+            result = state.get('resolved', {'name':'Synthetic legal torrent','siteUrl':'https://example.org/some/path?secret=hidden','magnet':'magnet:?xt=urn:btih:'+'a'*40})
+        if path.endswith('/probe'):
+            result = state['observation']
+            if isinstance(result, Exception):
+                raise result
         return httpx.Response(200,json=result)
     install_search(app,auth,db,qbit,vpn)
     return TestClient(app),app,calls,state
@@ -71,3 +83,82 @@ def test_validation_and_viewer_access(native):
     assert client.post('/api/search/plugins').status_code==200
     assert client.put('/api/search/plugins',json={'name':'piratebay','enabled':False}).status_code==200
     assert ('/api/v2/search/enablePlugin','POST',{'names':'piratebay','enable':'false'}) in calls
+
+
+def displayed(native):
+    client, _, calls, state = native
+    client.headers['X-Owner'] = 'alice'
+    job = '/api/search/' + client.post('/api/search', json={'query':'Synthetic'}).json()['token']
+    assert client.get(job).status_code == 200
+    state['resolved'] = {'name':'Synthetic legal torrent', 'siteUrl':'https://example.org',
+                         'magnet':'magnet:?xt=urn:btih:' + 'b'*40, 'publicPlugin':True}
+    return client, calls, state, job
+
+
+@pytest.mark.parametrize('observation', [
+    {'status':'partial', 'percent':67},
+    {'status':'complete', 'percent':100},
+    {'status':'seeder', 'seeds':2, 'percent':100},
+])
+def test_probe_only_sends_public_identifier_and_review_uses_the_same_selection(native, observation):
+    client, calls, state, job = displayed(native)
+    now = time.time()
+    state['observation'] = {**observation, 'checkedAt':now, 'peer':'private'}
+    answer = client.post(job+'/probe?index=0', json={'hash':'c'*40}).json()
+    assert answer.pop('durationMs') >= 0
+    assert answer == {**observation, 'checkedAt':now}
+    assert calls[-1] == ('/api/v2/search/probe', 'POST', {'hash':'b'*40})
+    count = len(calls)
+    state['resolved'] = {}
+    assert client.post(job+'/prepare?index=0').json()['magnet'].endswith('b'*40)
+    assert len(calls) == count and not any('torrents/add' in c[0] for c in calls)
+
+
+@pytest.mark.parametrize('failure', ['unknown-plugin', 'private', 'invalid', 'changed', 'update'])
+def test_private_changed_and_unsupported_sources_do_not_contact_peers(native, failure):
+    client, calls, state, job = displayed(native)
+    row = state['resolved']
+    if failure == 'unknown-plugin':
+        row.pop('publicPlugin')
+    if failure == 'private':
+        row.pop('magnet')
+        row['base64'] = base64.b64encode(b'd4:infod6:lengthi12e4:name3:one7:privatei1eee').decode()
+    if failure == 'invalid':
+        row['magnet'] = 'magnet:?xt=urn:btih:'+'0'*40
+    if failure == 'changed':
+        row['name'] = 'A different result'
+    if failure == 'update':
+        state['enabled'] = False
+    answer = client.post(job+'/probe?index=0').json()
+    assert answer['status'] == 'unknown' and 'percent' not in answer
+    assert answer['reason'] == {'unknown-plugin':'private', 'invalid':'metadata'}.get(failure, failure)
+    assert not any(c[0].endswith('/probe') for c in calls)
+
+
+@pytest.mark.parametrize('failure', ['timeout', 'old', 'malformed', 'unverified'])
+def test_unreliable_measurement_has_no_confidence_and_does_not_prevent_add(native, failure):
+    client, _, state, job = displayed(native)
+    state['observation'] = {
+        'timeout':httpx.ReadTimeout('no response'),
+        'old':{'checkedAt':time.time()-75, 'status':'complete', 'percent':100},
+        'malformed':{'checkedAt':time.time(), 'status':'partial', 'percent':False},
+        'unverified':{'checkedAt':time.time(), 'status':'seeder', 'seeds':0, 'percent':100},
+    }[failure]
+    answer = client.post(job+'/probe?index=0').json()
+    assert answer['status'] == 'unknown' and 'percent' not in answer
+    assert answer['reason'] == ('timeout' if failure == 'timeout' else 'unavailable')
+    assert client.post(job+'/prepare?index=0').status_code == 200
+
+
+def test_measurement_requires_owner_live_vpn_and_visible_index(native):
+    client, calls, state, job = displayed(native)
+    url = job + '/probe?index=0'
+    assert client.post(url, headers={'X-Owner':'bob'}).status_code == 404
+    assert client.post(url, headers={'X-Role':'viewer'}).status_code == 403
+    assert client.post(job+'/probe?index=4').status_code == 409
+    state['ready'] = False
+    assert client.post(url).status_code == 409
+    state['ready'] = True
+    client.post('/api/search', json={'query':'Another'})
+    assert client.post(url).status_code == 404
+    assert not any(c[0].endswith(('/probe','/resolve')) for c in calls)

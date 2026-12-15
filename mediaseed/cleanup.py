@@ -58,7 +58,7 @@ def announce_hosts(tree):
     return list(dict.fromkeys(hosts))[:100]
 
 
-def source_hashes(magnet=None, content=None, include_metadata=False, include_trackers=False):
+def source_hashes(magnet=None, content=None, include_metadata=False, include_trackers=False, include_private=False):
     if magnet:
         topics = parse_qs(urlsplit(magnet).query).get("xt", [])
         hashes = []
@@ -135,6 +135,7 @@ def source_hashes(magnet=None, content=None, include_metadata=False, include_tra
             return {"size": size if type(size) is int and size >= 0 else None,
                     "name": name.decode("utf-8", errors="replace")[:300] if isinstance(name, bytes) else None,
                     "hashes": source_hashes(content=content),
+                    **({"private": info_value.get(b"private", 0) != 0} if include_private else {}),
                     **({"tracker_hosts": announce_hosts(tree)} if include_trackers else {})}
         if info_value.get(b"meta version") == 2 and b"pieces" not in info_value:
             digest = hashlib.sha256(info_slice).hexdigest()

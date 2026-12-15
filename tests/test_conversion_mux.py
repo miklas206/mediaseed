@@ -276,3 +276,116 @@ def test_real_remux_preserves_compressed_video_and_audio_publishes_larger_output
     assert len(receipt['videoHash']) == len(receipt['audioHash']) == 64
     assert receipt['companionIdentities']
     assert subtitle.read_text().endswith('Synthetic subtitle\n')
+
+
+def preview_api(manager, role='administrator'):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from mediaseed.conversion_mux_jobs import install_routes
+    app = FastAPI()
+
+    async def auth():
+        return {'role': role}
+
+    install_routes(app, auth, manager.mux)
+    return TestClient(app)
+
+
+@pytest.mark.parametrize('action', ['match', 'preview'])
+def test_mux_audio_helpers_cannot_read_arbitrary_files_or_changed_proposals(setup, action):
+    manager, paths, *_ = setup
+    endpoint = '/api/conversions/mux/' + action
+    choice = {'proposal': manager.mux.advice()['rows'][0]['id']}
+    if action == 'preview':
+        choice.update(delay_ms=0)
+    with preview_api(manager, 'viewer') as viewer:
+        assert viewer.post(endpoint, json=choice).status_code == 403
+    with preview_api(manager) as client:
+        assert client.post(endpoint, json={**choice, 'path': '/var/log'}).status_code == 422
+        if action == 'preview':
+            for key, value in [('delay_ms', 5001), ('delay_ms', True), ('point', 3), ('format', 'file')]:
+                assert client.post(endpoint, json={**choice, key:value}).status_code == 422
+        paths[1].unlink()
+        paths[1].symlink_to(paths[0])
+        assert client.post(endpoint, json=choice).status_code == 409
+        assert not manager.records()
+
+
+def test_measurement_rechecks_sources_after_work_and_cannot_confirm_or_overwrite(setup, monkeypatch):
+    from mediaseed import conversion_mux_preview as preview
+    manager, _, rows, _ = setup
+    endpoint = '/api/conversions/mux/match'
+    choice = {'proposal':manager.mux.advice()['rows'][0]['id']}
+
+    def changed(*args):
+        rows[0]['added_on'] += 1
+        return {'delayMs':100}
+
+    monkeypatch.setattr(preview, 'inspect_audio', changed)
+    with preview_api(manager) as client:
+        assert client.post(endpoint, json=choice).status_code == 409
+        assert not manager.records()
+
+
+def test_silence_repeating_signals_and_short_clips_do_not_offer_timing():
+    from mediaseed.conversion_audio_match import RATE, match, measure
+    tone = [1000,-100,0,500,-400] * (RATE//5)
+    assert match(tone, tone*3) is None
+    assert match([0]*RATE, tone*3) is None
+    assert measure(5,None,None)['reason'] == 'too-short'
+
+
+@pytest.mark.parametrize(('kind','expected'), [('late',-350), ('early',425), ('changed',None)])
+@pytest.mark.skipif(not all(shutil.which(t) for t in ('ffmpeg','ffprobe','mediainfo')), reason='Media tools unavailable')
+def test_real_three_samples_and_timed_preview_are_consistent(setup, kind, expected):
+    from array import array
+    from mediaseed.conversion_audio_match import match, RATE
+    manager, paths, *_ = setup
+    entries = manager.mux.inventory()['files']
+    for i, path in enumerate(paths):
+        cmd = ['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', f"color=s={'480x270' if i == 0 else '320x180'}:r=24:d=30",
+               '-f', 'lavfi', '-i', 'anoisesrc=seed=456:a=0.25:r=48000:d=32']
+        if i and kind == 'changed':
+            cmd += ['-filter_complex', '[1:a]asplit[one][two];[one]atrim=end=10[first];'
+                    '[two]atrim=start=10.375,asetpts=PTS-STARTPTS[second];[first][second]concat=n=2:v=0:a=1[a]',
+                    '-map', '0:v', '-map', '[a]']
+        elif i:
+            cmd += ['-af', 'adelay=350:all=1' if kind == 'late' else 'atrim=start=0.425,asetpts=PTS-STARTPTS']
+        cmd += ['-t', '30', '-c:v', 'libx264', '-threads', '2', '-preset', 'ultrafast',
+                '-c:a', 'flac' if i else 'aac', '-metadata:s:a:0', 'language=eng', str(path)]
+        subprocess.run(cmd, check=True, capture_output=True, timeout=30)
+        entries[i].update(size=path.stat().st_size, identity=fingerprint(path))
+        atomic(manager.mux.queue/('metadata-'+cache_key(entries[i])+'.json'), {'schema':SCHEMA,'metadata':metadata(path)})
+    atomic(manager.mux.queue/'inventory.json', {'files':entries,'scanned':True})
+    before = [fingerprint(p) for p in paths]
+    choice = {'proposal':manager.mux.advice()['rows'][0]['id']}
+    with preview_api(manager) as client:
+        answer = client.post('/api/conversions/mux/match', json=choice).json()
+        assert len(answer['points']) == 3 and answer['syncVerified'] is False
+        if kind == 'changed':
+            assert answer['reason'] == 'different-cuts' and answer['delayMs'] is None
+            assert [v['delayMs'] for v in answer['points']] == pytest.approx([0,375,375], abs=3)
+        else:
+            assert answer['reason'] == 'consistent'
+            assert answer['delayMs'] == pytest.approx(expected, abs=3)
+            fmt = 'mp4' if kind == 'late' else 'webm'
+            reply = client.post('/api/conversions/mux/preview', json={**choice, 'delay_ms':answer['delayMs'], 'format':fmt})
+            assert reply.status_code == 200 and reply.headers['content-type'] == 'video/'+fmt
+            assert reply.headers['cache-control'] == 'no-store'
+            assert not list(manager.mux.queue.glob('sample-*'))
+            clip = paths[0].parent/('test.'+fmt)
+            clip.write_bytes(reply.content)
+            meta = subprocess.check_output(['ffprobe','-v','error','-show_entries','stream=codec_type:format=duration','-of','json',str(clip)], timeout=15)
+            assert {s['codec_type'] for s in json.loads(meta)['streams']} == {'video','audio'}
+            assert float(json.loads(meta)['format']['duration']) == pytest.approx(10,abs=.1)
+
+            def decoded(source, start):
+                raw = subprocess.check_output(['ffmpeg','-nostdin','-v','error','-copyts','-i',str(source),
+                    '-map','0:a:0','-vn','-sn','-af',f'aresample={RATE},atrim=start={start}:duration=10,asetpts=PTS-STARTPTS',
+                    '-ac','1','-ar',str(RATE),'-f','s16le','pipe:1'], timeout=15)
+                return array('h', raw)
+
+            offset, _ = match(decoded(paths[0],10)[RATE:7*RATE], decoded(clip,0))
+            assert abs(offset-RATE) <= RATE*.01
+    assert [fingerprint(p) for p in paths] == before
+    assert not manager.records()

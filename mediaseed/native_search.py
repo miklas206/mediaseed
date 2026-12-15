@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from mediaseed.cleanup import source_hashes
+from mediaseed.search_probe import install_probe
 
 
 class Search(BaseModel):
@@ -42,6 +43,8 @@ def install_search(app, authorized, database, qbit, vpn_status):
         if 'native-search' not in status.get('torrentCapabilities', []):
             raise HTTPException(409, 'Opdatér MediaVPN for at aktivere qBittorrents søgeplugins i MediaSeed.')
 
+        return status
+
     async def call(path, payload=None, method='GET'):
         response = await qbit('/api/v2/search/' + path, method, payload or {})
         if response.status_code >= 400:
@@ -60,6 +63,8 @@ def install_search(app, authorized, database, qbit, vpn_status):
         if time.monotonic() - job['created'] > 900:
             raise HTTPException(410, 'Søgningen er udløbet. Søg igen.')
         return job
+
+    install_probe(app, authorized, ready, owned, call, lock)
 
     @app.get('/api/search/plugins')
     async def plugins(session=Depends(authorized)):
@@ -118,6 +123,8 @@ def install_search(app, authorized, database, qbit, vpn_status):
                 rows.append({'index': offset + index, 'name': str(row.get('fileName', ''))[:500],
                              'size': row.get('fileSize'), 'seeders': row.get('nbSeeders'), 'leechers': row.get('nbLeechers'),
                              'source': str(row.get('siteUrl', row.get('engineName', 'qBittorrent')))[:500]})
+            job['displayed'] = {offset + i: (str(row.get('fileName',''))[:500], str(row.get('siteUrl',''))[:500],row.get('fileSize'))
+                                for i,row in enumerate(result['results'][:50])}
             return {'results': rows, 'status': result.get('status'), 'total': result.get('total', len(rows)), 'offset': offset}
 
     @app.post('/api/search/{token}/stop')
@@ -131,7 +138,13 @@ def install_search(app, authorized, database, qbit, vpn_status):
     async def prepare(token: str, index: int = Query(ge=0, le=10000), session=Depends(authorized)):
         await ready(session)
         async with lock:
-            selected = await call('resolve', {'id': owned(token, session)['id'], 'offset': index}, 'POST')
+            job = owned(token, session)
+            reviewed = job.get("review")
+            if (reviewed and reviewed[0] == index and job.get("displayed", {}).get(index) == reviewed[1]
+                    and time.monotonic() - reviewed[2] <= 90):
+                selected = reviewed[3]
+            else:
+                selected = await call('resolve', {'id': job['id'], 'offset': index}, 'POST')
             try:
                 if selected.get('magnet'):
                     from mediaseed.app import Magnet

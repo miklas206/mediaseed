@@ -97,3 +97,29 @@
 #conversions .conversion-history-removed{color:var(--healthy,#43d39b)}
 #conversions .conversion-history-kept{color:var(--muted,#94a5bc)}
 #conversions .conversion-history-issues{color:var(--danger,#fa7c87)}
+
+.conversion-mux-dialog{width:min(760px,96vw);overscroll-behavior:contain}
+.conversion-mux-dialog form,.conversion-mux-dialog form>*{min-width:0}
+.conversion-mux-dialog .conversion-path{margin:.35rem 0;overflow-wrap:anywhere}
+.conversion-mux-dialog form{margin-top:1rem}
+.conversion-mux-dialog form p{margin:0;line-height:1.55;font-size:.9rem}
+.conversion-mux-dialog .mux-check{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem;border:1px solid var(--border);border-radius:12px;padding:1rem}
+.conversion-mux-dialog .mux-controls{display:flex;align-items:center;justify-content:space-between;gap:.55rem;flex-wrap:wrap}
+.conversion-mux-dialog .mux-controls h3{margin:0}
+.conversion-mux-dialog .mux-measurements{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem;font-variant-numeric:tabular-nums}
+.conversion-mux-dialog .mux-measurements>div{display:grid;gap:.2rem;border-left:2px solid var(--border);padding-left:.65rem}
+.conversion-mux-dialog .mux-measurements strong{color:var(--accent)}
+.conversion-mux-dialog [data-result=different-cuts] .mux-measurements strong{color:var(--warning,#ffc36e)}
+.conversion-mux-dialog .mux-notice:empty,.conversion-mux-dialog .mux-measurements:empty,.conversion-mux-dialog [hidden]{display:none}
+.conversion-mux-dialog .mux-inputs{display:grid;align-items:end;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:.75rem}
+.conversion-mux-dialog .mux-field{display:grid;gap:.4rem;min-width:0;font-size:.9rem}
+.conversion-mux-dialog .mux-field :is(select,input){width:100%;min-width:0;min-height:44px}
+.conversion-mux-dialog video{width:100%;max-height:42vh;border-radius:8px;background:#000;aspect-ratio:16/9}
+@media(max-width:640px){
+ .conversion-mux-dialog .mux-inputs{grid-template-columns:minmax(0,1fr)}
+ .conversion-mux-dialog .mux-check{padding:.75rem}
+ .conversion-mux-dialog .mux-measurements{grid-template-columns:minmax(0,1fr)}
+ .conversion-mux-dialog .mux-measurements>div{grid-template-columns:1fr 1fr 1fr;align-items:center;font-size:.86rem}
+ .conversion-mux-dialog .mux-measurements strong{text-align:right}
+ .conversion-mux-dialog .mux-controls button{flex:auto}
+}

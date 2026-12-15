@@ -24,6 +24,10 @@ const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15398';
     data={ready:true,rows:!queued&&mode==='rows'?[proposal]:[],scanned:true,total:2,pending:mode==='pending'?2:0,errors:0};
    }
    if(path==='/api/conversions/mux/analyze')data={accepted:true,files:2};
+   if(path==='/api/conversions/mux/match'){
+    assert.deepEqual(req.postDataJSON(),{proposal:proposal.id});
+    data={reason:'consistent',delayMs:150,points:[{at:50,delayMs:150},{at:100,delayMs:150},{at:150,delayMs:150}]};
+   }
    if(path==='/api/conversions/mux'){
     const body=req.postDataJSON();assert.equal(body.proposal,proposal.id);assert.equal(body.confirmed_same_cut_and_sync,true);assert.equal(body.location,'local');assert.equal(body.delay_ms,150);queued=true;data={id:'b'.repeat(32)};
    }
@@ -33,6 +37,7 @@ const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15398';
   });
   await page.goto(origin+'/static/index.html');
   await page.locator('[data-view=conversions]').click();
+  if (!await page.locator('#conversion-mux-panel').evaluate(panel => panel.open)) await page.locator('#conversion-mux-panel > summary').click();
   await page.locator('#conversion-mux-recommendations').getByText(proposal.video.name,{exact:true}).waitFor();
   assert.equal(writes,0,'Suggestions must not queue or mutate torrents');
   await page.locator('#conversion-mux-analyze').click();
@@ -42,6 +47,13 @@ const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15398';
   await dialog.getByRole('button',{name:'Opret mux-kopi'}).click();
   assert.equal(writes,1,'Required cut/sync confirmation prevents accidental submission');
   assert.equal(await dialog.isVisible(),true);
+  await dialog.locator('[data-mux-match]').click();
+  await dialog.locator('[data-mux-apply]').click();
+  assert.equal(await dialog.locator('input[type=number]').inputValue(),'150');
+  assert.equal(await dialog.locator('input[type=checkbox]').isChecked(),false,'Measurements never confirm the cut');
+  await dialog.locator('input[type=checkbox]').check();
+  await dialog.locator('input[type=number]').fill('100');
+  assert.equal(await dialog.locator('input[type=checkbox]').isChecked(),false,'Editing delay invalidates confirmation');
   await dialog.locator('input[type=number]').fill('150');
   await dialog.locator('input[type=checkbox]').check();
   assert.equal(await dialog.evaluate(e=>e.scrollWidth>e.clientWidth+1),false,'Dialog must fit mobile');
@@ -51,12 +63,13 @@ const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15398';
   await page.locator('#conversion-active').getByText(/Muxer · Mux uden genkodning/).waitFor();
   assert.equal(await page.locator('#conversion-active').getByText(/0 Mbit/).count(),0);
   assert.equal(await page.locator('#conversion-active progress').getAttribute('value'),'42');
+  await page.locator('[data-conversion-view=find]').click();
   await page.locator('#conversion-mux-panel > summary').click();
   assert.equal(await page.locator('#conversion-mux-analyze').isVisible(),false);
   await page.locator('#conversion-mux-panel > summary').focus();await page.keyboard.press('Enter');
   assert.equal(await page.locator('#conversion-mux-analyze').isVisible(),true);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'Page must fit mobile');
-  assert.equal(writes,2);assert.deepEqual(errors,[]);
+  assert.equal(writes,3);assert.deepEqual(errors,[]);
   // Polling errors and analysis progress remain visible, without suggesting an unsafe action.
   mode='pending';await page.evaluate(()=>window.dispatchEvent(new Event('conversion-refresh')));
   await page.locator('#conversion-mux-state').getByText(/2 afventer metadata/).waitFor();
@@ -64,6 +77,7 @@ const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15398';
   await page.locator('#conversion-mux-state').getByText(/Kunne ikke hente mux-forslag/).waitFor();
   mode='rows';queued=false;role='viewer';
   await page.reload();await page.locator('[data-view=conversions]').click();
+  if (!await page.locator('#conversion-mux-panel').evaluate(panel => panel.open)) await page.locator('#conversion-mux-panel > summary').click();
   await page.locator('#conversion-mux-recommendations').getByText(proposal.video.name,{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Vælg kombination',exact:true}).count(),0);
   assert.equal(await page.locator('#conversion-mux-analyze').isVisible(),false);

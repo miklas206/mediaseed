@@ -79,6 +79,9 @@ async function api(path, body, method, contentType = 'application/json') {
   if (response.status === 401 && globalThis.MediaSeedView?.active() && path !== 'auth/login') {
     await globalThis.MediaSeedView.expire(path !== 'auth/logout');
   }
+  if (response.ok && path === 'conversions/mux/preview' && ['video/mp4', 'video/webm'].includes(response.headers.get('Content-Type'))) {
+    return response.blob();
+  }
   let result;
   try { result = await response.json(); }
   catch {

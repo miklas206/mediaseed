@@ -1,5 +1,13 @@
 # MediaSeed
 
+## 0.1.52 · Tilgængelighed og lydkontrol
+
+Under **Søg torrents** kan du vælge **Mål tilgængelighed** før tilføjelse. MediaSeed sender kun den offentlige torrents id til den verificerede MediaVPN-forbindelse. Deltagerne i det offentlige netværk kan se id'et. Målingen bruger højst 16 sekunder til kontakt med peers. Hentning af metadata og kontrol af VPN kan tage ekstra tid. Resultatet viser tidspunkt, varighed og observerede dele eller seedere. En måling er et øjebliksbillede. Private torrentfiler og ukendte plugins undersøges ikke. **Ukendt** og timeout lader dig stadig åbne den normale dialog. Målingen starter ingen download af indhold.
+
+Under **Konvertering → Kombinér billede og lyd** kan du måle lyden tre steder i to komplette MKV-filer. Mindst to entydige målinger skal stemme inden for 45 ms. Ved uenighed viser dialogen hvor lyden skifter. Tavshed og gentagne signaler giver normalt intet forslag. En positiv forskydning afspiller det nye lydspor senere. Du kan vælge op til fem sekunder i begge retninger. Afspil et prøveklip fra start, midte eller slutning, før du bekræfter. Klippet er en midlertidig mindre udgave på højst ti sekunder. MediaSeed laver først den separate MKV-kopi, når du har bekræftet udgave og synkronisering.
+
+MediaVPN 0.2.44 leverer målingen. Ældre installationer får besked om at opdatere. Analyse og klip bruger de medfølgende medieværktøjer på serveren og kræver ingen GPU.
+
 ## 0.1.51 · Fælles RSS-pladsbudget
 
 Under RSS kan en administrator vælge ét loft for alle feeds i byte, MiB, GiB eller TiB. Loftet er slået fra, indtil du vælger det. Optaget plads i de godkendte midlertidige mapper og resterende downloads tæller med, også manuelle og pausede downloads. Loftet styrer nye RSS-job. Det afbryder ingen overførsel, ændrer ingen feedvalg og sletter ingen mediefiler. Den enkelte feedgrænse gælder fortsat.

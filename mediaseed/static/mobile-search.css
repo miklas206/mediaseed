@@ -44,3 +44,30 @@
 @media(max-width:900px),(pointer:coarse){
  :root body :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select,[contenteditable=true]){font-size:16px!important}
 }
+
+.public-search-result .search-commands {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.public-search-result .search-commands [data-probe] { color: var(--accent); }
+.public-search-result .search-commands [data-search-add] { font-weight: 700; }
+.search-measurement:not([hidden]) {
+  margin-top: 12px;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  font-size: .88rem;
+}
+.search-measurement strong { color: var(--accent); }
+.search-measurement[data-observation="unknown"] strong { color: inherit; }
+.search-measurement[data-observation="unknown"] span:last-child { flex-basis: 100%; }
+#torrent-search .search-probe-help { max-width: 90ch; font-size: .88rem; }
+@media (max-width: 760px) {
+  .public-search-result .search-commands { justify-content: flex-start; }
+  .public-search-result .search-commands button { flex: 1 1 auto; min-height: 44px; }
+}
