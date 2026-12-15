@@ -58,7 +58,7 @@ def announce_hosts(tree):
     return list(dict.fromkeys(hosts))[:100]
 
 
-def source_hashes(magnet=None, content=None, include_metadata=False, include_trackers=False, include_private=False):
+def source_hashes(magnet=None, content=None, include_metadata=False, include_trackers=False, include_private=False, include_files=False):
     if magnet:
         topics = parse_qs(urlsplit(magnet).query).get("xt", [])
         hashes = []
@@ -112,6 +112,7 @@ def source_hashes(magnet=None, content=None, include_metadata=False, include_tra
         if index != len(content) or not isinstance(info_value, dict):
             raise ValueError()
         if include_metadata:
+            from .search_files import file_manifest
             size = info_value.get(b"length")
             if b"files" in info_value:
                 if not isinstance(info_value[b"files"], list) or any(not isinstance(item, dict) for item in info_value[b"files"]):
@@ -123,6 +124,8 @@ def source_hashes(magnet=None, content=None, include_metadata=False, include_tra
                     if not isinstance(tree, dict):
                         raise ValueError()
                     if b"" in tree:
+                        if not isinstance(tree[b""], dict):
+                            raise ValueError()
                         length = tree[b""].get(b"length")
                         if type(length) is not int or length < 0:
                             raise ValueError()
@@ -135,6 +138,7 @@ def source_hashes(magnet=None, content=None, include_metadata=False, include_tra
             return {"size": size if type(size) is int and size >= 0 else None,
                     "name": name.decode("utf-8", errors="replace")[:300] if isinstance(name, bytes) else None,
                     "hashes": source_hashes(content=content),
+                    **(file_manifest(info_value) if include_files else {}),
                     **({"private": info_value.get(b"private", 0) != 0} if include_private else {}),
                     **({"tracker_hosts": announce_hosts(tree)} if include_trackers else {})}
         if info_value.get(b"meta version") == 2 and b"pieces" not in info_value:

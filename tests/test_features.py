@@ -120,7 +120,7 @@ def test_tracker_preparation_returns_validated_file_without_adding(tmp_path, mon
     import base64
     from mediaseed import features
     original_client = httpx.AsyncClient
-    content = b'd4:infod4:name4:testee'
+    content = b'd4:infod6:lengthi12e4:name4:testee'
     requests = []
     client_writes = []
     row = {'id': '12', 'attributes': {'name': name, 'info_hash': source_hashes(content=content)[0],
@@ -148,9 +148,13 @@ def test_tracker_preparation_returns_validated_file_without_adding(tmp_path, mon
         assert response.headers['cache-control'] == 'no-store'
         assert not client_writes
         assert 'private-passkey' not in response.text and 'synthetic-key' not in response.text
+        preview = client.post(f'/api/trackers/{identifier}/torrents/12/files')
+        assert preview.status_code == 200 and preview.json()['files'] == [{'path':'test', 'size':12}]
+        assert not client_writes and 'private-passkey' not in preview.text and 'synthetic-key' not in preview.text
         requests.clear()
         client.headers['X-MediaSeed-CSRF'] = 'invalid'
         assert client.post(f'/api/trackers/{identifier}/torrents/12/prepare').status_code == 403
+        assert client.post(f'/api/trackers/{identifier}/torrents/12/files').status_code == 403
         assert not requests
 
 

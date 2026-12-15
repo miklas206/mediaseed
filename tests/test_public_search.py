@@ -24,6 +24,8 @@ def native(tmp_path):
         return {'digest':x_owner,'role':x_role}
     async def vpn():
         capabilities = ['native-search'] if state['capable'] else []
+        if state.get('ranked'):
+            capabilities.extend(['ranked-search', 'search-files'])
         if state.get('enabled', True):
             capabilities.append('search-probe')
         return {'downloadsEnabled':state['ready'], 'torrentCapabilities':capabilities}
@@ -36,6 +38,9 @@ def native(tmp_path):
         if path.endswith('/results'):result={'status':'Stopped','total':1,'results':[{'fileName':'Synthetic legal torrent','fileSize':123,'nbSeeders':4,'siteUrl':'https://example.org','fileUrl':'private-hidden'}]}
         if path.endswith('/resolve'):
             result = state.get('resolved', {'name':'Synthetic legal torrent','siteUrl':'https://example.org/some/path?secret=hidden','magnet':'magnet:?xt=urn:btih:'+'a'*40})
+        if path.endswith('/ranked'): result = state['page']
+        if path.endswith('/probes'): result = state['batch']
+        if path.endswith('/resolveChecked'): result = state['resolved']
         if path.endswith('/probe'):
             result = state['observation']
             if isinstance(result, Exception):
@@ -162,3 +167,104 @@ def test_measurement_requires_owner_live_vpn_and_visible_index(native):
     client.post('/api/search', json={'query':'Another'})
     assert client.post(url).status_code == 404
     assert not any(c[0].endswith(('/probe','/resolve')) for c in calls)
+
+
+
+
+def ranked(native):
+    client, _, calls, state = native
+    client.headers['X-Owner'] = 'alice'
+    state['ranked'] = True
+    defaults = {'fileName':'Open Movie', 'siteUrl':'https://example.org/path?secret=hidden',
+                'topicMagnet':'magnet:?xt=urn:btih:'+'a'*40, 'publicPlugin':True, 'fileSize':300, 'nbSeeders':2}
+    state['page'] = {'results':[dict(defaults, index=i, key=c*64, publicPlugin=i!=28)
+                               for i, c in zip([101,52,28], 'abc', strict=True)],
+                     'total':3, 'unfiltered':108, 'status':'Stopped'}
+    state['batch'] = {'observations':[{'status':'seeder', 'seeds':2, 'percent':100,
+                         'checkedAt':time.time(), 'files':[{'path':'Film/Da.srt', 'size':19, 'extra':'hidden'},
+                         {'path':'../escape', 'size':3}, {'path':'/home/private','size':20},
+                         {'path':'bad','size':False}], 'fileCount':4}]}
+    job = '/api/search/' + client.post('/api/search',json={'query':'Open'}).json()['token']
+    return client, calls, state, job
+
+
+def test_measure_sort_and_filter_bind_to_current_page_and_never_add(native):
+    client, calls, state, job = ranked(native)
+    listing = client.get(job + '?minSeeders=2&sort=size&direction=desc')
+    assert listing.status_code == 200 and listing.json()['automatic']
+    assert listing.json()['results'][0]['index'] == 101
+    assert 'magnet:' not in listing.text and 'hidden' not in listing.text
+    assert calls[-1] == ('/api/v2/search/ranked','GET',
+                         {'id':123,'limit':50,'offset':0,'minSeeders':2,'sort':'size','direction':'desc'})
+    checked = client.post(job + '/measure', json={'indexes':[52, 28, 101]})
+    assert checked.status_code == 200
+    a,b,c = checked.json()['observations']
+    assert a['index'] == 52 and c['index'] == 101 and b['reason'] == 'private'
+    assert a['status'] == c['status'] == 'seeder' and a['truncated'] and a['fileCount'] == 4
+    assert c['files'] == [{'path':'Film/Da.srt', 'size':19}]
+    assert 'hidden' not in checked.text and 'escape' not in checked.text
+    assert calls[-1] == ('/api/v2/search/probes','POST',{'hashes':['a'*40]})
+    assert not any('/torrents/add' in c[0] for c in calls)
+    state['batch']['observations'][0].update(checkedAt=time.time()-100)
+    stale = client.post(job + '/measure', json={'indexes':[52]}).json()['observations'][0]
+    assert stale['status'] == 'unknown' and 'files' not in stale
+    assert client.post(job+'/prepare?index=52&key='+'c'*64).status_code==409
+    state['resolved']={'changed':True}
+    assert client.post(job+'/prepare?index=52&key='+'b'*64).status_code==409
+    assert calls[-1][2]['offset']==52 and calls[-1][2]['key']=='b'*64
+
+
+def test_group_input_role_and_privacy(native):
+    client,calls,state,job = ranked(native)
+    assert client.post(job+'/measure',json={'indexes':[101]}).status_code == 409
+    assert client.get(job).status_code == 200
+    for query in ('sort=hash','direction=other','minSeeders=-2','minSeeders=1.2','minSeeders=99999999'):
+        assert client.get(job+'?'+query).status_code == 422
+    for body in ({'hash':'a'*40}, {'indexes':[101],'url':'https://example.org'}, {'indexes':[True]},
+                 {'indexes':[101]*2}, {'indexes':list(range(7))},{'indexes':[]},{'indexes':[-1]}):
+        assert client.post(job+'/measure',json=body).status_code == 422
+    for headers,status in (({'X-Role':'viewer'},403),({'X-Owner':'bob'},404)):
+        assert client.post(job+'/measure',json={'indexes':[101]},headers=headers).status_code == status
+    assert client.post(job+'/measure',json={'indexes':[28]}).json()['observations'][0]['reason']=='private'
+    state['ready']=False
+    assert client.post(job+'/measure',json={'indexes':[101]}).status_code==409
+    assert not any(c[0].endswith(('/probes','/resolveChecked')) for c in calls)
+
+
+def test_torrent_metadata_without_peers_and_private_metadata_guard(native):
+    client, calls, state, job = ranked(native)
+    row=state['page']['results'][0]
+    row.pop('topicMagnet')
+    client.get(job)
+    source=b'd4:infod6:lengthi12e4:name3:oneee'
+    state['batch']={'observations':[{'status':'unknown','reason':'timeout','checkedAt':time.time()}]}
+    state['resolved']={'name':'Open Movie','siteUrl':row['siteUrl'],'key':row['key'],'publicPlugin':True,
+                       'base64':base64.b64encode(source).decode()}
+    entry=client.post(job+'/measure',json={'indexes':[101]}).json()['observations'][0]
+    assert entry['reason']=='timeout' and entry['files']==[{'path':'one','size':12}]
+    count=len(calls)
+    assert client.post(job+'/prepare?index=101').json()['base64']==state['resolved']['base64']
+    assert len(calls)==count
+    row['key']='f'*64
+    client.get(job)
+    state['resolved'].update(key=row['key'], base64=base64.b64encode(b'd4:infod6:lengthi12e4:name3:one7:privatei1eee').decode())
+    entry=client.post(job+'/measure',json={'indexes':[101]}).json()['observations'][0]
+    assert entry['reason']=='private' and 'files' not in entry
+    assert len([c for c in calls if c[0].endswith('/probes')])==1
+
+
+def test_file_preview_v1_v2_display_only_and_capped():
+    from mediaseed.search_files import file_manifest
+    meta={b'name':b'Film', b'files':[
+        {b'path':[b'01.mkv'], b'length':42},
+        {b'path':[b'sub',b'da.srt'], b'length':20},
+        {b'path':[b'..',b'test'], b'length':1},
+        {b'path':[b'pad'], b'length':2,b'attr':b'p'},
+        {b'path':[b'link'], b'length':0,b'attr':b'l'}]}
+    files=file_manifest(meta)
+    assert [f['path'] for f in files['files']]==['Film/01.mkv','Film/sub/da.srt'] and files['truncated']
+    assert file_manifest({b'file tree':{b'Part':{b'Film.mkv':{b'':{b'length':22}}}}})['files']==[
+        {'path':'Part/Film.mkv','size':22}]
+    meta[b'files'] = [{b'path':[b'part.mkv'], b'length':42}] * 600
+    limited=file_manifest(meta)
+    assert limited['fileCount']==600 and limited['truncated'] and len(limited['files'])==512

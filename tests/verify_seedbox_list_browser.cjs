@@ -53,8 +53,14 @@ const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15392';
     assert.equal(await page.locator('#torrents progress').count(),7);
     assert.equal(await page.locator('.seed-column-tracker,.seed-column-size,.seed-list-tracker,.seed-list-size').count(),0);
     assert.match(await page.locator('#torrents .seed-identity>.seed-subline').first().textContent(),/(NordicBytes|SceneTime|LinuxTracker)/);
-    const rowSize=await page.locator('#torrents .torrent').first().boundingBox();assert(rowSize.height>=110);
-    assert.equal(await page.locator('#torrents .seed-poster').first().evaluate(e=>Math.round(e.getBoundingClientRect().height)),78);
+    const rowSize=await page.locator('#torrents .torrent').first().boundingBox();
+    const panelWidth=await page.locator('.seed-torrent-panel').evaluate(panel=>panel.clientWidth-parseFloat(getComputedStyle(panel).paddingLeft)-parseFloat(getComputedStyle(panel).paddingRight));
+    const compact=panelWidth<=760;
+    const posterHeight=compact?66:panelWidth<=1120?70:78;
+    assert(rowSize.height>=102 && rowSize.height>=posterHeight+24);
+    const fileLink=page.locator('#torrents .seed-show-files').first();
+    assert(await fileLink.isVisible() && (await fileLink.boundingBox()).height >= (width<=760?44:28));
+    assert.equal(await page.locator('#torrents .seed-poster').first().evaluate(e=>Math.round(e.getBoundingClientRect().height)),posterHeight);
     const statusColour=async tone=>page.locator(`#torrents [data-tone=${tone}] .torrent-state`).first().evaluate(e=>getComputedStyle(e).color);
     assert.notEqual(await statusColour('downloading'),await statusColour('checking'));assert.notEqual(await statusColour('checking'),await statusColour('waiting'));assert.notEqual(await statusColour('waiting'),await statusColour('error'));
     if(width===1672)assert((await page.locator('#torrents .seed-progress-cell').first().boundingBox()).width>=200,'Freed columns should make progress longer');
@@ -66,7 +72,7 @@ const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15392';
     assert.equal(await page.locator('.packet-lane-download .traffic-packet').first().evaluate(e=>getComputedStyle(e).animationDirection),'normal');
     assert.equal(await page.locator('.packet-lane-upload .traffic-packet').first().evaluate(e=>getComputedStyle(e).animationDirection),'reverse');
     // Check geometry, not merely DOM presence: overlapping controls would pass count tests.
-    if (width>760) {
+    if (!compact) {
       const bounds=await page.locator('#torrents .torrent').first().evaluate(row=>[...row.children].filter(e=>getComputedStyle(e).display!=='none').map(e=>({name:e.className,x:e.getBoundingClientRect().x,right:e.getBoundingClientRect().right})));
       const actions=bounds.find(e=>e.name==='actions');
       for (const cell of bounds.filter(e=>e!==actions)) assert(cell.right<=actions.x+1,'Actions overlap '+cell.name+' at '+width);
@@ -77,7 +83,7 @@ const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15392';
     assert.equal(await page.locator('#torrents .torrent').count(),3);
     await page.locator('#search').fill('Sintel');assert.equal(await page.locator('#torrents .torrent').count(),1);
     await page.locator('#search').fill('');await page.locator('#tracker-filter').selectOption('');
-    if (width>760) {
+    if (!compact) {
       await page.locator('.seed-column-name').click();
       assert.equal(await page.locator('#sort').inputValue(),'name');
       const direction=await page.locator('#sort-direction').inputValue();
@@ -88,7 +94,7 @@ const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15392';
     }
     // The Add button remains with the list after navigation and language changes.
     await page.locator('[data-view=feeds]').click();await page.locator('[data-view=downloads]').click();
-    assert.equal(await page.locator('.seed-list-actions #new-torrent').isVisible(),true);
+    assert.equal(await page.locator('.torrent-titlebar #new-torrent').isVisible(),true);
     assert.equal(await page.locator('[data-layout],.seed-layout-buttons').count(),0);
     await page.evaluate(()=>localStorage.setItem('mediaseed.torrentLayout','cards'));
     await page.reload();await page.locator('#torrents .torrent').first().waitFor();

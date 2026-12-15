@@ -535,7 +535,9 @@ function trackerCreditView(row) {
 }
 function detailTable(title, columns, rows) {
   const section = element('section'); section.append(element('h3', title)); if (!rows.length) { section.append(element('p', t("No data"), 'muted')); return section; }
-  const table = element('table'); const heading = element('tr'); for (const [, label] of columns) heading.append(element('th', label)); const head = element('thead'); head.append(heading); table.append(head);
+  const table = element('table');
+  if (columns.some(([key]) => key === 'displayProgress')) table.classList.add('seed-file-table');
+  const heading = element('tr'); for (const [, label] of columns) heading.append(element('th', label)); const head = element('thead'); head.append(heading); table.append(head);
   const body = element('tbody'); for (const row of rows) { const line = element('tr'); for (const [key] of columns) line.append(element('td', String(row[key] ?? '—'))); body.append(line); } table.append(body); const wrap = element('div', undefined, 'table-wrap'); wrap.append(table); section.append(wrap); return section;
 }
 async function showDetails(row) { return richDetails(row); }
@@ -833,17 +835,28 @@ document.querySelector('#tracker-search').onsubmit = async event => {
     for(const key of ['free','double','featured','availability']){const control=form.elements.namedItem(key);if(control&&control.value!=='')parameters.set(key,control.value);}
     const response = await api(`trackers/${encodeURIComponent(account)}/search?${parameters}`);
     if (generation !== trackerSearchGeneration) return;
-    status.textContent = response.results.length ? t("{0} results · Choose Download to select a folder and settings.", {0: response.results.length}) : t("No results");
-    for (const row of response.results) {
-      const item = element('article', undefined, 'source-row'); item.append(element('h2', row.name), element('p', t("{0} · Seeders {1} · Leechers {2}", {0: row.size === null ? t("Unknown size") : bytes(row.size), 1: row.seeders ?? '?', 2: row.leechers ?? '?'}), 'muted'));
-      item.append(element('p',[row.category,row.resolution,row.release_year,row.freeleech>0?`${row.freeleech}% Freeleech`:null,row.double_upload?t('Double upload'):null].filter(Boolean).join(' · '),'muted'));
-      const actions = element('div', undefined, 'actions'); const add = command(t("Download"), async () => {
-        add.textContent = t('Preparing torrent…');
-        try { await openTrackerDownload(account, row); }
-        finally { add.textContent = t('Download'); }
-      });
-      actions.append(add); item.append(actions); target.append(item);
+    function renderMatches() {
+      if (generation !== trackerSearchGeneration) return;
+      target.replaceChildren();
+      const matches = globalThis.MediaSeedSearch?.trackerRows(response.results) ?? response.results;
+      status.textContent = matches.length ? t("{0} results · Choose Download to select a folder and settings.", {0: matches.length}) :
+        response.results.length ? t("No matches at this minimum. Use 0 to show all.") : t("No results");
+      for (const row of matches) {
+        const item = element('article', undefined, 'source-row'); item.append(element('h2', row.name), element('p', t("{0} · Seeders {1} · Leechers {2}", {0: row.size === null ? t("Unknown size") : bytes(row.size), 1: row.seeders ?? '?', 2: row.leechers ?? '?'}), 'muted'));
+        item.append(element('p',[row.category,row.resolution,row.release_year,row.freeleech>0?`${row.freeleech}% Freeleech`:null,row.double_upload?t('Double upload'):null].filter(Boolean).join(' · '),'muted'));
+        const actions = element('div', undefined, 'actions'); const add = command(t("Download"), async () => {
+          add.textContent = t('Preparing torrent…');
+          try { await openTrackerDownload(account, row); }
+          finally { add.textContent = t('Download'); }
+        });
+        actions.append(add); item.append(actions);
+        globalThis.MediaSeedSearch?.trackerPreview(item, account, row);
+        target.append(item);
+      }
     }
+    const filters = document.querySelector('#tracker-result-filters');
+    if (filters) filters.oninput = renderMatches;
+    renderMatches();
   } catch (error) { if (generation === trackerSearchGeneration) { status.textContent = ''; notify(error); } }
   finally { button.disabled = document.querySelector('#tracker-account').options.length === 1; }
 };

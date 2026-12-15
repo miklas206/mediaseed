@@ -61,6 +61,7 @@ def evidence(value):
                 return {"status": state, "percent": amount, "checkedAt": stamp}
             if state == "unknown" and value.get("reason") in (
                 "metadata",
+                "private",
                 "timeout",
                 "busy",
                 "unavailable",
@@ -111,9 +112,13 @@ def install_probe(app, authorized, ready, owned, call, lock):
                                 "Refresh the search results before checking availability.",
                             )
                         job.pop("review", None)
-                        selected = await call(
-                            "resolve", {"id": job["id"], "offset": index}, "POST"
-                        )
+                        if row[3]:
+                            from .search_checks import resolve
+                            selected = await resolve(call, job, index, row)
+                        else:
+                            selected = await call(
+                                "resolve", {"id": job["id"], "offset": index}, "POST"
+                            )
                         if (
                             not isinstance(selected, dict)
                             or selected.get("name") != row[0]

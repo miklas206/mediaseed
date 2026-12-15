@@ -33,6 +33,19 @@
     item.querySelector('.seed-list-time').remove();
     item.querySelector('.seed-list-added').remove();
 
+    const files = command(t('Show files'), () => {
+      if (workspace.dataset.torrentLayout !== 'list') return richDetails(row, 'files');
+      if (expanded.has(row.hash) && currentTab() === 'files') {
+        expanded.delete(row.hash); update();
+        return;
+      }
+      if (!expanded.has(row.hash) && expanded.size >= 100) expanded.delete(expanded.keys().next().value);
+      expanded.set(row.hash, {tab:'files'});
+      select('files');
+    });
+    files.className = 'seed-show-files';
+    files.setAttribute('aria-label', t('Show files') + ' · ' + row.name);
+    item.querySelector('.seed-identity')?.append(files);
     const toggle = command('', () => {
       if (expanded.has(row.hash)) expanded.delete(row.hash);
       else {
@@ -46,6 +59,7 @@
     const panel = element('section', undefined, 'seed-inline-details');
     panel.id = 'seed-inline-' + row.hash;
     panel.setAttribute('aria-label', t('Torrent details') + ': ' + row.name);
+    files.setAttribute('aria-controls', panel.id);
     toggle.setAttribute('aria-controls', panel.id);
     const tabs = element('div', undefined, 'seed-inline-tabs');
     tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', t('Torrent details'));
@@ -80,6 +94,10 @@
       panel.hidden = !expanded.has(row.hash);
       item.classList.toggle('seed-is-expanded', !panel.hidden);
       toggle.setAttribute('aria-expanded', String(!panel.hidden));
+      const showing = !panel.hidden && currentTab() === 'files';
+      files.setAttribute('aria-expanded', String(showing));
+      files.textContent = showing ? text('Hide files', 'Skjul filer') : t('Show files');
+      files.setAttribute('aria-label', files.textContent + ' · ' + row.name);
       toggle.setAttribute('aria-label', text(panel.hidden ? 'Show details: ' : 'Hide details: ', panel.hidden ? 'Vis detaljer: ' : 'Skjul detaljer: ') + row.name);
       toggle.title = toggle.getAttribute('aria-label');
       for (const [i, [key]] of names.entries()) {
@@ -120,7 +138,9 @@
         content.append(facts, seedBadges(row));
       } else if (currentTab() === 'files') {
         if (loaded && appRole !== 'viewer') content.append(command(t('Check files'), () => chooseRecheck(row)));
-        if (loaded) content.append(detailTable(t('Files'), [['name', t('Name')], ['displaySize', t('Size')], ['displayProgress', t('Progress')]], (details.files || []).map(file => ({...file, displaySize: trackerBytes(file.size), displayProgress: typeof file.progress === 'number' ? `${Math.round(file.progress * 100)}%` : unknown}))));
+        if (loaded && !details.files?.length)
+          content.append(element('p', text('Waiting for file information. Refresh when metadata arrives.', 'Afventer filoplysninger. Opdatér, når klienten har fået metadata.'), 'muted'));
+        if (loaded && details.files?.length) content.append(detailTable(t('Files'), [['name', t('Name')], ['displaySize', t('Size')], ['displayProgress', t('Progress')]], (details.files || []).map(file => ({...file, displaySize: trackerBytes(file.size), displayProgress: typeof file.progress === 'number' ? `${Math.round(file.progress * 100)}%` : unknown}))));
       } else if (loaded) {
         content.append(detailTable(t('Trackers'), [['host', t('Tracker')], ['status', t('Status')], ['num_peers', t('Peers')]], details.trackers || []), detailTable(t('Peers'), [['ip', 'IP'], ['client', t('Client')], ['progress', t('Progress')]], details.peers || []));
       }

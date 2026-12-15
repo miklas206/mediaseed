@@ -21,7 +21,8 @@ for(const width of [1440,390,320]){
  else if(path==='/api/client')result={name:'qBittorrent',version:'v5.2.4'};
  else if(path.endsWith('/details'))result={properties:{total_downloaded:2**30,total_uploaded:2**31},credit:{},cleanup:{mode:'never'},files:[],trackers:[],peers:[]};
  else if(path.endsWith('/media'))result={metadata:{name:'Synthetic release',category:'TV',resolution:'1080p',genres:'Drama',release_year:'2026',seeders:4,leechers:2,times_completed:100,checkedAt:now,description:'Safe plain text',media_info:'Video: H.264',labels:[{name:'Danish'}],screenshots:[{url:'https://example.org/screenshot.png'}],files:[{name:'test.mkv',size:2**30}],imdb_id:123}};
- else if(path.includes('/search')){if(url.searchParams.get('free')!=='100'||url.searchParams.get('double')!=='true')throw Error('Search filters missing');result={results:[{id:'1',name:'Test search release',size:2**30,seeders:5,leechers:4,category:'TV',resolution:'1080p',freeleech:100,double_upload:true}]};}
+ else if(path==='/api/search/plugins')result={plugins:[{name:'synthetic',enabled:true}]};
+ else if(path.endsWith('/search')){if(url.searchParams.get('free')!=='100'||url.searchParams.get('double')!=='true')throw Error('Search filters missing');result={results:[{id:'1',name:'Test search release',size:2**30,seeders:5,leechers:4,category:'TV',resolution:'1080p',freeleech:100,double_upload:true}]};}
  else if(path==='/api/ratio-scout')result={settings:{enabled:false,automatic:false},candidates:[],scanMinutes:10,resultLimit:10,dailyUsed:0};
  await route.fulfill({json:result});
  });
@@ -43,16 +44,17 @@ for(const width of [1440,390,320]){
  await page.mouse.move(0,0);await page.evaluate(()=>document.activeElement.blur());
  await page.waitForTimeout(400);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'Overflow');
- await page.screenshot({path:process.cwd()+'/docs/previews/trackers-'+width+'.png',fullPage:true});if(width===1440)await page.locator('.tracker-workspace').screenshot({path:process.cwd()+'/docs/previews/tracker-panel.png'});
+ await page.screenshot({path:(process.env.TEST_PICTURES || process.cwd()+'/docs/previews')+'/trackers-'+width+'.png',fullPage:true});if(width===1440)await page.locator('.tracker-workspace').screenshot({path:(process.env.TEST_PICTURES || process.cwd()+'/docs/previews')+'/tracker-panel.png'});
  await page.locator('[data-view=insights]').click();
  assert.equal(await page.locator('#insights .insight-chart').count(),0);assert.equal(await page.locator('#insights .insight-facts').count(),0);
  assert.equal(await page.locator('#insights .insight-torrent:visible').count(),2);
  await page.waitForTimeout(400);
- await page.screenshot({path:process.cwd()+'/docs/previews/overview-'+width+'.png',fullPage:true});if(width===1440)await page.locator('.insights-content').screenshot({path:process.cwd()+'/docs/previews/overview-panel.png'});
- await page.locator('[data-view=trackers]').click();
- await page.locator('summary').filter({hasText:'Søg efter udgivelser'}).click();
+ await page.screenshot({path:(process.env.TEST_PICTURES || process.cwd()+'/docs/previews')+'/overview-'+width+'.png',fullPage:true});if(width===1440)await page.locator('.insights-content').screenshot({path:(process.env.TEST_PICTURES || process.cwd()+'/docs/previews')+'/overview-panel.png'});
+ await page.locator('[data-view=torrent-search]').click();
+   await page.locator('#torrent-search #tracker-search').waitFor({state:'visible'});
  await page.locator('#tracker-account').selectOption('good');
  await page.locator('#tracker-search [name=free]').selectOption('100');await page.locator('#tracker-search [name=double]').selectOption('true');await page.locator('#tracker-search-submit').click();await page.getByText('Test search release',{exact:true}).waitFor();
+ await page.locator('[data-view=trackers]').click();
  await page.getByText('Administrer trackerkonti',{exact:true}).click();
  await page.locator('#tracker-list .source-row').last().getByRole('button',{name:'Rediger',exact:true}).click();
  await page.locator('#trackers-editor').waitFor();

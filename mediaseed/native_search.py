@@ -1,14 +1,17 @@
 """Session-owned qBittorrent searches; all plugin work runs inside MediaVPN."""
 import asyncio
 import base64
+import re
 import secrets
 import time
+from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from mediaseed.cleanup import source_hashes
 from mediaseed.search_probe import install_probe
+from mediaseed.search_checks import install_checks, legacy_results, resolve
 
 
 class Search(BaseModel):
@@ -65,6 +68,7 @@ def install_search(app, authorized, database, qbit, vpn_status):
         return job
 
     install_probe(app, authorized, ready, owned, call, lock)
+    install_checks(app, authorized, ready, owned, call)
 
     @app.get('/api/search/plugins')
     async def plugins(session=Depends(authorized)):
@@ -111,21 +115,50 @@ def install_search(app, authorized, database, qbit, vpn_status):
             return {'token': token}
 
     @app.get('/api/search/{token}')
-    async def results(token: str, offset: int = Query(default=0, ge=0, le=10000), session=Depends(authorized)):
-        await ready(session)
+    async def results(
+        token: str,
+        offset: int = Query(default=0, ge=0, le=10000),
+        sort: Literal["original", "name", "source", "seeders", "leechers", "size"] = "original",
+        direction: Literal["asc", "desc"] = "asc",
+        minSeeders: int = Query(default=0, ge=0, le=9999999),
+        session=Depends(authorized),
+    ):
+        state = await ready(session)
+        caps = state.get("torrentCapabilities", [])
+        ranked = "ranked-search" in caps
         async with lock:
             job = owned(token, session)
-            result = await call('results', {'id': job['id'], 'offset': offset, 'limit': 50})
-            if not isinstance(result.get('results'), list):
+            query = {"id": job["id"], "offset": offset, "limit": 50,
+                     "sort": sort, "direction": direction, "minSeeders": minSeeders}
+            result = await call("ranked", query) if ranked else await legacy_results(call, query)
+            if not isinstance(result, dict) or not isinstance(result.get("results"), list):
                 raise HTTPException(503, 'Søgningen er ikke tilgængelig. Søg igen.')
-            rows = []
-            for index, row in enumerate(result['results'][:50]):
-                rows.append({'index': offset + index, 'name': str(row.get('fileName', ''))[:500],
-                             'size': row.get('fileSize'), 'seeders': row.get('nbSeeders'), 'leechers': row.get('nbLeechers'),
-                             'source': str(row.get('siteUrl', row.get('engineName', 'qBittorrent')))[:500]})
-            job['displayed'] = {offset + i: (str(row.get('fileName',''))[:500], str(row.get('siteUrl',''))[:500],row.get('fileSize'))
-                                for i,row in enumerate(result['results'][:50])}
-            return {'results': rows, 'status': result.get('status'), 'total': result.get('total', len(rows)), 'offset': offset}
+            rows, displayed, sources = [], {}, {}
+            for row in result["results"][:50]:
+                index = row.get("index")
+                key = row.get("key") if ranked else None
+                if (type(index) is not int or not 0 <= index <= 10000 or index in displayed
+                        or ranked and (not isinstance(key, str) or not re.fullmatch("[0-9a-f]{64}", key))):
+                    raise HTTPException(503, 'Søgningen er ikke tilgængelig. Søg igen.')
+                name, site = str(row.get("fileName", ""))[:500], str(row.get("siteUrl", ""))[:500]
+                source = site or str(row.get("engineName", "qBittorrent"))[:80]
+                # Display a hostname, never a provider's query, credentials or tracker key.
+                try:
+                    parsed = urlsplit(source)
+                    host = parsed.hostname if parsed.scheme in {"http", "https"} else None
+                except ValueError:
+                    host = None
+                label = host or (source if re.fullmatch(r"[\w. -]{1,100}", source) else "qBittorrent")
+                rows.append({"index": index, "key": key, "name": name, "size": row.get("fileSize"),
+                             "seeders": row.get("nbSeeders"), "leechers": row.get("nbLeechers"), "source": label,
+                             "canMeasure": row.get("publicPlugin") is True if ranked else None})
+                displayed[index] = (name, site, row.get("fileSize"), key)
+                sources[index] = {"publicPlugin": row.get("publicPlugin") is True, "topicMagnet": row.get("topicMagnet")}
+            job["displayed"], job["sources"] = displayed, sources
+            total = result.get("total", len(rows))
+            return {"results": rows, "status": result.get("status"), "total": total, "offset": offset,
+                    "unfiltered": result.get("unfiltered", total), "truncated": bool(result.get("truncated")),
+                    "automatic": ranked and "search-files" in caps}
 
     @app.post('/api/search/{token}/stop')
     async def stop(token: str, session=Depends(authorized)):
@@ -135,14 +168,20 @@ def install_search(app, authorized, database, qbit, vpn_status):
             return {'stopped': True}
 
     @app.post('/api/search/{token}/prepare')
-    async def prepare(token: str, index: int = Query(ge=0, le=10000), session=Depends(authorized)):
+    async def prepare(token: str, index: int = Query(ge=0, le=10000),
+                      key: str | None = Query(default=None, pattern=r"^[a-f0-9]{64}$"), session=Depends(authorized)):
         await ready(session)
         async with lock:
             job = owned(token, session)
+            proof = job.get("displayed", {}).get(index)
+            if not proof or key is not None and key != proof[3]:
+                raise HTTPException(409, "This result changed. Search again to check it.")
             reviewed = job.get("review")
             if (reviewed and reviewed[0] == index and job.get("displayed", {}).get(index) == reviewed[1]
                     and time.monotonic() - reviewed[2] <= 90):
                 selected = reviewed[3]
+            elif proof[3]:
+                selected = await resolve(call, job, index, proof)
             else:
                 selected = await call('resolve', {'id': job['id'], 'offset': index}, 'POST')
             try:

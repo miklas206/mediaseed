@@ -37,7 +37,8 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
     else if(p==='/api/storage')data={defaultLocation:'local',locations:['local','movies'].map(id=>({id,label:id,available:true,writable:true,totalBytes:1e12,freeBytes:1e12}))};
     else if(p==='/api/storage/folders')data={folders:url.searchParams.get('folder')?[]:[{name:'Genre',writable:true}],writable:true};
     else if(p==='/api/trackers')data=[{id:'synthetic',name:'Synthetic tracker'}];
-    else if(p.endsWith('/search'))data={results:[{id:'12',name:'Synthetic legal torrent',size:1024,seeders:1,leechers:0}]};
+    else if(p.endsWith('/search'))data={results:[{id:'12',name:'Synthetic legal torrent',size:1024,seeders:1,leechers:0},{id:'13',name:'Archive',size:4096,seeders:0,leechers:2}]};
+    else if(p==='/api/trackers/synthetic/torrents/12/files')data={files:[{path:'Test/Clip.mkv',size:1024}],fileCount:1};
     else if(p==='/api/trackers/synthetic/torrents/12/prepare'){
      prepared.push(p);assert.equal(request.method(),'POST');
      if(outcome==='blank')return route.fulfill({status:403,body:''});
@@ -52,13 +53,21 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
     return route.fulfill({json:data});
    });
    await page.goto(base+'/static/index.html');await page.locator('#workspace').waitFor({state:'visible'});
-   await page.locator('[data-view=trackers]').click();
-   await page.locator('summary').filter({hasText:'Søg efter udgivelser'}).click();
+   await page.locator('[data-view=torrent-search]').click();
+   await page.locator('#torrent-search #tracker-search').waitFor({state:'visible'});
    await page.locator('#tracker-account').selectOption('synthetic');
    await page.locator('#tracker-search [name=query]').fill('Synthetic');
    await page.locator('#tracker-search-submit').click();
    const download=page.locator('#tracker-results').getByRole('button',{name:'Download',exact:true});await download.waitFor();
    assert.equal(await page.locator('#tracker-search [name=ratio]').count(),0);
+   assert.equal(await page.locator('#tracker-results article').count(),1);
+   await page.locator('#tracker-search-min').fill('0');
+   await page.locator('#tracker-search-sort').selectOption('size');
+   assert.equal(await page.locator('#tracker-results article h2').first().textContent(),'Archive');
+   await page.locator('#tracker-search-min').fill('1');
+   await page.locator('#tracker-results summary').click();
+   await page.locator('#tracker-results .result-file-list').getByText('Test/Clip.mkv').waitFor();
+   assert.equal(writes.length,0);
    await download.click();await page.locator('#add-torrent').waitFor({state:'visible'});
    assert.equal(await page.locator('#file-name').innerText(),'Synthetic.legal.release.torrent');
    assert.equal(writes.length,0,'opening Download only prepares the file');
@@ -71,7 +80,7 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
    await page.locator('#add-cleanup-mode').selectOption('time');await page.locator('#add-cleanup-hours').fill('60');
    assert(await page.locator('#add-start').isDisabled(),'VPN must still gate Start');
    assert.equal(writes.length,0);
-   await page.screenshot({path:path.resolve(__dirname,'../docs/previews/tracker-download-'+engine.toLowerCase()+'-'+width+'.png')});
+   await page.screenshot({path:path.resolve(process.env.TEST_PICTURES || path.resolve(__dirname,'../docs/previews'),'tracker-download-'+engine.toLowerCase()+'-'+width+'.png')});
    await page.locator('#add-submit').click();await page.waitForFunction(()=>!addingTorrent);
    assert.equal(writes.length,1);
    let query=new URL(writes[0].url).searchParams;

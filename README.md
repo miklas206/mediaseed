@@ -1,5 +1,15 @@
 # MediaSeed
 
+## 0.1.53 · Søgning med automatisk måling og fillister
+
+Der vises som udgangspunkt resultater med mindst én oplyst seeder. Vælg 0 for at få alle med. Du kan sortere efter antal seedere, filstørrelse, antal leechere, titel og kilde i begge retninger. Kildeoplysningerne kommer fra søgepluginet. Den særskilte måling er et øjebliksbillede af, hvilke dele der kunne findes. Ukendt betyder, at tilgængeligheden ikke kunne afgøres.
+
+Mål automatisk er slået til fra starten. Du kan slå det fra, inden du søger. Offentlige torrent-id’er undersøges gennem VPN i grupper på højst seks for den viste side. En gruppe måler i op til 16 sekunder plus opslag og opstart. Ingen mediefiler hentes, og ingen torrent føjes til køen af målingen. En igangværende måling kan fuldføres, når fanen skjules. Indstillingerne gemmes pr. bruger i denne browser uden søgeord eller filnavne.
+
+Vis filer viser navn og størrelse, når metadata er tilgængelige. Der vises op til 512 poster pr. søgeresultat, og lange fillister angiver, hvor mange der er med. Private trackere måles aldrig i det offentlige netværk. Åbn listen manuelt for at hente metadata fra en tilknyttet tracker. Under Downloads åbner Vis filer den eksisterende fane med fremdrift pr. fil.
+
+MediaVPN 0.2.45 giver automatisk måling og sortering af op til 10.000 offentlige resultater før sideinddeling. Ved en forskudt opdatering kan en ældre MediaVPN fortsat vise op til 500 sorterede resultater. Trackersøgningens eksisterende grænse på 50 svar pr. opslag er uændret.
+
 ## 0.1.52 · Tilgængelighed og lydkontrol
 
 Under **Søg torrents** kan du vælge **Mål tilgængelighed** før tilføjelse. MediaSeed sender kun den offentlige torrents id til den verificerede MediaVPN-forbindelse. Deltagerne i det offentlige netværk kan se id'et. Målingen bruger højst 16 sekunder til kontakt med peers. Hentning af metadata og kontrol af VPN kan tage ekstra tid. Resultatet viser tidspunkt, varighed og observerede dele eller seedere. En måling er et øjebliksbillede. Private torrentfiler og ukendte plugins undersøges ikke. **Ukendt** og timeout lader dig stadig åbne den normale dialog. Målingen starter ingen download af indhold.

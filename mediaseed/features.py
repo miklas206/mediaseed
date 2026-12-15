@@ -532,6 +532,14 @@ def install_features(app, authorized, database, qbit, vpn_status=None, data_dir=
                 covers.remember(info_hash, account, attributes)
         return content, attributes
 
+    @app.post("/api/trackers/{identifier}/torrents/{torrent_id}/files")
+    async def tracker_files(identifier: str, torrent_id: str, session=Depends(authorized)):
+        if session.get("role") == "viewer":
+            raise HTTPException(403, "Read-only app access")
+        content, _ = await tracker_file(identifier, torrent_id)
+        metadata = source_hashes(content=content, include_metadata=True, include_files=True)
+        return {key: metadata[key] for key in ("files", "fileCount", "truncated")}
+
     @app.post("/api/trackers/{identifier}/torrents/{torrent_id}/prepare")
     async def tracker_prepare(identifier: str, torrent_id: str, session=Depends(authorized)):
         content, attributes = await tracker_file(identifier, torrent_id)

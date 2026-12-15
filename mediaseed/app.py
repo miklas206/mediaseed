@@ -157,7 +157,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
             token = Path(vpn_token_file).read_text().strip()
             response = await vpn_pool.request(method, "/api/integration/" + path, coalesce=method == "GET" and path == "status", json=payload if content is None else None, content=content, headers={"X-MediaSeed-Key": token})
             if response.status_code >= 400:
-                if path == "rpc" and (payload or {}).get("path") == "search/resolve" and response.status_code == 503:
+                if path == "rpc" and (payload or {}).get("path") in {"search/resolve", "search/resolveChecked"} and response.status_code == 503:
                     if response.json().get("detail") == "Torrent client rejected the request":
                         raise HTTPException(502, "The search plugin could not prepare this result. Search again or choose another source.")
                 storage_error = "The destination's .incomplete folder is unavailable, read-only or on another filesystem"
@@ -444,7 +444,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     @app.get("/healthz")
     def health():
-        return {"status": "healthy", "version": "0.1.52"}
+        return {"status": "healthy", "version": "0.1.53"}
 
     @app.get("/api/auth/status")
     async def status(request: Request):

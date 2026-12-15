@@ -25,7 +25,21 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    if(p==='/api/activity')data={entries:[]};
    if(p==='/api/search/plugins')data={plugins:[{name:'piratebay',fullName:'The Pirate Bay',enabled:true}]};
    if(p==='/api/search')data={token:'b'.repeat(32)};
-   if(p==='/api/search/'+'b'.repeat(32))data={results:[{index:0,name:'Sintel · open movie',source:'example.org',size:1000,seeders:3}],status:'Stopped',total:1};
+   if(p==='/api/search/'+'b'.repeat(32)){
+    const min=Number(url.searchParams.get('minSeeders'));
+    const items=[{index:85,key:'b'.repeat(64),canMeasure:true,name:'Sintel · open movie',source:'example.org',size:1000,seeders:3},
+      {index:0,key:'a'.repeat(64),canMeasure:true,name:'Sintel · Archive',source:'example.org',size:90000,seeders:0}];
+    const visible=items.filter(row=>row.seeders>=min);
+    const key=url.searchParams.get('sort');
+    visible.sort((a,b)=>(a[key]-b[key])*(url.searchParams.get('direction')==='asc'?1:-1));
+    data={results:visible,status:'Stopped',total:visible.length,unfiltered:2,automatic:true};
+   }
+   if(p==='/api/search/'+'b'.repeat(32)+'/measure'){
+    const {indexes}=route.request().postDataJSON();
+    data={observations:indexes.map(index=>({index,key:(index===85?'b':'a').repeat(64),status:'seeder',
+      seeds:1,percent:100,durationMs:142,checkedAt:Date.now()/1000,
+      files:[{path:'Sintel/Film.mkv',size:946},{path:'Sintel/<img src=x>.srt',size:54}],fileCount:2}))};
+   }
    if(p==='/api/search/'+'b'.repeat(32)+'/prepare')data={magnet:'magnet:?xt=urn:btih:'+'a'.repeat(40),name:'Sintel'};
    await route.fulfill({json:data});
   });
@@ -55,7 +69,22 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   assert.match(await page.locator('#public-search-status').textContent(),/Søgning afsluttet/);
   assert.ok(await page.locator('#native-search-plugins').textContent().then(x=>x.includes('The Pirate Bay')));
   if(width===390&&navigation==='dock-top')await page.screenshot({path:'/tmp/mediaseed-mobile-search.png',fullPage:true});
-  await page.locator('.public-search-result [data-search-add]').click();
+  await page.waitForSelector('.search-measurement[data-observation="seeder"]');
+  assert.equal(await page.locator('#native-search-min').inputValue(),'1');
+  assert.equal(await page.locator('.public-search-result').count(),1);
+  await page.locator('.result-file-preview summary').first().click();
+  await page.locator('.result-file-list li').nth(1).waitFor();
+  assert.equal(await page.locator('.result-file-list li').count(),2);
+  assert.equal(await page.locator('.result-file-list img').count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Overflow in file list');
+  await page.locator('#native-search-auto').uncheck();
+  await page.locator('#native-search-min').fill('0');
+  await page.locator('[data-search-add="0"]').waitFor();
+  await page.locator('#native-search-sort').selectOption('size');
+  await page.waitForFunction(()=>document.querySelector('.public-search-result').dataset.index==='0');
+  await page.locator('#native-search-direction').selectOption('asc');
+  await page.waitForFunction(()=>document.querySelector('.public-search-result').dataset.index==='85');
+  await page.locator('[data-search-add="85"]').click();
   await page.waitForSelector('#add-torrent[open]');
   assert.match(await page.locator('#add-magnet').inputValue(),/^magnet:/);
   assert.ok(await page.locator('#add-start').isDisabled());
