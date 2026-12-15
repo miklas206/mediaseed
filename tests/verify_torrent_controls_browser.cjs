@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 (async () => {
   const browser = await chromium.launch({executablePath:'/usr/bin/chromium', args:['--no-sandbox']});
   const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15386';
-  for (const width of [1440, 390, 320]) {
+  for (const width of [1440, 1920, 390, 320]) {
     const page = await browser.newPage({ignoreHTTPSErrors:true,viewport:{width,height:1000}}), errors=[], saves=[];
     let policy={mode:'never',status:'disabled'}, failSave=false, failLoad=false, overviewReads=0, role='administrator';
     const hash='a'.repeat(40), now=Date.now()/1000, added=100;
@@ -37,8 +37,33 @@ const assert = require('node:assert/strict');
     const first=item.locator('.torrent-menu');
     await first.locator('summary').click();
     await first.getByRole('button',{name:/Rediger oprydningsregel/}).waitFor();
-    const menuBox=await first.locator('.torrent-menu-content').boundingBox();
+    const panel = first.locator('.torrent-menu-content');
+    await page.waitForFunction(() => document.querySelector('.torrent-menu[open] .torrent-menu-content')?.style.maxHeight);
+    const opened = await panel.boundingBox();
+    assert.ok(opened.x >= 10 && opened.x + opened.width <= width - 10, 'Initial menu placement');
+    await first.locator('summary').evaluate(node => node.scrollIntoView({block:'center'}));
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    const menuBox = await panel.boundingBox();
+    const trigger = await first.locator('summary').boundingBox();
+    const edge = await page.locator('.topbar').boundingBox();
+    const verticalGap = Math.max(menuBox.y - trigger.y - trigger.height, trigger.y - menuBox.y - menuBox.height);
+    assert.ok(verticalGap >= 11, 'Focus gap around the torrent actions');
+    assert.ok(menuBox.y >= edge.y + edge.height + 10 && menuBox.y + menuBox.height <= 990, 'Vertical clearance');
+    assert.ok(menuBox.x >= 10 && menuBox.x + menuBox.width <= width - 10, 'Horizontal clearance');
     assert(menuBox.x>=0 && menuBox.x+menuBox.width<=width, 'Menu outside viewport');
+    const last = panel.locator('button').last();
+    await page.keyboard.press('Tab');
+    await last.focus();
+    await page.waitForFunction(() => document.querySelector('.torrent-menu[open] button:last-child:focus-visible'));
+    const clearance = await last.evaluate(button => {
+      const style = getComputedStyle(button);
+      const outline = Math.max(0, parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth));
+      const container = button.parentElement.getBoundingClientRect();
+      const bounds = button.getBoundingClientRect();
+      return Math.min(container.bottom - bounds.bottom, bounds.top - container.top,
+        bounds.left - container.left, container.right - bounds.right) - outline;
+    });
+    assert.ok(clearance >= 3, 'Focused action touches the scroll area at ' + width + ': ' + clearance);
     await page.screenshot({path:`/tmp/torrent-menu-${width}.png`,fullPage:true});
     await page.keyboard.press('Escape');assert.equal(await first.evaluate(e=>e.open),false);
     await first.locator('summary').click();

@@ -26,7 +26,7 @@
 #downloads.torrent-actions-ready .torrent-search{font-size:0;display:block;width:min(360px,45%);margin:0;flex:0 1 360px;min-width:0}
 #downloads.torrent-actions-ready .torrent-search input{font-size:.85rem;min-height:40px;padding:10px 13px}
 #downloads.torrent-actions-ready .seed-list-actions{margin-left:auto;gap:10px;max-width:100%;width:auto;flex-wrap:wrap;justify-content:flex-end}
-#downloads.torrent-actions-ready .torrent-move-toolbar{display:flex;gap:8px;max-width:100%;width:auto;flex:0 1 auto;order:initial}
+#downloads.torrent-actions-ready .torrent-move-toolbar{display:flex;gap:10px;max-width:100%;width:auto;flex:0 1 auto;order:initial}
 #downloads.torrent-actions-ready .torrent-move-toolbar button{font-size:.76rem;min-height:36px;white-space:nowrap}
 #downloads.torrent-actions-ready .seed-torrent-panel>.download-filters{display:flex;gap:12px;align-items:center;border:0;border-bottom:1px solid var(--line);padding:14px 8px;margin:0;background:transparent;min-width:0}
 #downloads.torrent-actions-ready .download-filters>.toolbar{display:flex;gap:10px;flex:1;min-width:0;align-items:center;flex-wrap:wrap}
@@ -94,12 +94,12 @@
 }
 @media(max-width:760px){
  #downloads.torrent-actions-ready .torrent-titlebar{gap:8px}.torrent-titlebar h2{font-size:1.25rem!important}
- #downloads.torrent-actions-ready .torrent-titlebar #new-torrent{font-size:.72rem;padding:8px 10px}
+ #downloads.torrent-actions-ready .torrent-titlebar #new-torrent{font-size:.82rem;padding:9px 12px}
  #downloads.torrent-actions-ready .downloads-heading{padding:14px 12px;flex-wrap:wrap;gap:12px}
  #downloads.torrent-actions-ready .torrent-search{width:100%;flex-basis:100%}
  #downloads.torrent-actions-ready .seed-list-actions{width:100%;justify-content:space-between;gap:8px}
  #downloads.torrent-actions-ready .seed-torrent-panel>.download-filters{flex-wrap:wrap;align-items:center}
- #downloads.torrent-actions-ready .download-filters>.toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #downloads.torrent-actions-ready .download-filters>.toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;flex-basis:100%}
  #downloads.torrent-actions-ready .torrent-filter-field{min-width:0;width:100%}
  #workspace[data-torrent-layout=list] #downloads.torrent-actions-ready #torrents>.torrent{grid-template-columns:46px minmax(0,1fr) minmax(0,1fr) 32px;padding:14px 6px 14px 4px;gap:10px}
  #workspace[data-torrent-layout=list] #downloads.torrent-actions-ready #torrents .seed-identity{grid-column:2/4!important;padding-right:4px}

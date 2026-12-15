@@ -26,7 +26,7 @@
 .connection-node > strong { font-size: 12px; }
 .connection-node > span:last-child { font-size: 10px; }
 .connection-traffic { grid-column: 1; margin: 0; justify-content: flex-start; gap: 6px; }
-.connection-traffic > span { padding: 5px 8px; font-size: 10px; }
+.connection-traffic > span { padding: 8px 10px; font-size: 10px; }
 .connection-details { grid-column: 1 / -1; margin: 6px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 10px; justify-content: flex-start; }
 .connection-note { display: none; }
 #workspace > nav:not(.app-navigation) { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 0 0 14px; margin: 0 0 22px; border-bottom: 1px solid var(--line); }
@@ -186,7 +186,7 @@ button.primary { color: var(--accent-contrast); }
 
 /* Quiet app header; appearance and extension tools live in Settings. */
 .topbar .app-settings-button { display: inline-flex; align-items: center; gap: 8px; margin-left: 0; }
-.app-settings-dialog { width: min(520px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); padding: 24px; overflow: auto; color: var(--text); background: var(--surface); border: 1px solid var(--line); }
+.app-settings-dialog { width: min(520px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); padding: 24px; overflow: auto; scroll-padding-block: 16px; color: var(--text); background: var(--surface); border: 1px solid var(--line); }
 .app-settings-dialog::backdrop { background: #02081099; backdrop-filter: blur(5px); }
 .app-settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
 .app-settings-heading h2 { margin: 0; font-size: 24px; }

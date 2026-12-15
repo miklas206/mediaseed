@@ -22,7 +22,7 @@
 #conversions [hidden]{display:none!important}
 #conversions .conversion-summary .workspace-card{padding:.65rem .9rem;gap:.15rem}
 #conversions .conversion-summary strong{font-size:1.25rem}
-.conversion-navigation{display:flex;gap:.5rem;flex-wrap:wrap}
+.conversion-navigation{display:flex;gap:10px;flex-wrap:wrap}
 .conversion-navigation button{flex:1;min-height:44px}
 .conversion-navigation button[aria-pressed=true]{border-color:var(--accent,#edc46c);background:var(--accent,#edc46c);color:var(--bg,#101b26);font-weight:700}
 .conversion-navigation span{font-variant-numeric:tabular-nums;margin-left:.3rem}
@@ -41,7 +41,7 @@
 .conversion-advanced>summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600}
 .media-conversion-dialog .conversion-advanced fieldset{margin-top:.75rem}
 @media(max-width:650px){
- .conversion-navigation{gap:.35rem}.conversion-navigation button{padding:.6rem .4rem;font-size:.85rem}
+ .conversion-navigation button{padding:.65rem .6rem;font-size:.85rem}
  #conversions .conversion-advice-controls{display:grid;grid-template-columns:1fr}
  #conversions .conversion-advice-row{flex-wrap:wrap;gap:.5rem}.conversion-advice-info{flex-basis:100%}
  #conversions .conversion-advice-row>button{margin-left:1.75rem}

@@ -1,5 +1,5 @@
 /* The reference's aligned rows, with covers and existing selection/actions. */
-#workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready{--accordion-columns:22px 24px 54px minmax(170px,2.3fr) minmax(130px,1.2fr) minmax(190px,1.8fr) minmax(100px,1fr) 52px 108px}
+#workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready{--accordion-columns:22px 24px 54px minmax(170px,2.3fr) minmax(130px,1.2fr) minmax(190px,1.8fr) minmax(100px,1fr) 52px 120px}
 #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready :is(.torrent-table-header,#torrents>.torrent){grid-template-columns:var(--accordion-columns);gap:12px}
 #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready .torrent-table-header{padding:12px;min-height:42px}
 #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready .torrent-table-header::after{content:none}
@@ -23,11 +23,11 @@
 .seed-list-speeds .seed-rate-arrow{color:var(--healthy);font-size:1.1rem;line-height:1}
 .seed-list-speeds .seed-list-upload .seed-rate-arrow{color:var(--muted)}
 #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready #torrents .seed-list-ratio{grid-column:8!important;grid-row:1!important;display:grid!important;font-size:.78rem}
-#workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready #torrents .actions{grid-column:9!important;grid-row:1!important;flex-direction:row;gap:6px}
+#workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready #torrents .actions{grid-column:9!important;grid-row:1!important;flex-direction:row;gap:10px}
 #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready #torrents .seed-files-button{display:grid}
 #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready .seed-inline-details{grid-column:1/-1!important;grid-row:2!important;min-width:0;padding:0 16px 12px;border:1px solid var(--line);border-radius:8px;background:var(--glass,var(--surface));margin-top:2px;font-size:.79rem}
 .seed-inline-details[hidden]{display:none!important}
-.seed-inline-tabs{display:flex;gap:20px;min-width:0;overflow-x:auto;border-bottom:1px solid var(--line)}
+.seed-inline-tabs{display:flex;gap:16px;min-width:0;padding:10px 8px;scroll-padding-inline:8px;overflow-x:auto;border-bottom:1px solid var(--line)}
 #workspace .seed-inline-tabs button{flex:none;padding:13px 8px 12px;min-height:44px;background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);font-size:.8rem}
 #workspace .seed-inline-tabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}
 .seed-inline-status{display:flex;gap:12px;align-items:center;color:var(--muted);overflow-wrap:anywhere}
@@ -51,7 +51,7 @@
 #workspace .seed-inline-footer button{flex:none;font-size:.73rem;min-height:34px;padding:6px 10px}
 #workspace[data-torrent-layout=cards] :is(.seed-expand-toggle,.seed-inline-details,.seed-list-speeds){display:none!important}
 @container(max-width:1120px){
- #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready :is(.torrent-table-header,#torrents>.torrent){--accordion-columns:20px 22px 48px minmax(120px,2fr) minmax(112px,1.3fr) minmax(130px,1.5fr) 96px 44px 72px;gap:8px}
+ #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready :is(.torrent-table-header,#torrents>.torrent){--accordion-columns:20px 22px 48px minmax(120px,2fr) minmax(112px,1.3fr) minmax(130px,1.5fr) 96px 44px 76px;gap:9px}
  #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready #torrents .seed-poster{width:48px;height:70px}
  #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready #torrents .seed-files-button{display:none}
  .seed-inline-facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
@@ -59,7 +59,7 @@
 }
 @container(max-width:760px){
  #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready .torrent-table-header{display:none!important}
- #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready #torrents>.torrent{grid-template-columns:20px 22px 44px minmax(0,1fr) 32px;gap:10px 6px;padding:12px 6px;min-height:0}
+ #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready #torrents>.torrent{grid-template-columns:20px 24px 44px minmax(0,1fr) 34px;gap:12px 9px;padding:14px 8px;min-height:0}
  #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready #torrents .seed-poster{grid-column:3!important;width:44px;height:66px}
  #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready #torrents .seed-identity{grid-column:4!important;grid-row:1!important;padding-right:4px}
  #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready #torrents .torrent-move-select{grid-column:1!important;grid-row:1!important;align-self:center}

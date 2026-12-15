@@ -153,6 +153,30 @@ async function refreshTrackerMetadata(row) {
   finally {trackerRefreshPending.delete(row.hash);}
 }
 
+function placeTorrentActions(menu) {
+  const panel = menu.querySelector('.torrent-menu-content');
+  const box = menu.querySelector('summary').getBoundingClientRect();
+  const gap = 12;
+  const header = document.querySelector('.topbar')?.getBoundingClientRect();
+  const dock = document.querySelector('#app-navigation')?.getBoundingClientRect();
+  const navigation = document.documentElement.dataset.appNavigation;
+  let top = Math.max(0, header?.bottom || 0);
+  let bottom = document.documentElement.clientHeight;
+  if (dock?.height && navigation === 'dock-top') top = Math.max(top, dock.bottom);
+  if (dock?.height && navigation === 'dock-bottom') bottom = Math.min(bottom, dock.top);
+
+  const above = box.top - top - 2 * gap;
+  const below = bottom - box.bottom - 2 * gap;
+  panel.style.maxHeight = '';
+  const upward = below < panel.offsetHeight && above > below;
+  menu.dataset.upward = String(upward);
+  panel.style.maxHeight = Math.max(96, Math.floor(upward ? above : below)) + 'px';
+  // The parent sits inside a padded list. Clamp both edges to the visible window.
+  const right = menu.getBoundingClientRect().right;
+  const target = Math.min(document.documentElement.clientWidth - gap, Math.max(right, gap + panel.offsetWidth));
+  panel.style.right = (right - target) + 'px';
+}
+
 function torrentActionMenu(row) {
   const menu = element('details', undefined, 'torrent-menu');
   const trigger = element('summary', '⋯'); trigger.setAttribute('aria-label', t('Torrent actions') + ': ' + row.name); trigger.title = t('Torrent actions');
@@ -183,11 +207,15 @@ function torrentActionMenu(row) {
   menu.addEventListener('toggle', () => {
     if (!menu.open) return;
     for (const other of document.querySelectorAll('.torrent-menu[open]')) if (other !== menu) other.open = false;
-    const box = trigger.getBoundingClientRect();
-    menu.dataset.upward = String(innerHeight - box.bottom < panel.offsetHeight + 12 && box.top > panel.offsetHeight + 12);
+    panel.scrollTop = 0;
+    placeTorrentActions(menu);
   });
   return menu;
 }
+window.addEventListener('resize', () => {
+  const menu = document.querySelector('.torrent-menu[open]');
+  if (menu) placeTorrentActions(menu);
+});
 document.addEventListener('click', event => {
   for (const menu of document.querySelectorAll('.torrent-menu[open]')) if (!menu.contains(event.target)) menu.open = false;
 });

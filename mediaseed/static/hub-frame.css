@@ -72,8 +72,29 @@ body > footer.hub-frame-footer {
   flex-wrap: nowrap;
   overflow-y: auto;
 }
+/* Keep all actions visible without a horizontally clipped focus ring. */
+@media (min-width: 1440px) and (max-width: 1599px) {
+  :root[data-app-navigation="topbar"] .topbar [data-hub-return] .return-label { display: none; }
+  :root[data-app-navigation="topbar"] .topbar #app-navigation button { padding-inline: 10px !important; }
+}
+@media (max-width: 1439px) {
+  :root[data-app-navigation="topbar"] body > header.topbar { flex-wrap: wrap; }
+  :root[data-app-navigation="topbar"] .topbar #app-navigation {
+    flex-basis: 100%;
+    order: 5;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+  }
+}
+@media (min-width: 761px) and (max-width: 1039px) {
+  :root[data-app-navigation="topbar"] .topbar #app-navigation button {
+    flex: 1 0 auto;
+    flex-direction: column;
+    padding: 8px !important;
+    font-size: 12px !important;
+  }
+}
 @media (max-width: 900px) {
-  :root[data-app-navigation="topbar"] .topbar #app-navigation { top: 100%; }
   /* The search layout forces a grid on workspace navigation, even when closed. */
   :root:is([data-app-navigation="sidebar"], [data-app-navigation="launcher"]) #workspace > #app-navigation {
     display: none !important;
@@ -86,7 +107,7 @@ body > footer.hub-frame-footer {
 @media (max-width: 760px) {
   :root { --app-header-height: 60px; }
   .topbar > .brand :is(img, .brand-mark) { width: 26px; height: 26px; }
-  body > header.topbar { padding: 8px 12px !important; gap: 5px; flex-wrap: wrap; }
+  body > header.topbar { padding: 9px 12px !important; gap: 10px; flex-wrap: wrap; }
   body > footer.hub-frame-footer { padding: 8px 16px; align-items: flex-start; flex-direction: column; font-size: 10px; gap: 3px; }
   .topbar [data-hub-return] { padding-inline: 4px !important; gap: 4px; }
   .topbar > .brand strong { font-size: 17px; }
@@ -96,3 +117,20 @@ body > footer.hub-frame-footer {
 }
 
 :root[data-app-navigation="dock-bottom"] .hub-frame-footer { padding-bottom: 84px; }
+
+@media (max-width: 410px) {
+  .topbar [data-hub-return] {
+    justify-content: center;
+    min-width: 36px;
+    font-size: 18px;
+  }
+  .topbar [data-hub-return] .return-name { display: none; }
+  .topbar > .brand strong { font-size: 16px; }
+  .topbar.extension-topbar .brand { flex-shrink: 0; }
+}
+
+@media (max-width: 355px) {
+  body > header.topbar:has(.app-navigation-toggle:not([hidden])) > .brand .brand-mark { display: none; }
+  body > header.topbar { padding-inline: 10px !important; gap: 9px; }
+  .topbar .app-hub-back { line-height: 1; }
+}

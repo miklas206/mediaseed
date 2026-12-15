@@ -1,5 +1,11 @@
 # MediaSeed
 
+## 0.1.60 · Bedre plads til knapper og tastaturfokus
+
+I søgning, filtre, torrentlisten og uploadguiden er der mere plads mellem
+tekster, knapper og kanter. På smalle pc-vinduer og telefoner får topmenuen
+sin egen række. Alle otte punkter er synlige, og fokusrammen har fri plads.
+
 ## 0.1.59 · Gennemgå og genoptag en klargøring
 
 Upload kører i MediaSeed med MediaSeeds login og jobhistorik. Den selvstændige MediaUpload har sin egen kø.

@@ -9,7 +9,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const browser=process.env.BROWSER==='webkit' ? await webkit.launch({headless:true,env:{...process.env,WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS:'1'}}) : await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox']});
- try{for(const navigation of ['topbar','dock-top','dock-bottom']){for(const width of [320,390,768,1440]){
+ try{for(const navigation of ['topbar','dock-top','dock-bottom']){for(const width of [320,390,768,1440,1920]){
   const page=await browser.newPage({viewport:{width,height:900}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(navigation=>{localStorage.setItem('mediaseed.navigation.v1',navigation);window.EventSource=class extends EventTarget{close(){}};},navigation);
@@ -49,12 +49,38 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   await page.evaluate(()=>{document.querySelector('#source-filter').selectedIndex=-1;renderTorrents();});
   assert.equal(await page.locator('#source-filter').inputValue(),'all');
   assert.equal(await page.locator('#torrents .torrent').count(),1);
+  await page.keyboard.press('Tab');
+  const reset = page.locator('#reset-torrent-filters');
+  await reset.focus();
+  const free = await reset.evaluate(button => {
+    const row = button.parentElement.getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    const style = getComputedStyle(button);
+    const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    return Math.min(box.top - row.top, row.bottom - box.bottom) - ring;
+  });
+  assert.ok(free >= 3, 'Reset focus touches the toolbar at ' + width);
   await page.locator('#search').fill('no match');
   await page.locator('#reset-torrent-filters').click();
   assert.equal(await page.locator('#torrents .torrent').count(),1);
   const overflow=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,off:[...document.querySelectorAll('body *')].filter(x=>x.getBoundingClientRect().width&&x.getBoundingClientRect().right>innerWidth+2).map(x=>x.tagName+'.'+x.className).slice(0,20)}));
   assert.ok(overflow.scroll<=width+2,JSON.stringify(overflow));
   await page.evaluate(()=>scrollTo(0,0));
+  const layout = await page.evaluate(() => {
+    const nav = document.querySelector('#app-navigation');
+    const header = document.querySelector('.topbar');
+    const edge = nav.getBoundingClientRect();
+    const actions = [...nav.querySelectorAll('button')].filter(el => el.offsetWidth);
+    return {
+      clipped: nav.scrollWidth > nav.clientWidth + 1 || actions.some(el => {
+        const box = el.getBoundingClientRect();
+        return box.left < edge.left - 1 || box.right > edge.right + 1;
+      }),
+      accountRow: document.querySelector('#logout').getBoundingClientRect().top <
+        header.querySelector('.app-settings-button').getBoundingClientRect().bottom,
+    };
+  });
+  assert.ok(layout.accountRow && !layout.clipped, navigation + ' ' + width + ' ' + JSON.stringify(layout));
   if(width<=760){
    if(navigation!=='dock-bottom'){const gap=await page.evaluate(()=>document.querySelector('.seed-page-heading').getBoundingClientRect().top-document.querySelector('#app-navigation').getBoundingClientRect().bottom);assert.ok(gap>=0,'Navigation overlaps heading: '+gap);}
    const rects=await page.locator('#app-navigation button').evaluateAll(nodes=>nodes.filter(n=>!n.hidden).map(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};}));
@@ -72,6 +98,20 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   await page.waitForSelector('.search-measurement[data-observation="seeder"]');
   assert.equal(await page.locator('#native-search-min').inputValue(),'1');
   assert.equal(await page.locator('.public-search-result').count(),1);
+  await page.keyboard.press('Tab');
+  const measure = page.locator('.search-commands [data-probe]').first();
+  await measure.focus();
+  const spacing = await measure.evaluate(button => {
+    const next = button.parentElement.querySelector('[data-search-add]').getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    const style = getComputedStyle(button);
+    const ring = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
+    return {
+      visible: button.matches(':focus-visible') && parseFloat(style.outlineWidth) > 0,
+      clear: Math.max(next.left - box.right, next.top - box.bottom) - ring,
+    };
+  });
+  assert.ok(spacing.visible && spacing.clear >= 3, 'Search actions at ' + width + ': ' + JSON.stringify(spacing));
   await page.locator('.result-file-preview summary').first().click();
   await page.locator('.result-file-list li').nth(1).waitFor();
   assert.equal(await page.locator('.result-file-list li').count(),2);

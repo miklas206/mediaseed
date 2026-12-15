@@ -103,9 +103,6 @@
 .source-editor .workspace-card>h2{font-size:1.3rem;letter-spacing:-.03em}
 #workspace :is(.settings-form,fieldset){min-width:0}
 
-/* All existing navigation modes remain available. Narrow topbars scroll as a row. */
-:root[data-app-navigation=topbar] #app-navigation button{flex:0 0 auto;white-space:nowrap;min-width:max-content}
-:root[data-app-navigation=topbar] #app-navigation{scrollbar-width:thin;scroll-padding-inline:12px}
 @media(max-width:1100px){
  #workspace .download-filters .toolbar{grid-template-columns:repeat(3,minmax(0,1fr))}
  #workspace .download-status-cards{grid-template-columns:repeat(2,minmax(0,1fr))}

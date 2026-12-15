@@ -34,8 +34,8 @@ const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15392';
   });
   await page.goto(origin+'/static/index.html');await page.locator('#torrents .torrent').waitFor();
   assert.equal(await page.locator('#torrents .torrent progress').count(),1);
-  assert.equal(await page.locator('.seed-list-actions #new-torrent').isVisible(),true);
-  const views=['downloads','feeds','ratio-scout','trackers','insights','vpn'];
+  assert.equal(await page.locator('.torrent-titlebar #new-torrent').isVisible(),true);
+  const views=['downloads','torrent-search','feeds','trackers','insights','conversions','uploader','vpn'];
   for(const view of views){await page.locator(`[data-view="${view}"]`).click();await page.locator('#'+view).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'overflow: '+view+' '+width);}
   await page.locator('[data-view=feeds]').click();await page.locator('.feed-card').first().waitFor();
   assert.equal(await page.locator('.seed-stats').isVisible(),false);

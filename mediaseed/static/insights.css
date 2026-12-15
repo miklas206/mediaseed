@@ -53,12 +53,12 @@
 #insights .insight-controls > label[hidden] { display:none; }
 #insights .insight-controls > label:has(#insight-account) { width:min(100%,320px); }
 .history-controls { margin-bottom:12px; }
-.history-metrics { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:3px; padding:3px; background:var(--surface); border:1px solid var(--line); border-radius:9px; }
+.history-metrics { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:9px; padding:10px; background:var(--surface); border:1px solid var(--line); border-radius:9px; }
 #insights .history-metrics button,#insights .history-periods button { min-width:0; border:1px solid transparent; background:transparent; color:var(--muted); padding:7px 4px; border-radius:6px; box-shadow:none; font-size:.75rem; font-weight:500; }
 .history-metrics button[aria-pressed="true"] { color:var(--text); background:var(--accent-bg,var(--surface)); border-color:color-mix(in srgb,var(--accent) 30%,var(--line)); }
 .history-metrics button:focus-visible,.history-periods button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .history-toolbar { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:18px; }
-.history-periods { display:flex; gap:2px; }
+.history-periods { display:flex; flex-wrap:wrap; gap:10px; }
 .history-periods button { padding:5px 10px; font-variant-numeric:tabular-nums; }
 .history-periods button[aria-pressed="true"] { color:var(--text); border-color:var(--line); background:var(--surface); }
 .insight-chart .history-headline { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
@@ -118,7 +118,7 @@
 .tracker-account-summary>.insight-facts dt:nth-of-type(6){grid-row:5}.tracker-account-summary>.insight-facts dd:nth-of-type(6){grid-row:6}
 .tracker-chart{padding:26px;min-width:0}
 #trackers .history-headline[hidden]{display:none}
-#trackers .history-metrics{grid-template-columns:repeat(5,minmax(0,1fr)) 64px;background:transparent;border:0;border-radius:0;gap:5px;padding:0}
+#trackers .history-metrics{grid-template-columns:repeat(5,minmax(0,1fr)) 64px;background:transparent;border:0;border-radius:0;gap:10px;padding:0}
 #trackers .history-metrics button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:12px;min-width:0;padding:12px 8px 16px;border:0;border-bottom:2px solid transparent;border-radius:6px 6px 0 0;background:transparent;box-shadow:none;white-space:normal;text-align:left;color:var(--muted)}
 #trackers .history-metrics button[aria-pressed=true]{background:color-mix(in srgb,var(--metric-color) 9%,transparent);border-bottom-color:var(--metric-color)}
 #trackers .history-metrics button:hover{background:color-mix(in srgb,var(--metric-color) 6%,transparent)}
@@ -153,7 +153,7 @@
 @media(max-width:700px){#trackers .history-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#trackers .metric-total{white-space:nowrap;font-size:1rem}#trackers .history-metrics button{gap:5px;min-height:70px}}
 
 /* Physical client counters and tracker credit are distinct selectable series. */
-#trackers .history-metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#trackers .history-metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 #trackers .history-metrics button{gap:6px;min-height:94px}
 #trackers .history-metrics button[data-metric=all]{align-items:flex-start}
 #trackers .metric-name{min-height:2.7em}
