@@ -19,7 +19,7 @@
  const mutate=()=>typeof appRole!=='undefined'&&appRole!=='viewer';
  const duration=v=>v==null?'—':v>=3600?Math.floor(v/3600)+' t '+Math.round(v%3600/60)+' min':Math.max(1,Math.round(v/60))+' min';
  function view(name){
-  for(const [key,id] of [['find','conversion-advice-panel'],['queue','conversion-work-panel'],['history','conversion-history-panel']])$(id).hidden=key!==name;
+  for(const [key,id] of [['find','conversion-advice-panel'],['library','conversion-library-panel'],['queue','conversion-work-panel'],['history','conversion-history-panel']])$(id).hidden=key!==name;
   for(const button of page.querySelectorAll('[data-conversion-view]'))button.setAttribute('aria-pressed',String(button.dataset.conversionView===name));
  }
  for(const button of page.querySelectorAll('[data-conversion-view]'))button.onclick=()=>view(button.dataset.conversionView);
@@ -99,7 +99,7 @@
   const heading=element('div',undefined,'conversion-job-heading');heading.append(element('h3',job.name));card.append(heading);
   if(finished)card.classList.add('conversion-history-row');
   if(['complete','error','cancelled'].includes(job.status)){const group=historyGroup(job);heading.append(element('span',job.kind==='mux'&&group==='kept'?'Originaler bevaret · mux':historyGroups[group],'conversion-history-badge conversion-history-'+group));}
-  const metadata=element('p',(job.cancelling?'Annullerer…':phase[job.status]||job.status)+(job.kind==='mux'?' · Mux uden genkodning · 1 video':' · '+job.bitrate+' Mbit/s · '+job.fileCount+' videoer')+(job.queuePosition?' · Plads '+job.queuePosition+' i køen':''),'muted');
+  const metadata=element('p',(job.cancelling?'Annullerer…':phase[job.status]||job.status)+(job.kind==='mux'?' · Mux uden genkodning · 1 video':' · '+job.bitrate+' Mbit/s · '+job.fileCount+(job.fileCount===1?' video':' videoer'))+(job.queuePosition?' · Plads '+job.queuePosition+' i køen':''),'muted');
   if(!finished)card.append(metadata);
   if(['encoding','muxing','verifying','ready'].includes(job.status)){
    const progress=element('progress');progress.max=100;progress.value=Number(job.progress)||0;progress.setAttribute('aria-label','Konverteringsfremdrift');
@@ -115,7 +115,7 @@
   if(job.status==='complete'&&mutate()&&!deleted){
    const actions=element('div',undefined,'conversion-job-actions');if(!deleting)actions.append(btn('Klargør upload',()=>window.dispatchEvent(new CustomEvent('uploader-open',{detail:{conversion:job.id}}))));
    if(job.originalRemoval?.status==='pending')actions.append(btn('Vis fjernelsesstatus',()=>removeOriginal(job)));
-   if(!deleting&&job.kind!=='mux'&&!['pending','removed'].includes(job.originalRemoval?.status)){const remove=btn('Fjern original',()=>removeOriginal(job));remove.className='danger';actions.append(remove);}
+   if(!deleting&&job.kind!=='library'&&job.kind!=='mux'&&!['pending','removed'].includes(job.originalRemoval?.status)){const remove=btn('Fjern original',()=>removeOriginal(job));remove.className='danger';actions.append(remove);}
    if(job.kind!=='mux'&&job.originalRemoval?.status!=='pending'){const discard=btn(deleting?'Fortsæt sletning af kopi':'Slet konverteret kopi',()=>removeCopy(job));discard.className='danger conversion-discard';actions.append(discard);}
    card.append(actions);
   }

@@ -83,6 +83,8 @@ class Conversions:
             db.execute('CREATE TABLE IF NOT EXISTS media_conversion_history_hidden (id TEXT PRIMARY KEY, cleared REAL NOT NULL)')
         from mediaseed.conversion_layout import flatten_pending_library
         flatten_pending_library(self)
+        from mediaseed.conversion_library import Library
+        self.library=Library(self)
         from mediaseed.conversion_mux_jobs import MuxJobs
         self.mux = MuxJobs(self, mux_state or (self.queue/'mux' if self.queue else None))
 
@@ -203,7 +205,10 @@ class Conversions:
                         raise HTTPException(422, 'Vælg mindst ét eksisterende lydspor pr. fil') from None
                     entry['audioTracks']=tracks
             from mediaseed.conversion_mux_jobs import source_hashes
-            if any(row['hash'] in source_hashes(j) and j['status'] not in TERMINAL for j in self.records()):
+            identities={tuple(e['identity']) for e in chosen}
+            if any((row['hash'] in source_hashes(j) or
+                    (j.get('kind')=='library' and any(tuple(e['identity']) in identities for e in j['files'])))
+                   and j['status'] not in TERMINAL for j in self.records()):
                 raise HTTPException(409, 'This torrent already has a conversion')
             _, destination = self.storage.directory(choice.location, choice.folder, writable=True)
             identifier = uuid.uuid4().hex
@@ -211,7 +216,8 @@ class Conversions:
             label = library_folder(chosen,row.get('name','Video'),identifier)
             library = destination if choice.location=='converted-movies' or destination.name=='Konverteret' else destination/'Konverteret'
             target = library/label
-            if target.exists() or target.is_symlink():
+            if target.exists() or target.is_symlink() or any(
+                    j.get('destination')==str(target) and j['status'] not in TERMINAL for j in self.records()):
                 raise HTTPException(409, 'A converted release with this name already exists. Choose another tag or destination.')
             if source_storage['folder'] and target.is_relative_to(source_root):
                 raise HTTPException(409, 'Choose a destination outside the original torrent folder')
@@ -312,8 +318,10 @@ class Conversions:
         except (OSError,ValueError):return {'rows':[],'total':0,'pending':0,'scanned':False}
         rows=[];pending=0;errors=inventory.get('failures',0)
         excluded=self.advised_excluded()
+        from mediaseed.conversion_library import ledger
+        with self.database() as db:active_files=ledger(db,library_only=True)
         for entry in inventory['files']:
-            if entry['hash'] in excluded:continue
+            if entry['hash'] in excluded or tuple(entry.get('identity',())) in active_files:continue
             try:data=json.loads((self.queue/('analysis-'+cache_key(entry)+'.json')).read_text())
             except (OSError,ValueError):pending+=1;continue
             if data.get('error'):errors+=1;continue
@@ -357,7 +365,11 @@ class Conversions:
                     if not queue: continue
                     if job.get('kind')!='mux':
                         request = queue/(job['id']+'.request.json')
-                        if not request.exists(): atomic(request, job)
+                        if not request.exists():
+                            if job.get('kind')=='library':
+                                from mediaseed.conversion_library import check_original
+                                check_original(self,job)
+                            atomic(request, job)
                     status_path = queue/(job['id']+'.status.json')
                     if not status_path.exists(): continue
                     status = json.loads(status_path.read_text())
@@ -387,17 +399,24 @@ class Conversions:
 
     async def publish(self, job, status):
         if job.get('kind')=='mux': await self.mux.validate_sources(job)
-        row, source_root, videos, _ = await self.inspect(job['hash'])
-        if row.get('added_on') != job['added'] or str(source_root) != job['source']:
-            raise ValueError('Torrent changed')
-        current = {v['index']: v for v in videos}
-        if any(current.get(f['index'], {}).get('identity') != f['identity'] for f in job['files']):
-            raise ValueError('Original changed')
+        if job.get('kind')=='library':
+            from mediaseed.conversion_library import check_original
+            check_original(self,job)
+            source_root=Path(job['source'])
+        else:
+            row, source_root, videos, _ = await self.inspect(job['hash'])
+            if row.get('added_on') != job['added'] or str(source_root) != job['source']:
+                raise ValueError('Torrent changed')
+            current = {v['index']: v for v in videos}
+            if any(current.get(f['index'], {}).get('identity') != f['identity'] for f in job['files']):
+                raise ValueError('Original changed')
         work, target = Path(job['work']), Path(job['destination'])
         output = work/'result'
         # A verified receipt lives inside the complete directory and follows its
         # atomic rename, allowing recovery after publish but before the DB commit.
         existing = target if target.exists() else output
+        if existing.resolve(strict=True)!=existing or (existing/'.mediaseed-converted.json').is_symlink():
+            raise ValueError('Output directory changed')
         receipt = json.loads((existing/'.mediaseed-converted.json').read_text())
         if job.get('options') is not None and options_dict(receipt.get('options'))!=options_dict(job['options']):
             raise ValueError('Output settings do not match the requested options')
@@ -457,6 +476,8 @@ def install_conversions(app, authorized, database, qbit, storage, cleanup, queue
     manager = Conversions(database, qbit, storage, cleanup, queue, mux_state)
     from mediaseed.conversion_mux_jobs import install_routes
     install_routes(app, authorized, manager.mux)
+    from mediaseed.conversion_library import install_routes as install_library
+    install_library(app,authorized,manager.library)
     app.state.conversions = manager
     from mediaseed.conversion_originals import OriginalRemoval,RemoveOriginal
     originals=OriginalRemoval(manager);app.state.conversion_originals=originals

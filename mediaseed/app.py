@@ -264,6 +264,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
                 await worker
         if hasattr(app.state,"tracker_reads"):
             await app.state.tracker_reads.close()
+        await conversion_manager.library.close()
         await conversion_manager.mux.close()
         await app.state.native_uploader.stop()
         if hasattr(app.state,"uploader_bridge"):
@@ -448,7 +449,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     @app.get("/healthz")
     def health():
-        return {"status": "healthy", "version": "0.1.54"}
+        return {"status": "healthy", "version": "0.1.55"}
 
     @app.get("/api/auth/status")
     async def status(request: Request):

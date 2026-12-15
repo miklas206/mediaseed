@@ -1,5 +1,11 @@
 # MediaSeed
 
+## 0.1.55 · Eksisterende bibliotek
+
+Gå til **Konvertering → Bibliotek**, vælg en godkendt placering og eventuelt en undermappe. Tryk **Scan bibliotek**. Oversigten måler filer med ffprobe på serveren og viser den samlede bitrate og den særskilte videobitrate, når den er angivet i filen. Du kan filtrere, sortere og se filer, der mangler, er i kø, er sprunget over eller er konverteret. Hver scanning viser op til 10.000 videoer. Vælg en mindre undermappe, hvis listen er afkortet. Gentag en afbrudt scanning for at hente manglende målinger.
+
+**Spring over** gemmer et fravalg pr. bruger og drev. Et serie- eller mappevalg gælder også fremtidige afsnit og kan fortrydes. Markér op til 25 filer, vælg placering, mærke og 20, 30 eller 40 Mbit/s, og send dem til den almindelige konverteringskø. Originalerne bliver liggende. Når output er kontrolleret, registreres det i databasen. Det gælder også efter rydning af historikken. Udskiftning af en kildefil kræver en ny scanning.
+
 ## 0.1.54 · Mediebiblioteker
 
 Vælg Plex eller Jellyfin under Downloadmappe, vælg biblioteket, og bekræft mappen. Kræver administratoradgang i MediaHub 0.6.110 eller nyere, en fælles mediemappe og for Jellyfin en bekræftet API-nøgle. Det almindelige mappevalg virker fortsat uden integrationen. Upload → Færdig → Udgiv i mediebibliotek genbruger en færdig kopi eller lægger en kopi i det valgte bibliotek.

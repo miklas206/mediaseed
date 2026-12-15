@@ -253,6 +253,7 @@ class MuxJobs:
 
 
 def source_hashes(job):
+    if job.get('kind')=='library':return set(job.get('sourceHashes',[]))
     return {job['hash'], *([job['donor']['hash']] if job.get('kind') == 'mux' else [])}
 
 
