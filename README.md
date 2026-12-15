@@ -1,5 +1,11 @@
 # MediaSeed
 
+## 0.1.51 · Fælles RSS-pladsbudget
+
+Under RSS kan en administrator vælge ét loft for alle feeds i byte, MiB, GiB eller TiB. Loftet er slået fra, indtil du vælger det. Optaget plads i de godkendte midlertidige mapper og resterende downloads tæller med, også manuelle og pausede downloads. Loftet styrer nye RSS-job. Det afbryder ingen overførsel, ændrer ingen feedvalg og sletter ingen mediefiler. Den enkelte feedgrænse gælder fortsat.
+
+Hvis en post mangler plads, vises antallet af manglende byte. Mindre job kan passere. Næste automatiske kontrol genprøver ventende poster. Ved ukendt størrelse eller utilgængeligt lager venter RSS på en sikker måling. SQLite gemmer reservationer før import, også hvis forbindelsen afbrydes eller MediaSeed genstarter. Filstørrelsen kontrolleres med torrentens metadata. MediaVPN 0.2.42 giver friske målinger i den administrerede installation.
+
 ## 0.1.50 · Opdatering efter aktive job
 
 MediaHub kan nu vente på konverteringer, filflytninger, uploads og igangværende ændringer. Ved en VPN-opdatering tjekkes også aktive downloads. Hubben får kun antal og bruger den eksisterende integrationsnøgle til at underskrive forespørgslen. En kort reservation lukker for nye job under installationen og udløber automatisk, hvis Hubben forsvinder. Enkeltstående installationer kræver ingen ny konfiguration.

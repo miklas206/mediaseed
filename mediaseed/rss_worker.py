@@ -4,6 +4,7 @@ import json
 import re
 import time
 import unicodedata
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
@@ -13,6 +14,7 @@ from fastapi import HTTPException
 from mediaseed.cleanup import source_hashes, CleanupPolicy
 from mediaseed.activity import Activity
 from mediaseed import feed_uploads
+from mediaseed.rss_budget import RssBudget
 
 
 def title_matches(title, feed):
@@ -41,7 +43,9 @@ def date_matches(article, start):
 class RssWorker:
     def __init__(self, database, rows, qbit, vpn_status, storage=None):
         self.database, self.rows, self.qbit, self.vpn_status = database, rows, qbit, vpn_status
+        self.gate = None
         self.storage = storage
+        self.budget = RssBudget(database, qbit, storage, vpn_status)
         self.lock = asyncio.Lock()
         self.reports = {}
         self.benefits_lookup = None
@@ -99,8 +103,15 @@ class RssWorker:
                     continue
             if not (await self.vpn_status()).get("downloadsEnabled"):
                 return
-            self.destination(feed)
+            destination = self.destination(feed)
+            if not await self.budget.may_start(identifier, destination):
+                self.reports[feed_id] = "Waiting for verified RSS space"
+                continue
+            if feed not in self.rows("feeds"):
+                continue
             await self.qbit("/api/v2/torrents/topPrio", "POST", {"hashes": identifier})
+            if feed not in self.rows("feeds") or not (await self.vpn_status()).get("downloadsEnabled"):
+                continue
             await self.qbit("/api/v2/torrents/start", "POST", {"hashes": identifier})
             with self.database() as connection:
                 connection.execute("DELETE FROM rss_pending_starts WHERE torrent_hash=?", (identifier,))
@@ -108,24 +119,32 @@ class RssWorker:
 
     async def tick(self):
         async with self.lock:
-            self.metadata_budget = 6
-            if not (await self.vpn_status()).get("downloadsEnabled"):
+            if self.gate and self.gate.held:
                 return
-            await self.start_pending()
-            feeds = [row for row in self.rows("feeds") if row.get("enabled")][:20]
-            if not feeds:
-                return
-            response = await self.qbit("/api/v2/rss/items", payload={"withData": "true"})
-            items = response.json()
-            if not isinstance(items, dict):
-                return
-            for feed in feeds:
-                try:
-                    await self.process(feed, items)
-                except HTTPException as error:
-                    self.reports[feed["id"]] = str(error.detail)
-                except Exception:
-                    self.reports[feed["id"]] = "Afventer VPN eller gyldige feedposter"
+            # Reserve intake for the complete check -> import -> start sequence.
+            with self.gate.admission() if self.gate else nullcontext():
+                await self.run_feeds()
+
+    async def run_feeds(self):
+        self.metadata_budget = 6
+        if not (await self.vpn_status()).get("downloadsEnabled"):
+            return
+        await self.budget.reconcile()
+        await self.start_pending()
+        feeds = [row for row in self.rows("feeds") if row.get("enabled")][:20]
+        if not feeds:
+            return
+        response = await self.qbit("/api/v2/rss/items", payload={"withData": "true"})
+        items = response.json()
+        if not isinstance(items, dict):
+            return
+        for feed in self.budget.order(feeds):
+            try:
+                await self.process(feed, items)
+            except HTTPException as error:
+                self.reports[feed["id"]] = str(error.detail)
+            except Exception:
+                self.reports[feed["id"]] = "Afventer VPN eller gyldige feedposter"
 
     async def process(self, feed, items):
         second_id = self.second_id(feed)
@@ -185,7 +204,16 @@ class RssWorker:
             self.activity.record('rss', feed['id'], feed['name'], 'feed_error', feed=feed['id'])
             self.reports[feed["id"]] = "Feed kunne ikke hentes"
             return
-        for article in articles[:500]:
+        # A large entry must not monopolize all six metadata checks every cycle.
+        # Rotate waiting entries behind new ones independently of feed order.
+        waiting = self.budget.priorities(feed["id"])
+        def article_token(article):
+            return hashlib.sha256((source_id+"\n"+str(article.get("id",""))+"\n"+str(article.get("torrentURL") or article.get("link"))).encode()).hexdigest()
+        candidates = [row for row in articles[:500] if isinstance(row, dict)]
+        if waiting:
+            candidates.sort(key=lambda row: waiting.get(article_token(row), 0))
+        delayed = False
+        for article in candidates:
             if not isinstance(article, dict) or article.get("isRead"):
                 continue
             observation = hashlib.sha256((str(article.get('id', '')) + str(article.get('title', ''))).encode()).hexdigest()
@@ -201,7 +229,7 @@ class RssWorker:
             address = urlsplit(link)
             if address.scheme != "https" or address.netloc != "nordicbytes.org" or not re.match(r"^/torrents?/download/[^/]+", address.path) or address.fragment:
                 continue
-            token = hashlib.sha256((source_id + "\n" + str(article.get("id", "")) + "\n" + link).encode()).hexdigest()
+            token = article_token(article)
             with self.database() as connection:
                 if connection.execute("SELECT 1 FROM rss_history WHERE token=?", (token,)).fetchone():
                     self.observe(feed, observation, article, 'already_processed')
@@ -216,18 +244,21 @@ class RssWorker:
             with self.database() as connection:
                 previous = connection.execute("SELECT status,torrent_hash FROM rss_history WHERE token=?", (file_token,)).fetchone()
                 if previous:
+                    connection.execute("DELETE FROM rss_waiting WHERE token=?", (token,))
                     # Remember this article too, so another feed's duplicate cannot
                     # consume the metadata budget on every future cycle.
                     connection.execute("INSERT OR IGNORE INTO rss_history VALUES (?,?,?,?,?)", (token, feed["id"], "duplicate", time.time(), previous[1]))
             if previous:
                 self.observe(feed, observation, article, 'already_processed')
                 continue
-            if feed.get('max_bytes') or feed.get('badges'):
+            metadata = None
+            if feed.get('max_bytes') or feed.get('badges') or self.budget.config()[0] is not None:
                 try:
                     metadata = source_hashes(content=content, include_metadata=True)
                 except HTTPException:
-                    self.observe(feed, observation, article, 'metadata_unknown')
-                    continue
+                    if feed.get('max_bytes') or feed.get('badges'):
+                        self.observe(feed, observation, article, 'metadata_unknown')
+                        continue
                 if feed.get('max_bytes') and (metadata['size'] is None or metadata['size'] > feed['max_bytes']):
                     self.observe(feed, observation, article, 'size_unknown' if metadata['size'] is None else 'too_large')
                     continue
@@ -254,12 +285,21 @@ class RssWorker:
                 # Local admission failures must not create an uncertain import.
                 # Old intents remain blocked; only new articles reach this gate.
                 self.cleanup.require_capacity()
-            with self.database() as connection:
-                connection.execute("BEGIN IMMEDIATE")
-                if connection.execute("SELECT 1 FROM rss_history WHERE token IN (?,?)", (token, file_token)).fetchone():
-                    continue
-                connection.execute("INSERT INTO rss_history VALUES (?,?,?,strftime('%s','now'),NULL)", (token, feed["id"], "intent"))
-                connection.execute("INSERT INTO rss_history VALUES (?,?,?,strftime('%s','now'),NULL)", (file_token, feed["id"], "intent"))
+            decision = await self.budget.claim(
+                token=token, file_token=file_token, feed=feed["id"], revision=self.revision(feed),
+                title=article.get("title",""), destination=destination, metadata=metadata,
+                unchanged=lambda: feed in self.rows("feeds"),
+            )
+            if decision == "changed":
+                self.reports[feed["id"]] = "Feed changed; waiting for the next refresh"
+                return
+            if decision == "duplicate":
+                self.observe(feed, observation, article, "already_processed")
+                continue
+            if decision != "reserved":
+                delayed = True
+                self.observe(feed, observation, article, "budget_" + decision)
+                continue
             async def import_stopped(qbit, ratio, **args):
                 payload = {"stopped": "true", "paused": "true", "savepath": destination, "autoTMM": "false", "ratioLimit": str(ratio), "seedingTimeLimit": "2940", "category": item_path}
                 if args.get('tag'):
@@ -272,18 +312,24 @@ class RssWorker:
                 outcome = await self.cleanup.add(import_stopped, policy, feed.get('ratio', 1), content=content, start=False)
             else:
                 outcome = await import_stopped(self.qbit, feed.get('ratio', 1))
-            identifiers = outcome.get("added_torrent_ids", []) if isinstance(outcome, dict) else []
-            if outcome.get("success_count") != 1 or outcome.get("failure_count") != 0 or len(identifiers) != 1 or not re.fullmatch(r"[a-fA-F0-9]{40}|[a-fA-F0-9]{64}", str(identifiers[0])):
+            if not isinstance(outcome, dict):
+                outcome = {}
+            identifiers = outcome.get("added_torrent_ids", [])
+            if (not identifiers and outcome.get("success_count") == 0
+                    and outcome.get("pending_count") == 0 and outcome.get("failure_count") == 1):
+                self.budget.rejected(token)
+            if outcome.get("success_count") != 1 or outcome.get("failure_count") != 0 or not isinstance(identifiers, list) or len(identifiers) != 1 or not re.fullmatch(r"[a-fA-F0-9]{40}|[a-fA-F0-9]{64}", str(identifiers[0])):
                 self.observe(feed, observation, article, 'import_unconfirmed')
                 self.reports[feed["id"]] = "Tilføjelse ikke bekræftet; automatisk genforsøg blokeret"
                 return
             identifier = identifiers[0].lower()
             self.observe(feed, observation, article, 'added')
             with self.database() as connection:
+                self.budget.confirm(connection, token, identifier)
                 feed_uploads.record(connection, feed["id"], identifier, article.get("title", ""), time.time())
                 connection.execute("UPDATE rss_history SET status='added',torrent_hash=? WHERE token IN (?,?)", (identifier, token, file_token))
                 connection.execute("INSERT OR REPLACE INTO rss_pending_starts VALUES (?,?,?)", (identifier, feed["id"], self.revision(feed)))
             await self.start_pending()
             # Continue through the received batch, still bounded by metadata_budget.
             # Existing client queue limits decide how many actually download.
-        self.reports[feed["id"]] = "Afventer nye poster efter startdato"
+        self.reports[feed["id"]] = "Waiting for verified RSS space" if delayed else "Afventer nye poster efter startdato"

@@ -18,6 +18,7 @@ from mediaseed.cleanup import source_hashes, CleanupPolicy, announce_hosts
 from mediaseed.covers import Covers, matching_attributes
 from mediaseed.swarm import SwarmMonitor
 from mediaseed.rss_worker import RssWorker
+from mediaseed.rss_budget import install_budget_api
 from mediaseed.activity import Activity
 from mediaseed import feed_uploads, feed_series
 from mediaseed.nordic_ranks import rank_progress
@@ -337,6 +338,7 @@ def install_features(app, authorized, database, qbit, vpn_status=None, data_dir=
     rss_worker = RssWorker(database, rows, qbit, vpn_status, storage=storage) if vpn_status else None
     if rss_worker:
         rss_worker.cleanup = cleanup
+        install_budget_api(app, rss_worker, authorized)
     if covers:
         covers.metadata_sink = intelligence.remember
         covers.metadata_source = intelligence.media

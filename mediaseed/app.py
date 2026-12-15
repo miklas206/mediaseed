@@ -321,7 +321,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
                 if public["role"] == "viewer":
                     raise HTTPException(403, "Read-only app access")
                 tracker_admin = request.url.path == "/api/trackers" or (request.url.path.startswith("/api/trackers/") and request.method == "PUT")
-                if public["role"] != "administrator" and (tracker_admin or request.url.path in {"/api/vpn", "/api/download-settings", "/api/rss-settings", "/api/transfer-settings"} or request.url.path.startswith(("/api/accounts", "/api/feeds", "/api/settings", "/api/runtime", "/api/ratio-scout"))):
+                if public["role"] != "administrator" and (tracker_admin or request.url.path in {"/api/vpn", "/api/download-settings", "/api/rss-settings", "/api/rss-budget", "/api/transfer-settings"} or request.url.path.startswith(("/api/accounts", "/api/feeds", "/api/settings", "/api/runtime", "/api/ratio-scout"))):
                     raise HTTPException(403, "App administrator access required")
         if request.method not in {"GET", "HEAD", "OPTIONS"} and not secrets.compare_digest(request.headers.get("X-MediaSeed-CSRF", ""), session["csrf"]):
             raise HTTPException(403, "Session verification failed")
@@ -386,7 +386,10 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
     async def qbit(path, method="GET", payload=None, files=None):
         starting = method == "POST" and path in {"/api/v2/torrents/add", "/api/v2/torrents/start"}
         with update_gate.admission() if starting else nullcontext():
-            return await credit.request(path, method, payload, files)
+            result = await credit.request(path, method, payload, files)
+            if method == "POST" and path == "/api/v2/torrents/delete" and result.is_success:
+                app.state.rss_worker.budget.removed(str((payload or {}).get("hashes", "")).lower())
+            return result
 
     async def raw_qbit(path, method="GET", payload=None, files=None):
         if method == "POST" and conversion_manager is not None:
@@ -400,6 +403,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
             else:
                 payload = {**(payload or {}), "downloadPath": storage_catalog.incomplete(destination),
                            "useDownloadPath": "true", "autoTMM": "false"}
+                app.state.rss_worker.budget.remember(destination)
         if vpn_url:
             selection = vpn_selection()
             if selection["provider"] != "mediavpn" or selection["disconnect_pending"]:
@@ -440,7 +444,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     @app.get("/healthz")
     def health():
-        return {"status": "healthy", "version": "0.1.50"}
+        return {"status": "healthy", "version": "0.1.51"}
 
     @app.get("/api/auth/status")
     async def status(request: Request):
@@ -899,6 +903,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     from mediaseed.update_gate import install_update_gate
     update_gate = install_update_gate(app, database, vpn_token_file, vpn_status, qbit)
+    app.state.rss_worker.gate = update_gate
 
     @app.get("/")
     def home():

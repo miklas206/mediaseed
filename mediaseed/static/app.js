@@ -739,6 +739,7 @@ function feedStateToggle(row) {
   return button;
 }
 async function loadSources(kind) {
+  if (kind === 'feeds') void globalThis.MediaSeedBudget?.load();
   const requests = loadSources.requests ||= {}; const generation = requests[kind] = (requests[kind] || 0) + 1;
   const rows = await api(kind); if (generation !== requests[kind] || (kind === 'feeds' && loadSources.pendingToggles?.size)) return;
   const target = document.querySelector(kind === 'feeds' ? '#feed-list' : '#tracker-list'); const restoreInteraction = preserveListInteraction(target, 'sourceId'); target.replaceChildren(); if (!rows.length) target.append(element('p', kind === 'feeds' ? t("No feeds") : t("No accounts"), 'muted'));
