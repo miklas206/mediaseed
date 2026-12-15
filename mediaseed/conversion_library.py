@@ -50,6 +50,7 @@ class Restore(Choice):
 
 
 class Add(Choice):
+    pc: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     items: list[ID] = Field(min_length=1, max_length=25)
     destination: str = Field(pattern=LOCATION)
     bitrate: Literal[20, 30, 40] = 30
@@ -589,6 +590,24 @@ class Library:
             if fingerprint(path) != row["identity"] or tuple(row["identity"]) in seen:
                 raise ValueError()
             seen.add(tuple(row["identity"]))
+            if body.pc:
+                from mediaseed.conversion_pc_media import compatible
+
+                try:
+                    compatible(path)
+                except (
+                    OSError,
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    IndexError,
+                    StopIteration,
+                    subprocess.SubprocessError,
+                ):
+                    raise HTTPException(
+                        409,
+                        "This file needs the server encoder. Choose Server for HDR, Dolby Vision or unsupported formats.",
+                    ) from None
             name = path.name
             entry = dict(
                 name=name,
@@ -659,7 +678,8 @@ class Library:
                 )
             )
         required = sum(
-            j["originalBytes"] + sum(x["identity"][0] for x in j["companions"])
+            j["originalBytes"] * (2 if body.pc else 1)
+            + sum(x["identity"][0] for x in j["companions"])
             for j in jobs
         )
         if shutil.disk_usage(out).free < required + 1024**3:
@@ -672,7 +692,8 @@ class Library:
 
     def commit(self, jobs):
         manager = self.manager
-        manager.queue.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if manager.queue:
+            manager.queue.mkdir(mode=0o700, parents=True, exist_ok=True)
         created = []
         try:
             for job in jobs:
@@ -687,6 +708,9 @@ class Library:
                 active = ledger(db)
                 if any(tuple(j["files"][0]["identity"]) in active for j in jobs):
                     raise HTTPException(409, "Refresh your library selection")
+                for job in jobs:
+                    if job.get("pc"):
+                        manager.pc.offer(db, job)
                 db.executemany(
                     "INSERT INTO media_conversions VALUES(?,?,?,?)",
                     [(j["id"], j["created"], j["status"], json.dumps(j)) for j in jobs],
@@ -699,6 +723,8 @@ class Library:
                     pass
             raise
         for job in jobs:
+            if job.get("pc"):
+                continue
             # The normal queue tick will repair missing dispatch files after a restart.
             try:
                 atomic(manager.queue / (job["id"] + ".request.json"), job)
@@ -709,9 +735,9 @@ class Library:
     async def enqueue(self, body, who):
         m = self.manager
         state = m.readiness()
-        if not state["ready"]:
+        if not body.pc and not state["ready"]:
             raise HTTPException(409, state["reason"])
-        if "conversion-audio-v2" not in state.get("capabilities", []):
+        if not body.pc and "conversion-audio-v2" not in state.get("capabilities", []):
             raise HTTPException(
                 409,
                 "Update the conversion worker before using conversion options. Existing jobs are preserved.",
@@ -719,6 +745,9 @@ class Library:
         async with m.lock, m.cleanup.lock:
             try:
                 jobs = await asyncio.to_thread(self.plan, body, who)
+                if body.pc:
+                    for job in jobs:
+                        job["pc"] = body.pc
                 # Record active torrents that cover the file to protect their move/remove operations.
                 try:
                     sources = await m.read("info", {})
@@ -789,4 +818,8 @@ def install_routes(app, authorized, library):
 
     @app.post(prefix + "/queue")
     async def queue(body: Add, session=user):
+        if body.pc:
+            from mediaseed.conversion_pc import admin
+
+            admin(session)
         return await library.enqueue(body, owner(session))

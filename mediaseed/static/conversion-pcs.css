@@ -1,0 +1,122 @@
+#pc-settings {
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--border, #45636d);
+  border-radius: 0.75rem;
+  min-width: 0;
+}
+#pc-settings summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 0.3rem 0;
+}
+.pc-body,
+#pc-list,
+#pc-secret,
+#pc-sharing {
+  display: grid;
+  min-width: 0;
+  gap: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.pc-body {
+  padding-block: 0.8rem 0.25rem;
+}
+.pc-body ol {
+  margin: 0;
+  padding-inline-start: 1.55rem;
+  line-height: 1.55;
+}
+.pc-body a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.pc-body li + li {
+  margin-block-start: 0.4rem;
+}
+#pc-pair {
+  grid-template-columns: minmax(0, 1fr) max-content;
+  max-width: 42rem;
+}
+#pc-secret,
+#pc-sharing {
+  grid-column: 1/-1;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  padding: 1rem;
+  border-radius: 0.6rem;
+}
+#pc-secret code {
+  user-select: all;
+  white-space: normal;
+}
+#pc-secret button {
+  justify-self: start;
+}
+#pc-status:empty,
+#pc-list:empty {
+  display: none;
+}
+.pc-row,
+#pc-revoke form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.8rem;
+}
+.pc-row {
+  border-top: 1px solid var(--border, #45636d);
+  padding-top: 0.8rem;
+}
+.pc-row div {
+  min-width: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+#pc-sharing label {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  line-height: 1.45;
+  cursor: pointer;
+}
+#pc-sharing input {
+  margin: 0;
+  flex: 0 0 1.15rem;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+#pc-revoke {
+  width: min(27rem, calc(100vw - 2rem));
+  overflow-wrap: anywhere;
+}
+#pc-revoke p {
+  margin-block: 1rem;
+}
+.pc-phase {
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+#cl-batch:has(#pc-choose:not([hidden])) button {
+  grid-column: 1/-1;
+  justify-self: end;
+}
+@media (max-width: 590px) {
+  #pc-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #pc-choose {
+    grid-column: 1/-1;
+  }
+  #cl-batch:has(#pc-choose:not([hidden])) button {
+    justify-self: stretch;
+  }
+}
+@media (min-width: 851px) {
+  #cl-batch:has(#pc-choose:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.66fr) minmax(
+        0,
+        0.66fr
+      ) minmax(0, 1fr);
+  }
+}

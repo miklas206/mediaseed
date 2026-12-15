@@ -1,4 +1,4 @@
-/* Server-only conversion workspace. Writes require explicit user actions. */
+/* Conversion workspace. Writes require explicit user actions. */
 (() => {
  const page=document.querySelector('#conversions');if(!page)return;
  const $=id=>document.getElementById(id), selected=new Map();
@@ -107,6 +107,7 @@
    if(job.currentFile)card.append(element('p',job.currentFile,'conversion-path muted'));
    if(job.updated&&Date.now()/1000-job.updated>30)card.append(element('p','Status er ikke opdateret for nylig. Kontrollér serverforbindelsen.','muted'));
   }
+  if(job.pcPhase)window.MediaSeedPCs?.describe(card,job);
   const details=element('details',undefined,'conversion-job-details');details.append(element('summary','Detaljer og placering'));if(finished)details.append(metadata);details.open=expanded.has(job.id);
   details.addEventListener('toggle',()=>{if(!details.isConnected)return;if(details.open)expanded.add(job.id);else expanded.delete(job.id);});
   if(job.kind==='mux')details.append(element('p','Lyd: '+job.muxAudio+' · Fra: '+job.donorName,'conversion-path muted'));
@@ -122,7 +123,7 @@
   if(job.originalRemoval?.message)details.append(element('p',job.originalRemoval.message,job.originalRemoval.status==='removed'?'conversion-saving':'muted'));
   if(job.status==='complete'&&!deleted&&job.kind!=='mux')details.append(element('p',(job.originalRemoval?.status==='removed'?'Besparelse i forhold til original: ':'Mulig besparelse efter fjernelse af original: ')+bytes(job.potentialSavingBytes),'conversion-saving'));
   if(deleted)card.append(element('p',job.originalRemoval?.status==='removed'?'Både original og konverteret kopi er slettet.':'Den konverterede kopi er slettet. Originalen er ikke slettet af denne handling.','muted'));
-  if(job.error)card.append(element('p',job.error,'error'));
+  if(job.error)card.append(element('p',t(job.error),'error'));
   if(mutate()&&!['complete','cancelled'].includes(job.status)){
    const cancel=btn('Annullér',async()=>{cancel.disabled=true;try{await api('conversions/'+job.id+'/cancel',{});await refresh();}catch(e){notify(e);cancel.disabled=false;}});
    cancel.disabled=!!job.cancelling;card.append(cancel);

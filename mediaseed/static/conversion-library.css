@@ -231,6 +231,8 @@
 #cl-pick-link {
   justify-self: start;
 }
+#pc-settings,
+#conversion-active,
 #cl-source,
 #cl-rows,
 #cl-batch,
@@ -241,6 +243,8 @@
   #conversion-library-panel .cl-search {
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   }
+  #pc-settings,
+  #conversion-active,
   #cl-source,
   #cl-rows,
   #cl-batch,

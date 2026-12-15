@@ -11,6 +11,7 @@
     index = 1,
     seq = 0,
     busy = false,
+    queueing = false,
     timer,
     searchTimer,
     pickerTimer,
@@ -54,17 +55,33 @@
   function flash(error) {
     showNotification(t(error.message));
   }
+  let sharedSelection = "";
   function select() {
+    const names = JSON.stringify([...selected]);
+    if (sharedSelection !== names) $("share").checked = false;
+    sharedSelection = names;
     $("batch").hidden = view !== "remaining" || !mutate() || !selected.size;
     $("clear").hidden = selected.size === 0;
     $("pick-link").hidden = !selected.size;
     $("pick-link").textContent = t("Queue settings ({0})", {
       0: selected.size,
     });
-    $("enqueue").textContent = t("Queue selected ({0})", { 0: selected.size });
+    $("batch").setAttribute("aria-busy", String(queueing));
+    $("enqueue").textContent = queueing
+      ? t("Checking selected files…")
+      : t("Queue selected ({0})", { 0: selected.size });
+    const pc = $("pc").value;
+    $("share").required = Boolean(pc) && selected.size > 0;
+    $("pc").disabled = $("share").disabled = busy;
+    $("ready").hidden =
+      view !== "remaining" ||
+      !mutate() ||
+      ((pc || current?.ready) && !!$("output").value);
     $("enqueue").disabled =
       busy ||
-      !current?.ready ||
+      (pc
+        ? !$("share").checked || $("pc").selectedOptions[0].disabled
+        : !current?.ready) ||
       !mutate() ||
       !selected.size ||
       !$("output").value ||
@@ -85,6 +102,7 @@
     if (busy || !mutate()) return;
     const location = local();
     busy = true;
+    queueing = kind === "queue";
     seq++;
     clearTimeout(timer);
     $("scan").disabled = $("location").disabled = true;
@@ -95,6 +113,7 @@
     } catch (e) {
       flash(e);
     } finally {
+      queueing = false;
       busy = false;
       $("location").disabled = false;
       if (visible()) await refresh();
@@ -244,8 +263,6 @@
       );
     }
     panel.querySelector(".cl-bulk").hidden = view !== "remaining" || !mutate();
-    $("ready").hidden =
-      view !== "remaining" || !mutate() || (data.ready && !!$("output").value);
     $("ready").textContent = t(
       data.reason || "Choose a writable output library",
     );
@@ -448,6 +465,12 @@
       $("query").value = "";
     });
   };
+  $("pc").onchange = () => {
+    $("share").checked = false;
+    document.getElementById("pc-sharing").hidden = !$("pc").value;
+    select();
+  };
+  $("share").onchange = select;
   $("batch").onsubmit = (event) => {
     event.preventDefault();
     if ($("enqueue").disabled) return;
@@ -455,12 +478,14 @@
       "queue",
       {
         items: [...selected],
+        pc: $("pc").value || null,
         destination: $("output").value,
         bitrate: Number($("rate").value),
         release_tag: $("tag").value,
       },
       (out) => {
         selected.clear();
+        $("share").checked = false;
         view = "queued";
         index = 1;
         $("query").value = "";

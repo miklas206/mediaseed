@@ -1,5 +1,13 @@
 # MediaSeed
 
+## 0.1.56 · Konvertér på en Windows-pc
+
+Som administrator kan du åbne **Konvertering → Bibliotek → Windows-pc’er**, hente programmet, pakke det ud og starte `Start MediaSeed.cmd`. Windows 10 eller 11 x64 skal kunne åbne din HTTPS-adresse med et betroet certifikat. Første start henter og kontrollerer Python og FFmpeg i din egen profil. Brug den viste engangskode inden for ti minutter. Vælg fem minutters inaktivitet eller kør straks. Lad programmet stå åbent. Når du opdaterer, skal du blot hente og udpakke den nye version. Den beskyttede parring og uafsluttede overførsler genbruges på samme Windows-konto.
+
+Vælg en pc til de markerede filer, og giv samtykke til overførsel af hele originalen pr. job. Serveren er standard og kræves til HDR og Dolby Vision. Pc’en bruger NVIDIA eller CPU til HEVC. Serveren kontrollerer filen og gendanner originalens øvrige spor. Kun en mindre, verificeret kopi kan blive udgivet. Beregn plads til to kopier plus 512 MiB på pc’en.
+
+Efter 45 sekunder uden en klar og ledig pc kan en klar server tage et job, som pc’en endnu ikke har reserveret. En reservation bevares ved forbindelsestab. Start programmet på samme pc for at fortsætte. Overførsler genoptages fra sidste gemte blok. Afbrudt kodning starter forfra. Annullér et job i køen før omfordeling. **Fjern adgang** spærrer nøglen. Fjern også eventuelle lokale rester under `%LOCALAPPDATA%\\MediaSeed\\PC` efter afbrudt brug.
+
 ## 0.1.55 · Eksisterende bibliotek
 
 Gå til **Konvertering → Bibliotek**, vælg en godkendt placering og eventuelt en undermappe. Tryk **Scan bibliotek**. Oversigten måler filer med ffprobe på serveren og viser den samlede bitrate og den særskilte videobitrate, når den er angivet i filen. Du kan filtrere, sortere og se filer, der mangler, er i kø, er sprunget over eller er konverteret. Hver scanning viser op til 10.000 videoer. Vælg en mindre undermappe, hvis listen er afkortet. Gentag en afbrudt scanning for at hente manglende målinger.

@@ -85,6 +85,8 @@ class Conversions:
         flatten_pending_library(self)
         from mediaseed.conversion_library import Library
         self.library=Library(self)
+        from mediaseed.conversion_pc import Broker
+        self.pc=Broker(self)
         from mediaseed.conversion_mux_jobs import MuxJobs
         self.mux = MuxJobs(self, mux_state or (self.queue/'mux' if self.queue else None))
 
@@ -120,6 +122,8 @@ class Conversions:
         with self.database() as db:
             db.execute('INSERT INTO media_conversions VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,document=excluded.document',
                        (job['id'], job['created'], job['status'], json.dumps(job)))
+            if job.get('pc') and job['status']=='complete':
+                db.execute("UPDATE conversion_owners SET state='complete' WHERE id=? AND state='verified'",(job['id'],))
 
     def readiness(self):
         reason = 'GPU conversion is not installed. Install the MediaSeed conversion worker and grant an NVIDIA GPU.'
@@ -345,12 +349,12 @@ class Conversions:
             'originalRemoval':{k:v for k,v in job.get('originalRemoval',{}).items() if k in {'status','message','requestedAt','removedAt'}},'options':options_dict(job.get('options')),
             **{k: job.get(k) for k in ('updated','started','fps','speed','etaSeconds','currentFile','worker')},
             'kind':job.get('kind','conversion'),
+            **{k:job[k] for k in ('pcPhase','pcOffline') if k in job},
             'donorName':job.get('proposal',{}).get('donor',{}).get('name'),
             'muxAudio':job.get('proposal',{}).get('audio',{}).get('label'),
             'cancelling': bool((queue := self.mux.queue if job.get('kind')=='mux' else self.queue) and (queue/(job['id']+'.cancel')).exists() and job['status'] not in TERMINAL)}
 
     async def tick(self):
-        if not self.queue and not self.mux.queue: return
         async with self.lock:
             try: await self.mux.tick()
             except Exception:
@@ -361,6 +365,7 @@ class Conversions:
             for job in self.records():
                 if job['status'] in TERMINAL: continue
                 try:
+                    if job.get('pc') and await self.pc.advance(job):continue
                     queue = self.mux.queue if job.get('kind')=='mux' else self.queue
                     if not queue: continue
                     if job.get('kind')!='mux':
@@ -456,6 +461,7 @@ class Conversions:
             job = next((j for j in self.records() if j['id'] == identifier), None)
             if job is None: raise HTTPException(404, 'Conversion not found')
             if job['status'] in TERMINAL: return self.public(job)
+            if job.get('pc') and await self.pc.cancel(job):return self.public(job)
             queue = self.mux.queue if job.get('kind')=='mux' else self.queue
             if queue is None: raise HTTPException(409, 'Restore conversion worker configuration before cancelling this job')
             atomic(queue/(identifier+'.cancel'), {'id': identifier})
@@ -478,6 +484,8 @@ def install_conversions(app, authorized, database, qbit, storage, cleanup, queue
     install_routes(app, authorized, manager.mux)
     from mediaseed.conversion_library import install_routes as install_library
     install_library(app,authorized,manager.library)
+    from mediaseed.conversion_pc import install_routes as install_pcs
+    install_pcs(app,authorized,manager.pc)
     app.state.conversions = manager
     from mediaseed.conversion_originals import OriginalRemoval,RemoveOriginal
     originals=OriginalRemoval(manager);app.state.conversion_originals=originals
