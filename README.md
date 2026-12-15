@@ -1,5 +1,12 @@
 # MediaSeed
 
+## 0.1.58 · Se klientens svar og sidste RSS-kontrol
+
+På **Downloads** ser du, hvornår qBittorrent sidst svarede på en forespørgsel om køen, og hvilken VPN-profil der er valgt. Et manglende svar viser den seneste liste med en advarsel. En tom kø bliver kun bekræftet efter et gyldigt svar. Tjek VPN fra samme visning. Før du skifter eller afbryder profilen, kan du se konsekvensen og annullere. Medieplaceringen skal være skrivbar, og den valgte VPN skal fortsat være bekræftet ved start.
+
+Under **RSS** viser hvert feed tidspunktet for seneste kørsel, om kilden kunne behandles og antallet af tilføjede torrents. Målingen overlever pause og genstart. En ændret kilde får en ny måling, når den er behandlet. Der gemmes ingen feedadresser eller adgangsnøgler i målingen.
+
+
 ## 0.1.57 · Lokale undertekster
 
 Åbn **Konvertering → Bibliotek**, scan placeringen, og vælg **Undertekster** ved den ønskede film. Vælg et indbygget SRT-, mov_text- eller PGS-spor eller en ekstern fil med samme grundnavn, fx 'Film.en.srt' eller 'Film.en.sup'. Angiv kildesprog for umærkede spor. MediaSeed kan oversætte engelsk til dansk eller gemme SRT på det oprindelige engelske eller danske sprog.

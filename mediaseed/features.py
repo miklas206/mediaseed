@@ -623,7 +623,18 @@ def install_features(app, authorized, database, qbit, vpn_status=None, data_dir=
 
     @app.get("/api/feeds")
     def feeds(session=Depends(authorized)):
-        return [{key: value for key, value in row.items() if key not in {"url", "second_url", "second_id"}} | {"configured": True, "upload":feed_summary(row["id"]), "paused": not row.get("enabled", False), "status": rss_worker.reports.get(row["id"], "Afventer VPN/feedposter") if rss_worker and row.get("enabled") else "Pauset"} for row in rows("feeds")]
+        configured = rows("feeds")
+        checks = rss_worker.last_checks(configured) if rss_worker else {}
+        return [
+            {key: value for key, value in row.items() if key not in {"url", "second_url", "second_id"}}
+            | {
+                "configured": True, "upload": feed_summary(row["id"]),
+                "paused": not row.get("enabled", False), "lastCheck": checks.get(row["id"]),
+                "status": rss_worker.reports.get(row["id"], "Afventer VPN/feedposter")
+                if rss_worker and row.get("enabled") else "Pauset",
+            }
+            for row in configured
+        ]
 
     @app.get("/api/feeds/{identifier}")
     def feed_details(identifier: str, session=Depends(authorized)):

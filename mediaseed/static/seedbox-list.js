@@ -28,6 +28,14 @@
   for (const id of ['search', 'filter', 'tracker-filter', 'source-filter', 'sort']) toolbar.append(document.querySelector('#' + id).closest('label'));
   trackerSelect.onchange = () => {torrentPage = 1; renderTorrents();};
   heading.append(filters, actions);
+  const proof = element('div', undefined, 'queue-evidence');
+  proof.id = 'queue-evidence';
+  const clientState = element('strong', t('Checking client'));
+  clientState.setAttribute('role','status');
+  const checkVPN = command('', () => document.querySelector('[data-view=vpn]').click());
+  checkVPN.hidden = true;
+  proof.append(clientState, element('span'), checkVPN);
+  heading.after(proof);
 
   const columns = [
     ['name', 'Name'], ['state', 'Status'], ['progress', 'Progress'], ['dlspeed', 'Download'],
@@ -63,6 +71,31 @@
   const overview = element('details', undefined, 'seed-overview-details');
   const overviewTitle = element('summary'); overview.append(overviewTitle);
   const statusCards = downloads.querySelector('.download-status-cards'); downloads.append(overview); overview.append(statusCards, downloads.querySelector('.automatic-activity'), downloads.querySelector('.client-details'));
+
+  let clientObserver = null;
+
+  function renderClientProof() {
+    const box = proof;
+    const recent = torrentSnapshotValid && Date.now() - lastTorrentSample < 30000;
+    const time = lastTorrentSample ? new Date(lastTorrentSample).toLocaleTimeString(locale()) : null;
+    const current = recent ? t("qBittorrent API responded at {0}", {0: time}) :
+      time ? t("Last queue response at {0} · reconnecting", {0: time}) :
+      t("Queue unavailable · check the VPN and torrent client");
+    const hint = recent ? !torrents.length ? t("Empty queue") : "" :
+      time && torrents.length ? t("Showing the previous list") : "";
+    const profile = clientProfile || (!recent && lastClientProfile);
+    box.dataset.current = String(recent);
+    const title = recent ? t("Client connected") : t("Client unavailable");
+    const state = box.querySelector('strong');
+    if (state.textContent !== title) state.textContent = title;
+    box.querySelector('span').textContent = [current, hint,
+      profile ? t(clientProfile ? "Selected VPN · {0}" : "Previous VPN · {0}", {0: profile}) : ""].filter(Boolean).join(" · ");
+    const button = box.querySelector('button');
+    button.hidden = appRole !== "administrator" || (recent && downloadsEnabled);
+    button.textContent = t("Check VPN");
+    if (clientObserver) clearTimeout(clientObserver);
+    if (recent) clientObserver = setTimeout(() => { renderClientProof(); renderSummary(); }, Math.max(100, 30050 - (Date.now() - lastTorrentSample)));
+  }
 
   function syncTrackers() {
     const current = trackerSelect.value;
@@ -128,7 +161,7 @@
     storage.title = location ? t(location.label || 'Storage') + ' · ' + t('Free space') : t('Storage unavailable');
     storage.disabled = document.querySelector('#storage').hidden;
     title.replaceChildren(document.createTextNode(t('Torrents') + ' '), total);
-    total.textContent = '(' + torrents.filter(row => !pendingRemovals.has(row.hash)).length + ')';
+    total.textContent = torrentSnapshotValid && age >= 0 && age < 30000 ? '(' + torrents.filter(row => !pendingRemovals.has(row.hash)).length + ')' : '(—)';
     moreTitle.textContent = t('Display options'); overviewTitle.textContent = t('Account, queue and activity');
     document.querySelector('#search').placeholder = t('Search torrents…');
     document.querySelector('#filter option[value=all]').textContent = t('All statuses');
@@ -141,7 +174,7 @@
     }
     syncTrackers();
   }
-  globalThis.MediaSeedList = {decorate, syncTrackers, renderSummary};
+  globalThis.MediaSeedList = {decorate, syncTrackers, renderSummary, renderClientProof};
   for (const control of [document.querySelector('#sort'), document.querySelector('#sort-direction')]) control.addEventListener('change', renderSummary);
   new MutationObserver(renderSummary).observe(document.documentElement, {attributes:true, attributeFilter:['lang']});
   renderSummary();

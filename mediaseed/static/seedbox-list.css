@@ -179,3 +179,22 @@
  #workspace .torrent-pagination #page-status{order:3;flex-basis:100%;text-align:center;font-size:.66rem}
 }
 @media(prefers-reduced-motion:reduce){.seed-flow-metrics *{transition:none}}
+
+#downloads .queue-evidence {
+  display:flex;
+  align-items:center;
+  gap:.25rem .75rem;
+  flex-wrap:wrap;
+  padding:.55rem .85rem;
+  border-inline-start:3px solid currentColor;
+  background:color-mix(in srgb,currentColor 4%,transparent);
+  color:var(--text);
+  border-radius:4px;
+  font-size:.86rem;
+  overflow-wrap:anywhere;
+}
+#downloads .queue-evidence[data-current=true] {border-color:var(--accent)}
+#downloads .queue-evidence span {flex:1 1 17rem}
+#downloads .queue-evidence button:not([hidden]) {min-height:36px}
+#downloads .queue-evidence:not([data-current=true]) {border-color:#e7ad4a}
+#downloads .queue-evidence:not([data-current=true]) + #torrents {opacity:.85}

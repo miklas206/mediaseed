@@ -6,7 +6,7 @@ const {chromium,expect} = require(process.env.PLAYWRIGHT_MODULE || '@playwright/
   const page=await browser.newPage({viewport:{width,height:850}}),da=language==='da',errors=[],writes=[];
   page.setDefaultTimeout(4000);page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>window.EventSource=class extends EventTarget{close(){}});
-  const feed={id:'abc',name:'Nordic test',location:'local',folder:'',include:['2160p'],exclude:[],badges:['freeleech'],paused:true,cleanup:{mode:'never'}};
+  const feed={id:'abc',name:'Nordic test',location:'local',folder:'',include:['2160p'],exclude:[],badges:['freeleech'],paused:true,lastCheck:{at:1797300000,added:2,outcome:'checked'},cleanup:{mode:'never'}};
   await page.route('**/api/**',async r=>{
    const path=new URL(r.request().url()).pathname;let data=[];
    if(path==='/api/auth/status')data={needsSetup:false};
@@ -41,7 +41,13 @@ const {chromium,expect} = require(process.env.PLAYWRIGHT_MODULE || '@playwright/
   await dlg.locator('#feed-save').click();await expect(dlg).not.toBeVisible();
   if(writes.length!==1||writes[0].body.include[0]!=='2160p')throw Error('save failed');
   await expect(page.locator('#message')).toContainText(da?'Feedet er gemt':'Feed saved');
-  const card=page.locator('.feed-card').first();await card.locator('summary').click();
+  const card=page.locator('.feed-card').first();
+  await expect(card.locator('.rss-run-result')).toContainText(da?'2 tilføjet':'2 added');
+  if (process.env.QUEUE_SHOTS && da && width>=390) {
+    await card.evaluate(item => item.scrollIntoView({block:'center'}));
+    await page.screenshot({path:process.env.QUEUE_SHOTS+'/rss-'+width+'.png'});
+  }
+  await card.locator('summary').click();
   await card.getByRole('button',{name:da?'Rediger':'Edit',exact:true}).click();
   await expect(dlg).toHaveAccessibleName(da?'Redigér feed':'Edit feed');await expect(advanced).toHaveAttribute('open','');
   await expect(dlg.locator('[name=include]')).toHaveValue('2160p');

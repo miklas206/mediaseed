@@ -59,6 +59,52 @@ class RssWorker:
         with database() as connection:
             connection.execute("CREATE TABLE IF NOT EXISTS rss_pending_starts (torrent_hash TEXT PRIMARY KEY, feed TEXT NOT NULL, revision TEXT NOT NULL)")
             feed_uploads.migrate(connection)
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS rss_checks (feed TEXT PRIMARY KEY, "
+                "revision TEXT NOT NULL, finished REAL NOT NULL, added INTEGER NOT NULL, "
+                "outcome TEXT NOT NULL)"
+            )
+
+    @classmethod
+    def check_revision(cls, feed):
+        # Pausing a feed should not hide its receipt. Editing the sources should.
+        return cls.revision({k: v for k, v in feed.items() if k != "enabled"})
+
+    def last_checks(self, feeds):
+        with self.database() as connection:
+            receipts = {
+                key: (revision, {"at": stamp, "added": count, "outcome": outcome})
+                for key, revision, stamp, count, outcome in connection.execute(
+                    "SELECT feed, revision, finished, added, outcome FROM rss_checks"
+                )
+            }
+        return {
+            feed["id"]: receipts[feed["id"]][1] for feed in feeds
+            if feed["id"] in receipts
+            and self.check_revision(feed) == receipts[feed["id"]][0]
+        }
+
+    def check_cursor(self):
+        # Claims store whole seconds and one torrent has both article and file
+        # tokens. A row cursor avoids both rounding errors and adjacent repeats.
+        with self.database() as connection:
+            return connection.execute("SELECT COALESCE(MAX(rowid), 0) FROM rss_history").fetchone()[0]
+
+    def save_check(self, feed, start, outcome):
+        # Only counters and a bounded state are kept. Never persist URLs or exception text.
+        with self.database() as connection:
+            count = connection.execute(
+                "SELECT COUNT(DISTINCT torrent_hash) FROM rss_history WHERE feed=? AND status='added' AND rowid>?",
+                (feed["id"], start),
+            ).fetchone()[0]
+            connection.execute(
+                "INSERT OR REPLACE INTO rss_checks VALUES (?,?,?,?,?)",
+                (feed["id"], self.check_revision(feed), time.time(), count, outcome),
+            )
+            connection.execute(
+                "DELETE FROM rss_checks WHERE feed NOT IN "
+                "(SELECT feed FROM rss_checks ORDER BY finished DESC LIMIT 100)"
+            )
 
     def observe(self, feed, token, article, status):
         if status in {'added', 'import_unconfirmed', 'metadata_unknown', 'badges_unverified', 'too_large', 'size_unknown'}:
@@ -134,17 +180,35 @@ class RssWorker:
         feeds = [row for row in self.rows("feeds") if row.get("enabled")][:20]
         if not feeds:
             return
-        response = await self.qbit("/api/v2/rss/items", payload={"withData": "true"})
-        items = response.json()
-        if not isinstance(items, dict):
+        requested = self.check_cursor()
+        try:
+            response = await self.qbit("/api/v2/rss/items", payload={"withData": "true"})
+            items = response.json()
+            if not isinstance(items, dict):
+                raise ValueError("Invalid RSS response")
+        except Exception:
+            for feed in feeds:
+                self.save_check(feed, requested, "unavailable")
+                self.reports[feed["id"]] = "Feed kunne ikke hentes"
             return
         for feed in self.budget.order(feeds):
+            started = self.check_cursor()
+            outcome = "checked"
             try:
                 await self.process(feed, items)
             except HTTPException as error:
                 self.reports[feed["id"]] = str(error.detail)
+                outcome = "failed"
             except Exception:
                 self.reports[feed["id"]] = "Afventer VPN eller gyldige feedposter"
+                outcome = "failed"
+            report = self.reports.get(feed["id"], "")
+            if any(reason in report for reason in (
+                "Feed kunne ikke hentes", "Tilføjelse ikke bekræftet",
+                "Afventer VPN eller gyldige feedposter", "Kun NordicBytes-feeds",
+            )):
+                outcome = "failed"
+            self.save_check(feed, started, outcome)
 
     async def process(self, feed, items):
         second_id = self.second_id(feed)

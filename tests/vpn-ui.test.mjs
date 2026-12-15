@@ -75,6 +75,10 @@ test('shipped provider markup supports profile choice, polling, explicit connect
 
   await find('#vpn-form').onsubmit({ preventDefault() {} });
   assert.deepEqual(JSON.parse(requests.find(([, options]) => options.method === 'PUT')[1].body), { enabled: true, provider: 'mediavpn', profileId: 'a'.repeat(24) });
+  context.confirm = () => false;
+  await find('#vpn-disconnect').onclick();
+  assert.equal(state.provider, 'mediavpn');
+  context.confirm = () => true;
   await find('#vpn-disconnect').onclick();
   assert.equal(state.provider, null);
   assert.equal(find('#vpn-provider').value, '');

@@ -6,7 +6,7 @@ const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15392';
   const browser = await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
   for (const width of [1672,1440,1024,768,390,320]) {
     const page = await browser.newPage({ignoreHTTPSErrors:true,viewport:{width,height:1050}}), errors = [];
-    let valid = true, idle = false, failed = false, writes = 0;
+    let empty = false, valid = true, idle = false, failed = false, writes = 0;
     const names = ['Sintel · 4K','Big Buck Bunny · 1080p','Debian 13 · amd64','Blender · Assets','Northern Lights · S04E02 · 1080p','Open Movie · 1080p','Island Wildlife · S21E25 · 1080p'];
     const trackers = ['NordicBytes','SceneTime','LinuxTracker'];
     const rows = names.map((name,i) => ({
@@ -18,7 +18,7 @@ const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15392';
       tracker_name:trackers[i%3],category:i%2?'MediaSeed-RSS-demo':'',
       added_on:1793052000-i*3600,cover:'/api/covers/'+(i+1).toString().repeat(40),
     }));
-    const runtime = () => ({provider:'mediavpn',ready:valid,downloadsEnabled:valid,checkedAt:Date.now()/1000,country:'Denmark',publicIp:'192.0.2.3',forwardedPort:43210});
+    const runtime = () => ({provider:'mediavpn',profileId:'a',profiles:[{id:'a',name:'Skagen'}],ready:valid,downloadsEnabled:valid,checkedAt:Date.now()/1000,country:'Denmark',publicIp:'192.0.2.3',forwardedPort:43210});
     const accounts = [{id:'demo',name:'NordicBytes',provider:'nordicbytes',status:'ok',checkedAt:Date.now()/1000,stats:{ratio:2.86,buffer:5*1024**4,uploaded:10*1024**4,downloaded:3.5*1024**4,seeding:42,warnings:0}}];
     const storage = {defaultLocation:'nas',locations:[{id:'local',label:'Local downloads',available:true,writable:true,freeBytes:12*1024**3,totalBytes:50*1024**3},{id:'nas',label:'NAS · Movies',available:true,writable:true,freeBytes:2.24*1024**4,totalBytes:10*1024**4}]};
     await page.addInitScript(() => {window.EventSource=class extends EventTarget {close(){}};});
@@ -34,7 +34,7 @@ const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15392';
       if (path === '/api/auth/me') data={username:'synthetic',role:'administrator',language:'da',csrf:'synthetic'};
       if (path === '/api/dashboard') {
         if (failed) return route.fulfill({status:503,json:{detail:'Synthetic outage'}});
-        data={runtime:runtime(),queue:{active:2,limit:8,waiting:0},torrents:rows.map(row=>idle?{...row,dlspeed:0,upspeed:0}:row)};
+        data={runtime:runtime(),queue:{active:2,limit:8,waiting:0},torrents:empty?[]:rows.map(row=>idle?{...row,dlspeed:0,upspeed:0}:row)};
       }
       if (path === '/api/vpn') data=runtime();
       if (path === '/api/client') data={name:'qBittorrent',version:'synthetic'};
@@ -125,6 +125,27 @@ const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15392';
     assert.equal(await page.locator('#download-flow .traffic-packet').count(),0);
     assert(!/verificeret/i.test(await page.locator('#download-flow-status').textContent()));
     valid=true;await page.evaluate(()=>refresh());
+    const proof=page.locator('#queue-evidence');
+    assert.match(await proof.textContent(), /Skagen/);
+    const capture = async key => {
+      if(process.env.QUEUE_SHOTS && [390,1440].includes(width)) {
+        await proof.evaluate(el=>el.scrollIntoView({block:'center'}));
+        await page.screenshot({path:process.env.QUEUE_SHOTS+'/'+key+'-'+width+'.png'});
+      }
+    };
+    await capture('klient');
+    failed=true;await page.evaluate(()=>refresh());
+    assert.match(await proof.textContent(), /Seneste svar/);
+    assert.match(await proof.textContent(), /seneste liste/);
+    assert.equal(await proof.getAttribute('data-current'),'false');
+    await capture('brud');
+    failed=false;empty=true;await page.evaluate(()=>refresh());
+    assert.match(await proof.textContent(), /Køen er tom/);
+    assert.equal(await proof.getAttribute('data-current'),'true');
+    failed=true;await page.evaluate(()=>refresh());
+    assert.doesNotMatch(await proof.textContent(), /Køen er tom/);
+    assert.doesNotMatch(await page.locator('#torrents').textContent(), /Ingen torrents/);
+    empty=false;failed=false;await page.evaluate(()=>refresh());
     failed=true;await page.evaluate(()=>refresh());
     assert.equal(await page.locator('#download-flow .traffic-packet').count(),0);
     assert.match(await page.locator('.seed-rate-download').textContent(),/—/);

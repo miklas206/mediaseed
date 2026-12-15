@@ -1,6 +1,22 @@
 // Account language; English source keys and Danish translations.
 (() => {
 const messages = {
+  "Disconnecting stops downloads until you verify a VPN again. Files are kept. Continue?": "Når du afbryder, standser downloads, til en VPN er bekræftet igen. Filerne bevares. Vil du fortsætte?",
+  "Last RSS check · {0} · {1} · {2} added": "Sidste RSS-kontrol · {0} · {1} · {2} tilføjet",
+  "Checked": "Kontrolleret",
+  "Check the feed settings": "Kontrollér feedets indstillinger",
+  "Changing the VPN interrupts the torrent client. Downloads wait for the new route to be verified. Files are kept. Continue?": "Skift af VPN afbryder torrentklienten. Downloads venter, til den nye forbindelse er bekræftet. Filerne bevares. Vil du fortsætte?",
+  "Check VPN": "Kontrollér VPN",
+  "Previous VPN · {0}": "Seneste VPN · {0}",
+  "Selected VPN · {0}": "Valgt VPN · {0}",
+  "Showing the previous list": "Viser den seneste liste",
+  "Empty queue": "Køen er tom",
+  "Queue unavailable · check the VPN and torrent client": "Køen er utilgængelig · kontrollér VPN og torrentklient",
+  "Last queue response at {0} · reconnecting": "Seneste svar kl. {0} · prøver igen",
+  "qBittorrent API responded at {0}": "qBittorrents API svarede kl. {0}",
+  "Client unavailable": "Intet svar fra klienten",
+  "Client connected": "Klienten svarer",
+  "Checking client": "Kontrollerer klienten",
   "Saved": "Gemt",
   "Check draft": "Kontrollér kladde",
   "My subtitle drafts": "Mine undertekstkladder",

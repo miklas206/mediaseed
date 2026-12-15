@@ -10,6 +10,19 @@ function saveListPreferences() {
   try { globalThis.localStorage?.setItem(listPreferenceKey, JSON.stringify({sort: document.querySelector('#sort').value, direction: document.querySelector('#sort-direction').value, pageSize: document.querySelector('#page-size').value})); } catch {}
 }
 async function enterView(identity) {
+  if (signedInScope !== identity.viewScope) {
+    if (signedInScope) {
+      torrentListRequest++;
+      torrents = [];
+      torrentSnapshotValid = false;
+      pendingRemovals.clear();
+      transferHistory = [];
+      document.querySelector('#torrents').replaceChildren();
+    }
+    lastTorrentSample = 0;
+    lastClientProfile = clientProfile = "";
+    activeProfileId = null;
+  }
   signedInScope = identity.viewScope;
   listPreferenceKey = signedInScope ? legacyListKey + '.' + signedInScope : legacyListKey;
   try {
@@ -270,8 +283,12 @@ function renderTransferSummary() {
   document.querySelector('#transfer').textContent = traffic ? `${clientLabel} · Download ${bytes(traffic.dl_info_speed)}/s · Upload ${bytes(traffic.up_info_speed)}/s · ${downloadsEnabled ? t("VPN verified") : t("Downloads blocked until VPN is verified")}${torrents.length === 500 ? t(" · Traffic for the 500 displayed torrents") : ''}` : t("{0} · waiting for traffic measurement", {0: clientLabel});
 }
 let lastTorrentSample = 0;
+let clientProfile = "";
+let lastClientProfile = "";
+let activeProfileId = null;
 function applyTorrentSnapshot(rows, request) {
   if (request !== torrentListRequest) return;
+  const wasValid = torrentSnapshotValid;
   torrentSnapshotValid = Array.isArray(rows);
   document.querySelector('#torrents').dataset.fresh = String(torrentSnapshotValid);
   if (torrentSnapshotValid) {
@@ -290,10 +307,13 @@ function applyTorrentSnapshot(rows, request) {
     globalThis.MediaSeedView?.afterRows();
     renderTraffic(torrentTraffic()); renderTransferSummary();
   } else {
+    if (!torrents.length && (wasValid || !lastTorrentSample)) renderTorrents();
     renderTraffic();
     document.querySelector('#count').textContent = lastTorrentSample ? t("Last updated {0} seconds ago \u00b7 reconnecting", {0: Math.floor((Date.now() - lastTorrentSample) / 1000)}) : t("Torrent client unavailable");
     document.querySelector('#transfer').textContent = lastTorrentSample ? t("Last updated {0} seconds ago · reconnecting", {0: Math.floor((Date.now() - lastTorrentSample) / 1000)}) : t("Torrent client unavailable · waiting for traffic measurement");
   }
+  globalThis.MediaSeedList?.renderClientProof();
+  globalThis.MediaSeedList?.renderSummary();
 }
 async function refreshTorrents() {
   const request = ++torrentListRequest;
@@ -409,6 +429,12 @@ function countryLabel(country) {
   return country;
 }
 function renderConnection(state) {
+  clientProfile = state.provider === "mediavpn"
+    ? (state.profiles || []).find(profile => profile.id === state.profileId)?.name || "" : "";
+  if (clientProfile) lastClientProfile = clientProfile;
+  if (!state.provider && !state.unavailable) lastClientProfile = "";
+  if (!state.unavailable && !vpnConnecting) activeProfileId = state.profileId || null;
+  globalThis.MediaSeedList?.renderClientProof();
   const checked = Number(state.checkedAt);
   const fresh = Number.isFinite(checked) && Math.abs(Date.now() - checked * 1000) < 90000;
   const active = !vpnConnecting && state.provider === 'mediavpn' && state.ready === true && state.downloadsEnabled === true && fresh;
@@ -498,6 +524,11 @@ document.querySelector('#vpn-profile').onchange = () => { vpnDraft = true; updat
 document.querySelector('#vpn-form').onsubmit = async event => {
   event.preventDefault(); const button = document.querySelector('#vpn-connect'); button.disabled = true;
   const provider = document.querySelector('#vpn-provider').value || null;
+  if (activeProfileId && (!provider || activeProfileId !== document.querySelector('#vpn-profile').value) &&
+      !confirm(t("Changing the VPN interrupts the torrent client. Downloads wait for the new route to be verified. Files are kept. Continue?"))) {
+    button.disabled = false;
+    return;
+  }
   vpnConnecting = provider === 'mediavpn';
   if (vpnConnecting) { downloadsEnabled = false; renderConnection({provider}); }
   try {
@@ -508,6 +539,7 @@ document.querySelector('#vpn-form').onsubmit = async event => {
   } catch (error) { vpnConnecting = false; renderConnection({unavailable: true}); notify(error); } finally { updateVpnChoice(); }
 };
 document.querySelector('#vpn-disconnect').onclick = async () => {
+  if (activeProfileId && !confirm(t("Disconnecting stops downloads until you verify a VPN again. Files are kept. Continue?"))) return;
   const button = document.querySelector('#vpn-disconnect'); button.disabled = true;
   try { await api('vpn', {enabled: false, provider: null}, 'PUT'); vpnDraft = false; await refreshVpn(); await refresh(); showNotification(t("MediaVPN disconnected. Downloads are blocked. Data is preserved."), 'success'); }
   catch (error) { notify(error); button.disabled = false; }
@@ -782,6 +814,14 @@ async function loadSources(kind) {
       controls.append(appRole === 'administrator' ? feedStateToggle(row) : status);
       head.append(identity, controls); item.append(head);
       item.append(element('p', t(row.status || ''), 'feed-runtime-status'));
+      const run = row.lastCheck;
+      if (run && Number.isFinite(run.at)) {
+        const outcome = run.outcome === "failed" ? t("Check the feed settings") :
+          run.outcome === "unavailable" ? t("Torrent client unavailable") : t("Checked");
+        item.append(element("p", t("Last RSS check · {0} · {1} · {2} added", {
+          0: new Date(run.at * 1000).toLocaleString(locale()), 1: outcome, 2: run.added
+        }), "muted rss-run-result"));
+      }
       feedDetails.append(element('p', `${t('Storage location')}: ${row.location ? t(feedLocations.find(place => place.id === row.location)?.label || (row.location === 'local' ? 'Local downloads' : row.location)) + ' /' + (row.folder || '') : row.folder || '/downloads'} · Ratio ${row.ratio}`, 'muted'));
     }
     if (kind === 'feeds') feedDetails.append(element('p', row.start_at ? t('Only fetch RSS entries from: {0}', {0: new Date(row.start_at).toLocaleString()}) : t('No start date selected'), 'muted'));

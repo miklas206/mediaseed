@@ -41,6 +41,8 @@ def test_rss_cleanup_is_armed_before_start_and_preserved_on_restart(tmp_path, pe
         worker = RssWorker(database, lambda kind: [feed], qbit, vpn)
         worker.cleanup = CleanupManager(database, qbit, vpn)
         await worker.tick()
+        receipt = RssWorker(database, lambda kind: [feed], qbit, vpn).last_checks([feed])[feed["id"]]
+        assert receipt["added"] == 1
         rule = CleanupManager(database, qbit, vpn).public(identifier)
         assert rule['mode'] == 'ratio' and rule['ratio'] == 3 and rule['delete_files']
         assert rule['status'] == ('waiting' if pending else 'active')
