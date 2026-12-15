@@ -10,7 +10,7 @@ import secrets
 import sqlite3
 import ssl
 import time
-from contextlib import asynccontextmanager, contextmanager, suppress
+from contextlib import ExitStack, asynccontextmanager, contextmanager, nullcontext, suppress
 from pathlib import Path
 from typing import Literal
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -284,7 +284,9 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
             return JSONResponse({"detail": "Request address not allowed. Open MediaSeed using its configured address."}, status_code=400)
         if request.method not in {"GET", "HEAD", "OPTIONS"} and origin and origin not in origins:
             return JSONResponse({"detail": "Request origin not allowed. Reload MediaSeed using its configured address."}, status_code=403)
-        response = await call_next(request)
+        with ExitStack() as lifetime:
+            request.state.lifetime = lifetime
+            response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -323,6 +325,12 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
                     raise HTTPException(403, "App administrator access required")
         if request.method not in {"GET", "HEAD", "OPTIONS"} and not secrets.compare_digest(request.headers.get("X-MediaSeed-CSRF", ""), session["csrf"]):
             raise HTTPException(403, "Session verification failed")
+        if (request.method not in {"GET", "HEAD", "OPTIONS"}
+                and not request.url.path.startswith("/api/auth/")
+                and not request.url.path.endswith("/cancel")
+                and not hasattr(request.state, "admission")):
+            request.state.lifetime.enter_context(update_gate.admission())
+            request.state.admission = True
         return {**dict(session), **public}
 
     install_theme_preferences(app, database, authorized, bool(hub_url))
@@ -376,7 +384,9 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
         return response
 
     async def qbit(path, method="GET", payload=None, files=None):
-        return await credit.request(path, method, payload, files)
+        starting = method == "POST" and path in {"/api/v2/torrents/add", "/api/v2/torrents/start"}
+        with update_gate.admission() if starting else nullcontext():
+            return await credit.request(path, method, payload, files)
 
     async def raw_qbit(path, method="GET", payload=None, files=None):
         if method == "POST" and conversion_manager is not None:
@@ -430,7 +440,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     @app.get("/healthz")
     def health():
-        return {"status": "healthy", "version": "0.1.49"}
+        return {"status": "healthy", "version": "0.1.50"}
 
     @app.get("/api/auth/status")
     async def status(request: Request):
@@ -886,6 +896,9 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     from mediaseed.uploader_bridge import install_uploader
     install_uploader(app,authorized,database,conversion_manager,storage_catalog,qbit,data,vpn_status=vpn_status)
+
+    from mediaseed.update_gate import install_update_gate
+    update_gate = install_update_gate(app, database, vpn_token_file, vpn_status, qbit)
 
     @app.get("/")
     def home():

@@ -1,6 +1,7 @@
 // Account language; English source keys and Danish translations.
 (() => {
 const messages = {
+  "MediaHub is updating the app. Wait for the update before starting another job.": "MediaHub opdaterer appen. Vent med at starte nye job, til opdateringen er færdig.",
   "The search plugin could not prepare this result. Search again or choose another source.": "Søgepluginet kunne ikke klargøre dette resultat. Søg igen eller vælg en anden kilde.",
   "Last updated at {0} · Refreshing…": "Opdateret kl. {0} · Henter nyt…",
   "Your session expired. Sign in again to continue.": "Din session er udløbet. Log ind igen for at fortsætte.",

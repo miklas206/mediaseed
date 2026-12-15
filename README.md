@@ -1,5 +1,9 @@
 # MediaSeed
 
+## 0.1.50 · Opdatering efter aktive job
+
+MediaHub kan nu vente på konverteringer, filflytninger, uploads og igangværende ændringer. Ved en VPN-opdatering tjekkes også aktive downloads. Hubben får kun antal og bruger den eksisterende integrationsnøgle til at underskrive forespørgslen. En kort reservation lukker for nye job under installationen og udløber automatisk, hvis Hubben forsvinder. Enkeltstående installationer kræver ingen ny konfiguration.
+
 ## 0.1.49 · Tilbage til køen
 
 Ved udløb i en sikker browserfane kan den samme konto og rolle genoptage fanen, søgningen, filtrene, sidetallet og placeringen i op til 15 minutter. Visningen gemmes krypteret i fanen. Kø og VPN-status hentes på ny. Log ud for at fjerne visningen. Hvis browseren blokerer lagring eller Web Crypto, åbnes standardvisningen efter login. Brug MediaVPN 0.2.40 eller nyere for magnetlinks fra søgeplugins, der først slår en detaljeside op.
