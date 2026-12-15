@@ -1,5 +1,15 @@
 # MediaSeed
 
+## 0.1.57 · Lokale undertekster
+
+Åbn **Konvertering → Bibliotek**, scan placeringen, og vælg **Undertekster** ved den ønskede film. Vælg et indbygget SRT-, mov_text- eller PGS-spor eller en ekstern fil med samme grundnavn, fx 'Film.en.srt' eller 'Film.en.sup'. Angiv kildesprog for umærkede spor. MediaSeed kan oversætte engelsk til dansk eller gemme SRT på det oprindelige engelske eller danske sprog.
+
+Sammenlign billedbaserede spor med den aflæste tekst, ret eventuelle fejl og godkend. Kontrollér navne og dialog i forhåndsvisningen. Kun teksten kan ændres. Tidskoder kommer fra kilden. Opgaver bliver på serveren. Du kan lukke vinduet og genåbne **Mine undertekstkladder**. Kladder er personlige, opbevares i op til syv dage efter sidste ændring og kan kasseres særskilt. En oversættelse kan fortsætte fra afsluttede blokke ved genstart. En afbrudt billedaflæsning starter forfra.
+
+Hent SRT-filen til din enhed, eller bekræft en ny fil ved filmen. Eksisterende filer og videoens spor overskrives aldrig. Ved navnesammenfald kan du vælge fx 'Film.MediaSeed.da.srt'. På skrivebeskyttede drev bruges **Hent SRT**. En ny sidefil kan kræve genindlæsning i afspilleren. Ufuldstændig timing og utilgængelige kilder afvises. Begrænsningerne er 10.000 tekstblokke, 4 MiB tekst eller 96 MiB billedspor.
+
+Docker installerer Tesseract med dansk og engelsk samt en lokal sprogmodel ved installation og opdatering. Byggemiljøet skal kunne hente Debian-pakker, Python-pakker og [Argos Translate en-da](https://github.com/argosopentech/argospm-index). Modelarkivet kontrolleres med SHA-256 før udpakning. Ingen undertekster sendes til en ekstern tjeneste. Den medfølgende model er baseret på Jörg Tiedemann og Santhosh Thottingal, [OPUS-MT — Building open translation services for the World](https://aclanthology.org/2020.eamt-1.61/), EAMT 2020, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). MediaSeed udpakker de uændrede model- og ordbogsfiler samt kildeangivelsen fra Argos-pakken.
+
 ## 0.1.56 · Konvertér på en Windows-pc
 
 Som administrator kan du åbne **Konvertering → Bibliotek → Windows-pc’er**, hente programmet, pakke det ud og starte `Start MediaSeed.cmd`. Windows 10 eller 11 x64 skal kunne åbne din HTTPS-adresse med et betroet certifikat. Første start henter og kontrollerer Python og FFmpeg i din egen profil. Brug den viste engangskode inden for ti minutter. Vælg fem minutters inaktivitet eller kør straks. Lad programmet stå åbent. Når du opdaterer, skal du blot hente og udpakke den nye version. Den beskyttede parring og uafsluttede overførsler genbruges på samme Windows-konto.

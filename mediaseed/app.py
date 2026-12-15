@@ -250,6 +250,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
     @asynccontextmanager
     async def lifespan(app):
         app.state.native_uploader.start()
+        app.state.subtitles.start_worker()
         workers = [asyncio.create_task(cleanup.run()), asyncio.create_task(credit.run()), asyncio.create_task(move_manager.run()), asyncio.create_task(conversion_manager.run())]
         workers.append(asyncio.create_task(app.state.upload_seeding.run()))
         if hub_url:
@@ -264,6 +265,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
                 await worker
         if hasattr(app.state,"tracker_reads"):
             await app.state.tracker_reads.close()
+        await app.state.subtitles.close()
         await conversion_manager.pc.close()
         await conversion_manager.library.close()
         await conversion_manager.mux.close()
@@ -450,7 +452,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     @app.get("/healthz")
     def health():
-        return {"status": "healthy", "version": "0.1.56"}
+        return {"status": "healthy", "version": "0.1.57"}
 
     @app.get("/api/auth/status")
     async def status(request: Request):
@@ -937,6 +939,8 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
     from mediaseed.update_gate import install_update_gate
     update_gate = install_update_gate(app, database, vpn_token_file, vpn_status, qbit)
     app.state.rss_worker.gate = update_gate
+    from mediaseed.subtitle_jobs import install as install_subtitles
+    install_subtitles(app, authorized, conversion_manager, update_gate)
 
     @app.get("/")
     def home():

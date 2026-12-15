@@ -1,0 +1,215 @@
+#sub-dialog {
+  width: min(52rem, calc(100vw - 1.6rem));
+  max-width: calc(100vw - 1.6rem);
+  padding: 0;
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow: hidden;
+}
+#sub-dialog[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+#sub-dialog header,
+#sub-dialog .sub-line,
+#sub-dialog .sub-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+}
+#sub-dialog header {
+  padding: 1rem 1.2rem;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: nowrap;
+}
+#sub-dialog header div,
+#sub-dialog .sub-actions > * {
+  min-width: 0;
+}
+#sub-dialog [hidden],
+#sub-dialog .sub-actions:not(:has(> :not([hidden]))) {
+  display: none !important;
+}
+#sub-body,
+#sub-state,
+#sub-pick,
+#sub-review,
+#sub-cues,
+#sub-destination,
+#sub-ocr,
+#sub-question {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.95rem;
+  min-width: 0;
+}
+#sub-body {
+  padding: 1.2rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  overflow-wrap: anywhere;
+}
+#sub-dialog label:not(.sub-accept) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: 0.88rem;
+}
+#sub-dialog h2,
+#sub-dialog h3,
+#sub-dialog p {
+  margin: 0;
+  line-height: 1.5;
+}
+#sub-film {
+  overflow-wrap: anywhere;
+  font-size: 0.86rem;
+}
+#sub-feedback {
+  border-inline-start: 3px solid var(--danger, #f07278);
+  padding-inline-start: 0.85rem;
+}
+#sub-dialog .sub-languages,
+.sub-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: center;
+}
+#sub-dialog textarea,
+#sub-dialog select,
+#sub-dialog progress {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+#sub-dialog button,
+#sub-dialog select {
+  min-height: 44px;
+  white-space: normal;
+}
+#sub-dialog button {
+  overflow-wrap: anywhere;
+}
+#sub-dialog select {
+  appearance: auto;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#sub-dialog textarea {
+  resize: vertical;
+  min-height: 5rem;
+  background: var(--input-bg, var(--surface));
+  color: var(--text);
+  border-radius: 0.5rem;
+  border: 1px solid var(--line);
+  padding: 0.7rem;
+  line-height: 1.45;
+  font: inherit;
+}
+#sub-dialog textarea:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+#sub-dialog .sub-actions {
+  justify-content: flex-start;
+}
+#sub-dialog .sub-accept {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  line-height: 1.45;
+  cursor: pointer;
+  min-height: 44px;
+}
+#sub-dialog .sub-accept input {
+  flex: 0 0 1.1rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+}
+.sub-cue {
+  padding: 0.9rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.55rem;
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.sub-cue .sub-line {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.86rem;
+}
+.sub-source {
+  white-space: pre-line;
+}
+.sub-cue img {
+  width: 100%;
+  max-height: 9rem;
+  object-fit: contain;
+  background: white;
+  padding: 0.65rem;
+  border-radius: 0.35rem;
+}
+.sub-foot {
+  font-size: 0.82rem;
+}
+#sub-body[aria-busy="true"] button {
+  cursor: wait;
+}
+@media (max-width: 630px) {
+  #sub-body {
+    padding: 0.95rem;
+    scrollbar-gutter: auto;
+  }
+  #sub-dialog header {
+    padding: 0.85rem 0.95rem;
+  }
+  #sub-dialog .sub-languages,
+  .sub-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.65rem;
+  }
+  #sub-dialog textarea,
+  #sub-dialog select {
+    font-size: 1rem;
+  }
+  .sub-cue {
+    padding: 0.7rem;
+  }
+  .sub-cue .sub-line {
+    font-size: 0.79rem;
+    gap: 0.3rem;
+  }
+  #sub-dialog .sub-actions button {
+    flex: 1 0 8rem;
+  }
+}
+
+#sub-drafts summary {
+  cursor: pointer;
+  min-height: 44px;
+  line-height: 1.55;
+  padding-block: 0.65rem;
+}
+#sub-history {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.5rem;
+}
+#sub-history button {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  text-align: start;
+}

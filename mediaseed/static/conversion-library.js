@@ -213,6 +213,13 @@
       );
     } else if (view === "complete")
       el.append(element("span", t("Converted"), "cl-done"));
+    if (mutate() && view !== "queued") {
+      const subtitles = button(t("Subtitles"), () =>
+        window.MediaSeedSubtitles.open(local(), row),
+      );
+      subtitles.className = "secondary cl-subtitles";
+      el.append(subtitles);
+    }
     return el;
   }
   function render(data) {
