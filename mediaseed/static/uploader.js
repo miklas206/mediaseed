@@ -11,7 +11,7 @@
   if(loading)return loading;
   loading=(async()=>{try{
    status.textContent='Åbner upload…';
-   const response=await fetch('/static/upload-workspace.html');if(!response.ok)throw Error('Uploadformularen kunne ikke hentes. Genindlæs MediaSeed.');
+   const response=await fetch('/static/upload-workspace.html',{cache:'no-cache'});if(!response.ok)throw Error('Uploadformularen kunne ikke hentes. Genindlæs MediaSeed.');
    const root=document.getElementById('uploader-workspace');root.innerHTML=await response.text();
    window.MediaAppI18n.captureTemplate(root);
    const {default:initialize}=await import('/static/upload-workspace.js?v=6f1ec0d35046');await initialize(root);

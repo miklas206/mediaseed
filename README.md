@@ -1,5 +1,12 @@
 # MediaSeed
 
+## 0.1.61 · Afstand i uploadformularen
+
+Mappefiltre, hjælpetekst og forhåndsvisning har plads til tastaturfokus.
+Kopiér beskrivelse og Opdatér står med 12 px afstand og kan gå på hver sin linje.
+Færdige uploads har luft om titlen, knapper til nøgleord og valg af bibliotek.
+Lange filnavne bliver inden for formularens bredde i WebKit.
+
 ## 0.1.60 · Bedre plads til knapper og tastaturfokus
 
 I søgning, filtre, torrentlisten og uploadguiden er der mere plads mellem

@@ -2126,7 +2126,7 @@ const messages = {
   "WEBRip": "WEBRip",
   "in MediaSeed. You can paste magnet links in the same window or search under Trackers and choose Download to open the add window.": "i MediaSeed. Magnetlinks kan indsættes i samme vindue. Du kan også søge under Trackere og vælge Download for at åbne tilføjelsesvinduet.",
   "· Earlier automatic downloads: {0}": "· Tidligere automatiske downloads: {0}",
-  "· Copy the address from its page and paste it above.": "· Kopiér adressen fra dens side og indsæt den ovenfor.",
+  "Copy the address from its page and paste it above.": "Kopiér adressen fra dens side og indsæt den ovenfor.",
   "Open the extension from the browser toolbar and enter your MediaSeed address.": "Åbn udvidelsen fra browserens værktøjslinje, og indtast din MediaSeed-adresse.",
   "← Back": "← Tilbage",
   "↑ Up": "↑ Op",

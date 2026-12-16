@@ -28,7 +28,7 @@ dialog.prep-check > header,
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 12px;
   border: 0;
   padding: 1rem 1.25rem;
   position: static;
@@ -137,7 +137,7 @@ dialog.prep-check > header,
 .prep-restored {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 12px;
   flex-wrap: wrap;
 }
 .prep-restored .prep-discard {
@@ -206,4 +206,44 @@ dialog.prep-check .prep-actions button {
 /* A translucent surface must remain readable above the upload list in WebKit. */
 #uploader-workspace dialog.prep-check[open] {
   background: linear-gradient(var(--panel), var(--panel)), #0b1a20;
+}
+
+/* MediaUpload and the embedded MediaSeed wizard share the same controls. */
+:is(#prepare, #upload-prepare) .folder-search input,
+:is(#prepare, #upload-prepare) .upload-context select {
+  margin-top: 10px;
+}
+:is(#prepare, #upload-prepare) .folder-search + p.folder-search-count,
+:is(#prepare, #upload-prepare) .upload-context .hint:not(:empty) {
+  margin-block: 12px;
+}
+:is(#prepare, #upload-prepare) :is(.folders, .destination-folders):has(> button:not([hidden])) {
+  gap: 12px;
+  padding: 8px;
+  scroll-padding: 8px;
+}
+:is(#prepare, #upload-prepare) .tmdb-help {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-block: 14px;
+}
+:is(#prepare, #upload-prepare) .upload-tabs {
+  gap: 12px;
+}
+:is(#prepare, #upload-prepare) .description-box[role="tabpanel"] > details {
+  margin-block: 14px;
+}
+:is(#prepare, #upload-prepare) .description-box[role="tabpanel"] > details summary {
+  min-height: 36px;
+  padding-block: 6px;
+  cursor: pointer;
+}
+:is(#prepare, #upload-prepare) .description-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+:is(#prepare, #upload-prepare) .description-actions button {
+  margin: 0;
 }

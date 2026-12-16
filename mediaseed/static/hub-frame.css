@@ -16,6 +16,8 @@ body > header.topbar {
   gap: 12px;
   align-items: center;
   background: var(--hub-frame-fill);
+  /* Keep scrolled content out of the navigation labels when blur is unavailable. */
+  --glass: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 

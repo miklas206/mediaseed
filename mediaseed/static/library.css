@@ -1,14 +1,14 @@
 .library-picker,.library-history,.library-export,.library-receipt {
   box-sizing:border-box;min-width:0;max-width:100%;overflow-wrap:anywhere;
 }
-.library-picker,.library-actions,.library-receipt ol {display:flex;flex-wrap:wrap;gap:.6rem;align-items:end}
-.library-picker {width:100%;margin-block:.4rem .8rem;grid-column:1/-1}
-.library-picker label {display:grid;min-width:0;max-width:100%;flex:1 1 13rem;gap:.35rem}
+.library-picker,.library-actions,.library-receipt ol {display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.library-picker {width:100%;margin-block:12px;grid-column:1/-1}
+.library-picker label {display:grid;min-width:0;max-width:100%;flex:1 1 13rem;gap:10px}
 .library-picker :is(select,button) {min-height:44px;width:100%;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .library-picker .library-approve {display:flex;flex:1 1 100%;align-items:center;gap:.65rem;cursor:pointer}
 .library-approve input[type="checkbox"] {height:1.2rem;width:1.2rem;min-height:0;flex:none;margin:0}
 .library-picker [hidden],.library-history[hidden]{display:none!important}
-.library-history,.library-export {margin-block:.9rem;border:1px solid color-mix(in srgb,currentColor 22%, transparent);border-radius:.85rem;padding:.45rem 1rem}
+.library-history,.library-export {margin-block:.9rem;border:1px solid color-mix(in srgb,currentColor 22%, transparent);border-radius:.85rem;padding:12px 1rem}
 .library-history summary,.library-export summary {min-height:44px;line-height:1.4;padding-block:.7rem;box-sizing:border-box;cursor:pointer;font-weight:650}
 .library-receipt {padding:.9rem 0;border-top:1px solid color-mix(in srgb,currentColor 19%, transparent)}
 .library-hint,.library-warning,.library-receipt p {margin:.3rem 0;line-height:1.5;font-size:.92em;flex-basis:100%}

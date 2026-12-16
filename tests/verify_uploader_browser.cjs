@@ -40,6 +40,21 @@ const assert=require('node:assert/strict');
   assert.equal(await frame.locator('[name=tmdb]').inputValue(),'12');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Parent overflow '+width);
   assert.equal(await frame.evaluate(e=>e.scrollWidth<=e.clientWidth+1),true,'Embedded overflow '+width);
+  const folders=frame.locator('.folder-options summary');
+  await folders.click();
+  const search=frame.locator('.folder-options .folder-search input');
+  await page.keyboard.press('Tab');
+  await search.focus();
+  assert.equal(await search.evaluate(input=>{
+    const label=input.closest('label'), box=input.getBoundingClientRect();
+    const style=getComputedStyle(input), ring=parseFloat(style.outlineWidth)+parseFloat(style.outlineOffset);
+    const caption=document.createRange();
+    caption.selectNodeContents(label.firstChild);
+    return input.matches(':focus-visible') && parseFloat(style.outlineWidth)>0 &&
+      box.top-caption.getBoundingClientRect().bottom>=ring+4 &&
+      label.nextElementSibling.getBoundingClientRect().top-box.bottom>=ring+4;
+  }),true,'Free space around the keyboard outline on folder search at '+width);
+  await folders.click();
   await frame.locator('#upload-next').click();
   await frame.locator('#upload-identify-next').click();
   await frame.locator('[name=media_mode]').selectOption('in_place');
@@ -47,6 +62,13 @@ const assert=require('node:assert/strict');
   assert.equal(await frame.locator('[name=include_nfo]').isChecked(),true);
   assert.equal(await frame.locator('#upload-destination-section').isHidden(),true);
   await frame.locator('#upload-location-next').click();
+  const descriptionButtons=frame.locator('.description-actions > button');
+  await descriptionButtons.first().waitFor({state:'visible'});
+  assert.equal(await descriptionButtons.count(),2);
+  assert.ok(await descriptionButtons.evaluateAll(buttons=>{
+    const [copy,refresh]=buttons.map(button=>button.getBoundingClientRect());
+    return Math.max(refresh.left-copy.right,refresh.top-copy.bottom)>=12;
+  }),'Description actions still have space when wrapping at '+width);
   await frame.locator('#upload-settings-tab').click();
   await frame.locator('[name=source_service]').selectOption('none');
   await frame.locator('#upload-preview-tab').click();
@@ -81,6 +103,16 @@ const assert=require('node:assert/strict');
   await frame.locator('#upload-tools-panel').evaluate(e=>e.open=true);
   await frame.locator('#upload-history').evaluate(e=>e.open=true);
   await frame.locator('#upload-older-jobs .job-accordion').evaluate(e=>e.open=true);
+  const title=frame.locator('#upload-older-jobs .job-accordion > summary').first();
+  await page.keyboard.press('Tab');
+  await title.focus();
+  assert.ok(await title.evaluate(summary=>{
+    const rect=summary.getBoundingClientRect(), accordion=summary.parentElement.getBoundingClientRect();
+    const style=getComputedStyle(summary), ring=parseFloat(style.outlineWidth)+parseFloat(style.outlineOffset);
+    return summary.matches(':focus-visible') && parseFloat(style.outlineWidth)>0 &&
+      Math.min(rect.left-accordion.left,accordion.right-rect.right,rect.top-accordion.top,
+        summary.nextElementSibling.getBoundingClientRect().top-rect.bottom)>=ring+4;
+  }),'The job title outline clears the border and divider at '+width);
   const final=frame.locator('#upload-older-jobs .upload-package-preview');
   await page.route('**/asset/captain-quack.nfo',route=>route.fulfill({status:503,body:'Synthetic temporary failure'}),{times:1});
   await final.getByRole('tab',{name:'NFO',exact:true}).click();

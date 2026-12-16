@@ -39,12 +39,23 @@ const server=http.createServer((req,res)=>{
   upgraded=false;fixed=false;requests=[];
   const context=await browser.newContext({viewport:{width,height:1000}}),page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}};});
-  await page.goto(base+'/static/index.html?step=old');await page.locator('#torrents').getByText('Downloadhistorik ukendt',{exact:true}).waitFor();
+  // The compact list hides unknown history. Open the same overview on both cached pages.
+  const identity=page.locator('#torrents .seed-identity');
+  const overview=page.locator('#torrents .seed-inline-content');
+  async function checkCachedBadge(step) {
+   await page.goto(base+'/static/index.html?step='+step);
+   await page.locator('#torrents .seed-expand-toggle').click();
+   await overview.getByText('Downloadhistorik ukendt',{exact:true}).waitFor();
+   assert.equal(await identity.getByText('Din egen upload',{exact:true}).count(),0);
+  }
+  await checkCachedBadge('old');
   upgraded=true;requests=[];
-  await page.goto(base+'/static/index.html?step=broken-update');await page.locator('#torrents').getByText('Downloadhistorik ukendt',{exact:true}).waitFor();
+  await checkCachedBadge('broken-update');
   assert(!requests.some(p=>p.startsWith('/static/rich-ui.js')),'Reproduce cached old script despite updated server');
   fixed=true;
-  await page.goto(base+'/static/index.html?step=fixed-update');await page.locator('#torrents').getByText('Din egen upload',{exact:true}).waitFor();
+  await page.goto(base+'/static/index.html?step=fixed-update');await identity.getByText('Din egen upload',{exact:true}).waitFor();
+  await page.locator('#torrents .seed-expand-toggle').click();
+  await overview.getByText('Din egen upload',{exact:true}).waitFor();
   assert.equal(await page.locator('#torrents').getByText('Downloadhistorik ukendt',{exact:true}).count(),0);
   assert(requests.includes('/static/rich-ui.js?v='+digest(rich)));
   assert(requests.includes('/static/i18n.js?v='+digest(lang)));
