@@ -1,5 +1,10 @@
 # MediaSeed
 
+## 0.1.69 · Afstand ved valg af film
+
+På mobil står placering og tag under hinanden ved fælles gennemgang. Der er
+plads til fokusmarkeringen mellem filmens indstillinger og handlingsbjælken.
+
 ## 0.1.68 · Konvertering på mobil og pc
 
 Vælg **Find film** for fuldførte downloads eller **Bibliotek** for lokale

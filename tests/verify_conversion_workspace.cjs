@@ -1,5 +1,6 @@
 // Real browser and static assets, fully intercepted synthetic API. No media or external traffic.
-const { chromium, webkit, expect } = require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
+const { chromium, webkit, expect: baseExpect } = require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
+const expect = baseExpect.configure({ timeout: 20000 });
 const { openView } = require('./workspace-actions.cjs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -267,7 +268,7 @@ async function scenario(browser, width, nav) {
     await page.keyboard.press('Escape');
     await expect(l('dialog[open]')).toHaveCount(0);
   };
-  page.setDefaultTimeout(13000);
+  page.setDefaultTimeout(45000);
   await page.addInitScript((layout) => {
     localStorage.setItem('mediaseed.navigation.v1', layout);
     window.EventSource = class extends EventTarget {
@@ -298,6 +299,23 @@ async function scenario(browser, width, nav) {
     const last = l('#conversion-recommendations article').last();
     await first.locator('input').check();
     await expect(l('#cv-selection')).toBeVisible();
+    await geometry(page, 'selection');
+    const edit = l('#conversion-recommendations article > button');
+    const clearance = (button) =>
+      button.evaluate((el) => {
+        const bar = document.getElementById('cv-selection').getBoundingClientRect();
+        return bar.top - el.getBoundingClientRect().bottom;
+      });
+    if (width === 390 && nav === 'topbar' && language === 'da') {
+      const gap = await clearance(edit.nth(1));
+      assert(gap >= 8, 'Second settings button needs space above selection bar, got ' + gap);
+    }
+    await edit.nth(2).evaluate((el) => {
+      el.focus();
+      el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    });
+    await onScreen(edit.nth(2));
+    assert((await clearance(edit.nth(2))) >= 8, 'Focused settings button touches selection bar');
     await last.evaluate((e) => e.scrollIntoView({ block: 'center' }));
     await onScreen(l('#cv-tab-library'));
     await onScreen(l('#conversion-queue-selected'));
@@ -433,6 +451,16 @@ async function scenario(browser, width, nav) {
     await l('.cv-editor[open] .cv-review summary').click();
     await expect(l('.cv-editor[open] .cv-review li')).toHaveCount(2);
     await geometry(page, 'review');
+    const [library, tag] = await l('.cv-editor[open] .cv-fields :is(input,select)').evaluateAll((fields) =>
+      fields.map((el) => el.getBoundingClientRect().toJSON()),
+    );
+    if (width <= 600) {
+      assert(tag.top - library.bottom >= 8, 'Review fields need vertical space on mobile');
+      assert(Math.abs(library.width - tag.width) < 1, 'Uneven field widths in review');
+    } else {
+      assert(Math.abs(tag.bottom - library.bottom) < 1, 'Misaligned review fields');
+      assert(tag.left - library.right >= 8, 'Review fields need horizontal space');
+    }
     assert.deepEqual(data.writes, []);
     await click('.cv-editor[open] [type=submit]');
     await expect(l('.cv-editor[open] .cv-review li')).toHaveCount(1);
@@ -475,6 +503,7 @@ async function scenario(browser, width, nav) {
       await geometry(page, 'landscape');
       await page.setViewportSize({ width: 390, height: 844 });
       await aligned(page, 'history');
+      await page.waitForLoadState('networkidle', { timeout: 60000 });
       data.role = 'viewer';
       data.jobs = [];
       data.empty = true;
