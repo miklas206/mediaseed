@@ -24,17 +24,25 @@ const origin='https://mediaseed.test';
         private:true,seeders:53,free:100,double:true,files:[{path:'<img src=bad>'+'a'.repeat(180),size:row.size}]}],size:row.size};
       page.on('pageerror',e=>failures.push(e.message));
       await page.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}};});
+      // A slow last script must not leave the cached first row without its actions.
+      let finishLoading;
+      const ready = new Promise(resolve => {finishLoading = resolve;});
+      let earlyLogin = false;
       await page.route('**/*',async r=>{
         const req=r.request(),url=new URL(req.url()),p=url.pathname;
         if (url.origin !== origin){failures.push('unexpected external request');return r.abort();}
         if(!p.startsWith('/api/')){
           const file=path.resolve(root,p==='/'?'index.html':p.replace(/^\/static\//,''));
           if(!file.startsWith(root+'/')||!fs.statSync(file,{throwIfNoEntry:false})?.isFile()) return r.fulfill({status:404});
+          if(p==='/static/recovery.js') await ready;
           return r.fulfill({path:file});
         }
         let data=[];
         if(req.method()!=='GET')writes.push(p);
-        if(p==='/api/auth/status')data={needsSetup:false};
+        if(p==='/api/auth/status'){
+          earlyLogin = !await page.evaluate(() => Boolean(window.MediaSeedRecovery));
+          data={needsSetup:false};
+        }
         if(p==='/api/auth/me')data={role:'administrator',language,csrf:'test',viewScope:'synthetic'};
         if(p==='/api/dashboard')data={runtime:{provider:'mediavpn',ready:true,downloadsEnabled:true,checkedAt:Date.now()/1000,
           country:'Denmark',publicIp:'192.0.2.3',forwardedPort:42123},torrents:[row],queue:{limit:8,active:1,waiting:0}};
@@ -68,8 +76,16 @@ const origin='https://mediaseed.test';
         }).map(n=>n.className+' '+n.textContent.slice(0,30)));
         assert.deepEqual(bad,[],width+'px '+selector+': '+JSON.stringify(bad));
       };
-      await page.goto(origin);
+      await page.goto(origin,{waitUntil:'commit'});
+      try {
+        await page.waitForFunction(() => typeof initializeLogin === 'function');
+        assert.equal(await page.evaluate(() => Boolean(window.MediaSeedRecovery)),false);
+      } finally {
+        finishLoading();
+      }
       await loc('#torrents .torrent').waitFor();
+      assert.equal(earlyLogin,false);
+      assert.equal(await loc('#torrents [data-recovery]').count(),1);
       await openFilters(page);
       await tap('.seed-list-options summary');
       await tap('#recovery-settings');
@@ -85,6 +101,27 @@ const origin='https://mediaseed.test';
       assert.deepEqual(cfg.trackers,['one']);
       assert(!cfg.sharePrivate);
       await tap('#torrents .torrent-menu summary');
+      const menu = loc('#torrents .torrent-menu[open]');
+      await page.waitForFunction(() => document.querySelector('.torrent-menu[open]')?.hasAttribute('data-upward'));
+      const panel = menu.locator('.torrent-menu-content');
+      const box = await panel.boundingBox();
+      assert(box.x >= 11 && box.x + box.width <= width - 11);
+      assert(await panel.locator('button').evaluateAll(nodes =>
+        nodes.filter(node => node.offsetHeight).every(node => node.offsetHeight >= 44)));
+      // Opening the menu can leave the pointer on the last pixel of an action.
+      const action = menu.locator('[data-recovery]');
+      await action.scrollIntoViewIfNeeded();
+      const bounds = await action.boundingBox();
+      await page.mouse.move(bounds.x + bounds.width / 2, Math.floor(bounds.y + bounds.height - 0.1));
+      const drift = await action.evaluate(async element => {
+        const tops = [];
+        for (let frame = 0; frame < 8; frame++) {
+          await new Promise(requestAnimationFrame);
+          tops.push(element.getBoundingClientRect().top);
+        }
+        return Math.max(...tops) - Math.min(...tops);
+      });
+      assert(drift < 0.25, 'Menu action moved under the pointer');
       await tap('[data-recovery]');
       for(const skip of [true,false]){
         await assertLayout('#recovery-sheet');
@@ -111,7 +148,10 @@ const origin='https://mediaseed.test';
       await tap('.recovery-stop');
       await loc('#recovery-sheet').waitFor({state:'hidden'});
       assert.equal(row.recovery.active,false);
+      // Advance the samples explicitly while testing the rolling 24-point window.
+      await page.waitForFunction(() => !refreshing);
       await page.evaluate(()=>{
+        refreshing = true;
         const at=Date.now();
         transferHistory=Array.from({length:23},(_,i)=>({at:at-(23-i)*5000,dl_info_speed:(12+Math.sin(i*.7)*4+i*.7+Math.sin(i*.2)*9)*2**20,up_info_speed:(8+Math.cos(i*.5)*3+Math.sin(i*.8)*2)*2**20}));
         transferHistory[9].gap=true;
@@ -139,6 +179,17 @@ const origin='https://mediaseed.test';
       assert.equal(await chart.getAttribute('aria-valuenow'),'0');
       await chart.press('ArrowRight');
       assert.equal(await chart.getAttribute('aria-valuenow'),'1');
+      const advance = () => page.evaluate(() => {
+        lastTorrentSample = Math.max(lastTorrentSample + 1, Date.now());
+        MediaSeedList.renderSummary();
+      });
+      const selected = await chart.getAttribute('aria-valuetext');
+      await advance();
+      assert.equal(await chart.getAttribute('aria-valuenow'),'0');
+      assert.equal(await chart.getAttribute('aria-valuetext'),selected);
+      await advance();
+      assert.equal(await chart.getAttribute('aria-valuenow'),'0');
+      assert.notEqual(await chart.getAttribute('aria-valuetext'),selected);
       await chart.tap({position:{x:165,y:80}});
       assert(Number(await chart.getAttribute('aria-valuenow'))>1);
       await page.waitForTimeout(500);
@@ -151,6 +202,7 @@ const origin='https://mediaseed.test';
       assert.match(await chart.getAttribute('aria-label'),/Upload/i);
       await assertSolidRate('#rate-sheet .history-line');
       await tap('#rate-sheet header button');
+      await page.evaluate(() => {refreshing = false;});
       assert.deepEqual(failures,[]);
       console.log(engine,language,width,'passed');
       await page.close();

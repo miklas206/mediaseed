@@ -271,7 +271,15 @@ globalThis.MediaSeedHistoryChart = (() => {
         const table=detailTable(t('History'),[['at',t('Time')],['value',t('Value')]],data.points.map((p,i)=>({at:when(p.at),value:multiple.length?multiple.map(series=>{const value=series.byTime.get(p.at)?.value;return series.label+': '+(value==null?'—':series.exact(value));}).join(' · '):p.value===null?t('Missing measurement'):exact(p.value)})));
         details.replaceChildren(summary,source,gapNote,table);tableSignature=nextTableSignature;
       }
-      select(wasSame&&(!options.live||figure.matches(':focus-within,:hover'))&&data.points.some(p=>p.at===selectedAt)?data.points.findIndex(p=>p.at===selectedAt):data.points.length-1);
+      let nextIndex = data.points.length - 1;
+      if (wasSame && selectedAt != null && (!options.live || figure.matches(':focus-within,:hover'))) {
+        const match = data.points.findIndex(point => point.at === selectedAt);
+        if (match >= 0) nextIndex = match;
+        // The oldest reading can expire between two arrow keys or touch events.
+        // Stay at that edge of the live window while it is being inspected.
+        else if (options.live && selectedAt < data.points[0]?.at) nextIndex = 0;
+      }
+      select(nextIndex);
       animation?.cancel();
       if(!options.live&&!reduced()&&!document.hidden&&!figure.closest('[hidden]')&&typeof series.animate==='function')animation=series.animate([{opacity:.35},{opacity:1}],{duration:320,easing:'ease-out'});
     }};

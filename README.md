@@ -1,5 +1,9 @@
 # MediaSeed
 
+## 0.1.71 · Stabile knapper
+
+Menuknapperne bliver på plads, når du rører ved kanten. Knapperne i en torrents handlingsmenu er mindst 44 px høje. “Find flere kilder” er også med, når listen indlæses hurtigere end menuen. Når den ældste måling udløber, bliver markøren i den ende af grafen, du undersøger.
+
 ## 0.1.70 · Mere plads på mobilen
 
 Logoet står først i topbjælken. Menuen bruger pladsen ved siden af logoet på brede skærme. Søgning, konvertering og upload har enklere underfaner, og tallene for overførsler står ved siden af hinanden, når der er plads.

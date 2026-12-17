@@ -1191,7 +1191,9 @@ async function initializeLogin() {
     if (!needsSetup) { try { const identity = await api('auth/me'); setLanguage(identity.language || 'en'); globalThis.MediaAppTheme.applyIdentity(identity); csrf = identity.csrf; appRole = identity.role || 'administrator'; await enterView(identity); showWorkspace(); } catch {} }
   } catch (error) { notify(error); }
 }
-void initializeLogin();
+// Build the first torrent rows only after all deferred menu providers have registered.
+// Unchanged rows reuse their actions on subsequent dashboard refreshes.
+document.addEventListener('DOMContentLoaded', initializeLogin, {once: true});
 
 const accountLanguage = document.querySelector('#account-language');
 if (accountLanguage) { accountLanguage.onchange = () => setLanguage(accountLanguage.value); setLanguage(accountLanguage.value || 'en'); }
