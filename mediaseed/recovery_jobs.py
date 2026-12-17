@@ -83,7 +83,7 @@ class RecoveryJobs(RecoverySearch):
                 blocked("Another extra source is active.")
             target = await self.current(review)
             table, states = await self.pieces(target)
-            if (table != review["layout"] or not any(v == 0 for v in states)
+            if (table != review["layout"] or all(v == 2 for v in states)
                     or "verifiedAt" in review and states.count(2) != review["verifiedAt"]):
                 blocked("The original was paused, changed or finished.")
             rows = await self.inventory()

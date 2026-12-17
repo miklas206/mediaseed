@@ -92,7 +92,7 @@ class Lab:
         self.worker = install_recovery(self.app, auth, *self.args)
 
     async def vpn(self):
-        return dict(downloadsEnabled=self.valid, vpn="verified", torrentCapabilities=["verified-exchange"])
+        return dict(downloadsEnabled=self.valid, vpn="verified", torrentCapabilities=["verified-exchange", "partial-exchange"])
 
     async def client(self, path, method="GET", payload=None, files=None):
         self.calls.append((path, method, payload))
@@ -534,4 +534,31 @@ def test_bytes_offered_to_client_are_rechecked_without_delay(lab):
         await lab.worker.tick()
         assert lab.mutations() == ["exchange", "exchange"]
         assert lab.worker.running["confirmed"] == 0
+    run(scenario)
+
+
+def test_only_partial_piece_left_can_resume_from_verified_donor(lab):
+    async def scenario():
+        lab.states[TARGET] = [2, 2, 2, 1]
+        lab.listing[TARGET].update(amount_left=8192, completed=SIZE-8192, progress=(SIZE-8192)/SIZE)
+        lab.listing[LOCAL] = row(LOCAL, 23)
+        assert not LAYOUT.overlap(lab.states[TARGET], [2, 2, 2, 1])
+        assert LAYOUT.overlap(lab.states[TARGET], lab.states[LOCAL]) == 16384
+        await lab.stalled()
+        assert lab.worker.running["source"] == LOCAL
+        lab.app.state.public_candidates.assert_not_awaited()
+        lab.result = {"status": "verified", "offered": 8192, "confirmed": 8192}
+        await lab.worker.tick()
+        assert lab.worker.snapshot(lab.listing[TARGET])["confirmed"] == 8192
+    run(scenario)
+
+
+def test_require_partial_exchange_capability_before_search(lab):
+    async def scenario():
+        lab.worker.vpn_status = AsyncMock(return_value=dict(downloadsEnabled=True, vpn="verified",
+                                                       torrentCapabilities=["verified-exchange"]))
+        with pytest.raises(HTTPException) as error:
+            await lab.worker.ready()
+        assert "Update MediaVPN" in error.value.detail
+        assert not lab.calls
     run(scenario)

@@ -29,7 +29,7 @@ class RecoverySearch:
         state = await self.vpn_status()
         if not state.get("downloadsEnabled") or state.get("vpn") != "verified":
             blocked("Connect a verified MediaVPN profile first.")
-        if "verified-exchange" not in state.get("torrentCapabilities", []):
+        if not {"verified-exchange", "partial-exchange"}.issubset(state.get("torrentCapabilities") or []):
             blocked("Update MediaVPN to use extra sources.")
 
     async def inventory(self, *hashes):
@@ -120,6 +120,9 @@ class RecoverySearch:
             if layout != review["layout"]:
                 continue
             gain = layout.overlap(states, available)
+            remaining = rows[target].get("amount_left")
+            if type(remaining) is int and remaining >= 0:
+                gain = min(gain, remaining)
             if gain > 0:
                 choices.append({"kind": "local", "hash": row["hash"], "name": row["name"][:300],
                                 "gain": gain, "existing": fingerprint(row), "source": "local",
@@ -218,7 +221,7 @@ class RecoverySearch:
         review["layout"] = proof
         if "verifiedAt" in review and states.count(2) != review["verifiedAt"]:
             blocked("The original was paused, changed or finished.")
-        if not any(v == 0 for v in states):
+        if all(v == 2 for v in states):
             return []
         local = await self.local_choices(review, rows, states)
         if local and review["automatic"]:

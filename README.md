@@ -1,5 +1,12 @@
 # MediaSeed
 
+## 0.1.64 · Hent resten af en afbrudt del
+
+Med MediaVPN 0.2.53 kan en ekstra kilde hjælpe, selv når alle manglende dele
+allerede er påbegyndt. qBittorrent vælger de blokke, der mangler. MediaSeed
+medregner kun leverede blokke i dele, som klienten har godkendt. Tallet for
+en mulig lokal kilde er en øvre grænse for den resterende mængde.
+
 ## 0.1.63 · Én søgning, ekstra kilder og interaktive grafer
 
 ### Søg og sammenlign
@@ -33,7 +40,7 @@ byte og stoppe en ekstra kilde. Administratoren finder **Ekstra kilder** under
   titler til offentlige søgetjenester. Private links og nøgler deles aldrig med dem.
 - MediaSeed kræver v1-metadata, alle filer valgt og en identisk rækkefølge af
   stykker med samme længder og hashes. Navne og størrelse alene er utilstrækkelige.
-  MediaVPN 0.2.52 eller nyere leverer funktionen. qBittorrent kontrollerer selv de
+  MediaVPN 0.2.53 eller nyere leverer funktionen. qBittorrent kontrollerer selv de
   modtagne stykker. Originalen forbliver i sin egen mappe og sin egen kø.
 - Der bruges højst én ekstra kilde ad gangen. En ny kilde får en separat mappe,
   og der skal være plads til en hel kopi ud over køen og lagerreserven.

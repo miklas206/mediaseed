@@ -88,7 +88,7 @@ class Layout:
     def overlap(self, target, donor):
         self.verify(target)
         self.verify(donor)
-        return sum(self.length(i) for i, v in enumerate(target) if v == 0 and donor[i] == 2)
+        return sum(self.length(i) for i, v in enumerate(target) if v in (0, 1) and donor[i] == 2)
 
 
 def layout(size, chunk, pieces):
