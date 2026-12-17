@@ -465,3 +465,19 @@
   #workspace .connection-route {grid-template-columns: minmax(0,1fr) .45fr minmax(0,1.3fr) .45fr minmax(0,1fr);gap:0}
   #workspace .connection-route .connection-node > span {overflow-wrap:anywhere}
 }
+#workspace .seed-flow-metrics button:is(.seed-rate-download,.seed-rate-upload) {
+  display:grid; justify-content:stretch; align-content:center; text-align:left; gap:3px;
+  min-height:44px; container-type:inline-size;
+}
+#workspace .seed-flow-metrics button:is(.seed-rate-download,.seed-rate-upload) small {
+  display:flex; align-items:center; line-height:1.4; font-weight:550;
+}
+#workspace .seed-flow-metrics button:is(.seed-rate-download,.seed-rate-upload) strong {
+  font-size:clamp(.95rem,1.35vw,1.16rem);
+}
+.rate-spark { display:inline-flex; margin-left:auto; padding-left:6px; color:var(--accent); }
+.seed-rate-upload .rate-spark { color:var(--healthy,#57d5a5); }
+.rate-spark svg { width:46px; height:16px; }
+.rate-spark path { fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; }
+@container (max-width:145px) { .rate-spark svg { width:32px; } }
+@container (max-width:122px) { .rate-spark { display:none; } }

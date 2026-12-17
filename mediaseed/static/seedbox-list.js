@@ -62,8 +62,8 @@
   nodes[2].querySelector('.route-icon').innerHTML = icon('<rect x="3" y="3" width="18" height="5" rx="2"/><rect x="3" y="10" width="18" height="5" rx="2"/><rect x="3" y="17" width="18" height="5" rx="2"/>');
   nodes[3].querySelector('.route-icon').innerHTML = icon('<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>');
   const metrics = element('div', undefined, 'seed-flow-metrics');
-  const down = element('div', undefined, 'seed-flow-metric seed-rate-download');
-  const up = element('div', undefined, 'seed-flow-metric seed-rate-upload');
+  const down = element('button', undefined, 'seed-flow-metric seed-rate-download');
+  const up = element('button', undefined, 'seed-flow-metric seed-rate-upload');
   const ratio = command('', () => document.querySelector('[data-view=trackers]').click());
   const storage = command('', () => document.querySelector('#storage').scrollIntoView({block:'center', behavior:'instant'}));
   ratio.className = 'seed-flow-metric'; storage.className = 'seed-flow-metric';
@@ -183,6 +183,7 @@
     fileButton.innerHTML = icon('<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>');
     fileButton.title = t('Files'); fileButton.setAttribute('aria-label', t('Files') + ': ' + row.name);
     item.querySelector('.actions').prepend(fileButton);
+    globalThis.MediaSeedRecovery?.label(item,row);
   }
 
   function quantity(text) {
@@ -193,13 +194,71 @@
     return value;
   }
 
+  const rateDialog = element('dialog'), rateChart = MediaSeedHistoryChart.mount();
+  const rateTop = element('header'), rateClose = element('button'), rateLabel = element('h2');
+  const rateStatus = element('p',undefined,'muted');
+  rateDialog.id='rate-sheet';
+  rateLabel.id='rate-title';
+  rateDialog.setAttribute('aria-labelledby',rateLabel.id);
+  rateClose.type='button';
+  rateClose.onclick=() => rateDialog.close();
+  rateTop.append(rateLabel,rateClose);
+  rateDialog.append(rateTop,rateChart.figure,rateStatus);
+  document.body.append(rateDialog);
+  let rateKey='dl_info_speed', interrupted=false;
+  const rateText=n=>Number.isFinite(n) ? trackerBytes(n) + '/s' : '—';
+  function paintRate() {
+    if (!rateDialog.open) return;
+    const label=t(rateKey==='dl_info_speed'?'Download':'Upload');
+    rateLabel.textContent=t('Transfer speed');
+    rateClose.textContent=t('Close');
+    rateStatus.textContent=t('Latest 24 measurements from this tab. The chart pauses when the client or VPN is unavailable.');
+    if (torrents.length===500) rateStatus.textContent+=t(' · Traffic for the 500 displayed torrents');
+    const samples=transferHistory.map(sample=>({at:sample.at/1000,stats:sample,gapBefore:sample.gap}));
+    rateChart.update(samples,rateKey,{
+      identity:'rates',label,interval:12,live:true,source:t('Live traffic'),
+      color:rateKey==='dl_info_speed'?'var(--accent)':'var(--healthy, #57d5a5)',rightAxis:true,
+      format:rateText,exact:rateText,when:at=>new Date(at*1000).toLocaleTimeString(locale()),
+    });
+  }
+  function rateButton(node, key, label, value, help) {
+    node.type='button';
+    node.setAttribute('aria-haspopup','dialog');
+    node.setAttribute('aria-label',t(help) + ' · ' + rateText(value));
+    node.title=t(help);
+    const heading=element('small',t(label));
+    const last=transferHistory.at(-1);
+    const start=transferHistory.findLastIndex(p=>p.gap || last.at-p.at>120000);
+    const line=transferHistory.slice(Math.max(start,0));
+    if (value!=null && line.length>1) {
+      const spark=element('span',undefined,'rate-spark');
+      const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+      svg.setAttribute('viewBox','0 0 46 16');svg.setAttribute('aria-hidden','true');
+      const maximum=Math.max(1,...line.map(row=>row[key]));
+      const span=Math.max(1,last.at-line[0].at);
+      const points=line.map(row=>({x:1+44*(row.at-line[0].at)/span,y:14-row[key]/maximum*12}));
+      path.setAttribute('d',MediaSeedHistoryChart.curve(points));
+      svg.append(path);spark.append(svg);heading.append(spark);
+    }
+    node.replaceChildren(heading,quantity(rateText(value)));
+    node.onclick=()=>{rateKey=key;rateDialog.showModal();paintRate();};
+  }
+
   function renderSummary() {
+    globalThis.MediaSeedRecovery?.refreshControls();
     const active = flow.dataset.active === 'true';
     const age = Date.now() - lastTorrentSample;
     const traffic = active && torrentSnapshotValid && age >= 0 && age < 30000 ? torrentTraffic() : null;
-    const format = value => typeof value === 'number' && Number.isFinite(value) ? trackerBytes(value) + '/s' : '—';
-    down.replaceChildren(element('small', t('Download')), quantity(format(traffic?.dl_info_speed)));
-    up.replaceChildren(element('small', t('Upload')), quantity(format(traffic?.up_info_speed)));
+    const last=transferHistory.at(-1);
+    if (!traffic) interrupted=true;
+    else if (!last || last.at!==lastTorrentSample) {
+      transferHistory.push({...traffic,at:lastTorrentSample,gap:interrupted || !!last && lastTorrentSample-last.at>18000});
+      transferHistory=transferHistory.slice(-24);
+      interrupted=false;
+    }
+    rateButton(down,'dl_info_speed','Download',traffic?.dl_info_speed,'Show download speed');
+    rateButton(up,'up_info_speed','Upload',traffic?.up_info_speed,'Show upload speed');
+    paintRate();
     const account = appRole === 'viewer' ? null : (globalThis.MediaSeedTrackerRows || []).find(row => row.status === 'ok' && row.stats);
     ratio.replaceChildren(element('small', t('Ratio')), element('strong', trackerNumber(account?.stats?.ratio)));
     ratio.hidden = appRole === 'viewer'; ratio.title = account ? account.name + ' · ' + t('Tracker account totals') : t('Account data unavailable');

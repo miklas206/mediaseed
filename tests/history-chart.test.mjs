@@ -66,3 +66,25 @@ test('changed observations remove stair steps without joining missing periods or
  const long=model(Array.from({length:100},(_,i)=>sample(900+i*900,i)),'ratio',900,600,{left:8,right:100},{changes:true});
  assert.equal(long.points.length,60);assert.equal(long.points[0].value,40);
 });
+
+test('the chart reports net movement only across a continuous observation window',()=>{
+ const {movement}=context.MediaSeedHistoryChart;
+ assert.equal(movement(model([sample(900,1),sample(1800,0)],'ratio')),-1);
+ assert.equal(movement(model([sample(900,1),sample(1800,1)],'uploaded')),0);
+ for(const rows of [[],[sample(900,1)],[sample(900,null),sample(1800,1)],
+  [sample(900,5),sample(1800,2)],[sample(900,1),sample(3600,3)]]){
+  assert.equal(movement(model(rows,'uploaded')),null);
+ }
+ const series=model([sample(900,1),sample(1800,2),sample(3600,3),sample(4500,4)],'uploaded');
+ assert.equal((series.area.match(/Z/g)||[]).length,2);
+ assert.equal((series.path.match(/M/g)||[]).length,2);
+});
+
+test('multi-series readouts retain exact observations at a common time, never interpolations',()=>{
+ const rows=[sample(900,1),sample(1800,1),sample(2700,2),sample(3600,null)];
+ const both=model(rows,'ratio',900,860,{left:12,right:12},{changes:true,times:new Set([900,1800,2100,2700,3600]),height:216});
+ assert.deepEqual(Array.from(both.points,p=>[p.at,p.value]),[[900,1],[1800,1],[2700,2],[3600,null]]);
+ assert.equal(both.height,216);
+ assert.ok(both.area.endsWith(',190 Z'));
+ assert.equal(context.MediaSeedHistoryChart.movement(both),null);
+});

@@ -263,6 +263,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
         for worker in workers:
             with suppress(asyncio.CancelledError):
                 await worker
+        await app.state.recovery.close()
         if hasattr(app.state,"tracker_reads"):
             await app.state.tracker_reads.close()
         await app.state.subtitles.close()
@@ -403,7 +404,8 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
         if method == "POST" and conversion_manager is not None:
             conversion_manager.guard(path, payload)
         if method == "POST" and move_manager is not None:
-            move_manager.guard(path, payload)
+            move_manager.guard(path, ({"hashes": payload["target"] + "|" + payload["source"]}
+                                       if path == "/api/v2/torrents/exchange" else payload))
         if path == "/api/v2/torrents/add" and method == "POST":
             destination = (payload or {}).get("savepath", "/downloads")
             if (payload or {}).get("skip_checking") == "true":
@@ -452,7 +454,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     @app.get("/healthz")
     def health():
-        return {"status": "healthy", "version": "0.1.62"}
+        return {"status": "healthy", "version": "0.1.63"}
 
     @app.get("/api/auth/status")
     async def status(request: Request):
@@ -573,6 +575,8 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
                 identifier = str(row.get("hash", ""))
                 if identifier in native_moves:
                     public["nativeMove"] = native_moves[identifier]
+                if extra := app.state.recovery.snapshot(row):
+                    public["recovery"] = extra
                 sample = swarm_samples.get(identifier.lower())
                 if sample is not None:
                     public["swarm"] = sample

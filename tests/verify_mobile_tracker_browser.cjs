@@ -36,7 +36,7 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
     else if(p==='/api/dashboard')data={runtime:{ready:true,downloadsEnabled:vpn},torrents:[],queue:{active:0,waiting:0}};
     else if(p==='/api/storage')data={defaultLocation:'local',locations:['local','movies'].map(id=>({id,label:id,available:true,writable:true,totalBytes:1e12,freeBytes:1e12}))};
     else if(p==='/api/storage/folders')data={folders:url.searchParams.get('folder')?[]:[{name:'Genre',writable:true}],writable:true};
-    else if(p==='/api/trackers')data=[{id:'synthetic',name:'Synthetic tracker'}];
+    else if(['/api/trackers','/api/search-accounts'].includes(p))data=[{id:'synthetic',name:'Synthetic tracker'}];
     else if(p.endsWith('/search'))data={results:[{id:'12',name:'Synthetic legal torrent',size:1024,seeders:1,leechers:0},{id:'13',name:'Archive',size:4096,seeders:0,leechers:2}]};
     else if(p==='/api/trackers/synthetic/torrents/12/files')data={files:[{path:'Test/Clip.mkv',size:1024}],fileCount:1};
     else if(p==='/api/trackers/synthetic/torrents/12/prepare'){
@@ -54,34 +54,30 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
    });
    await page.goto(base+'/static/index.html');await page.locator('#workspace').waitFor({state:'visible'});
    await page.locator('[data-view=torrent-search]').click();
-   await page.locator('#torrent-search #tracker-search').waitFor({state:'visible'});
-   await page.locator('#tracker-account').selectOption('synthetic');
-   await page.locator('#tracker-search [name=query]').fill('Synthetic');
-   await page.locator('#tracker-search-submit').click();
-   const download=page.locator('#tracker-results').getByRole('button',{name:'Download',exact:true});await download.waitFor();
-   assert.equal(await page.locator('#tracker-search [name=ratio]').count(),0);
-   assert.equal(await page.locator('#tracker-results article').count(),1);
-   const filterButton=page.locator('#tracker-filter-toggle');
-   const compact=await filterButton.isVisible();
-   if(compact){
-    assert.equal(await page.locator('#tracker-search-min').isVisible(),false);
-    assert.match(await filterButton.textContent(), /Min. 1/);
-    await filterButton.click();
-   }
-   await page.locator('#tracker-search-min').fill('0');
-   await page.locator('#tracker-search-sort').selectOption('size');
-   assert.equal(await page.locator('#tracker-results article h2').first().textContent(),'Archive');
-   if(compact){
-    assert.match(await filterButton.textContent(), /Filstørrelse ↓ · Min. 0/);
-    await page.locator('#tracker-search-min').press('Escape');
-    assert.equal(await filterButton.getAttribute('aria-expanded'),'false');
-    assert.ok(await filterButton.evaluate(n=>document.activeElement===n));
-    await filterButton.click();
-   }
-   await page.locator('#tracker-search-min').fill('1');
-   if(compact)await filterButton.click();
-   await page.locator('#tracker-results summary').click();
-   await page.locator('#tracker-results .result-file-list').getByText('Test/Clip.mkv').waitFor();
+   await page.locator('.search-scope label').nth(1).click();
+   await page.locator('#public-search-form [name=query]').fill('Synthetic');
+   await page.locator('#public-search-form button').click();
+   const download=page.locator('.tracker-search-result [data-search-add]');await download.waitFor();
+   assert.equal(await page.locator('#public-search-form [name=ratio]').count(),0);
+   assert.equal(await page.locator('.tracker-search-result').count(),1);
+   const filterButton=page.locator('#native-filter-toggle');
+   assert.equal(await page.locator('#native-search-min').isVisible(),false);
+   await filterButton.click();
+   assert.equal(await page.locator('#native-search-min').inputValue(),'1');
+   await page.locator('#native-search-min').fill('0');
+   await page.locator('#native-search-sort').selectOption('size');
+   await page.locator('#apply-search-filters').click();
+   assert.equal(await page.locator('.tracker-search-result h2').first().textContent(),'Archive');
+   assert.match(await page.locator('#search-order').textContent(),/Filstørrelse/);
+   assert.match(await page.locator('#active-search-filters').textContent(),/Min. 0/);
+   await filterButton.click();
+   await page.locator('#native-search-min').press('Escape');
+   assert.ok(await filterButton.evaluate(n=>document.activeElement===n));
+   await filterButton.click();
+   await page.locator('#native-search-min').fill('1');
+   await page.locator('#apply-search-filters').click();
+   await page.locator('.tracker-search-result summary').click();
+   await page.locator('.tracker-search-result .result-file-list').getByText('Test/Clip.mkv').waitFor();
    assert.equal(writes.length,0);
    await download.click();await page.locator('#add-torrent').waitFor({state:'visible'});
    assert.equal(await page.locator('#file-name').innerText(),'Synthetic.legal.release.torrent');

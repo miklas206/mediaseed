@@ -13,6 +13,8 @@ async function enterView(identity) {
   if (signedInScope !== identity.viewScope) {
     if (signedInScope) {
       torrentListRequest++;
+      globalThis.MediaSeedSearch?.clear();
+      globalThis.MediaSeedTrackerRows = [];
       torrents = [];
       torrentSnapshotValid = false;
       pendingRemovals.clear();
@@ -295,13 +297,6 @@ function applyTorrentSnapshot(rows, request) {
     lastTorrentSample = Date.now();
     torrents = rows;
     globalThis.MediaSeedView?.beforeRows();
-    const sample = torrentTraffic();
-    if (sample) transferHistory.push(sample);
-    transferHistory = transferHistory.slice(-24);
-    for (const [id, key] of [['seed-download-chart', 'dl_info_speed'], ['seed-upload-chart', 'up_info_speed']]) {
-      const path = document.querySelector('#' + id);
-      if (path) { const maximum = Math.max(1, ...transferHistory.map(point => point[key])); path.setAttribute('d', transferHistory.length < 2 ? '' : transferHistory.map((point,index) => `${index ? 'L' : 'M'}${(index/(transferHistory.length-1)*90).toFixed(1)},${(28-point[key]/maximum*24).toFixed(1)}`).join(' ')); }
-    }
     for (const [hash, removal] of pendingRemovals) if (removal.confirmed && !torrents.some(row => row.hash === hash)) pendingRemovals.delete(hash);
     renderTorrents();
     globalThis.MediaSeedView?.afterRows();
@@ -674,7 +669,7 @@ function trackerCard(row) {
   return card;
 }
 function renderTrackerOverview(rows) {
-  globalThis.MediaSeedTrackerRows = rows; globalThis.MediaSeedWorkspace?.render();
+  globalThis.MediaSeedTrackerRows = rows; globalThis.MediaSeedSearch?.setAccounts(rows); globalThis.MediaSeedWorkspace?.render();
   if (torrentSnapshotValid) renderTorrents();
   richTrackerSummary(rows);
   globalThis.MediaSeedIntelligence?.refreshIfVisible();
@@ -797,10 +792,6 @@ async function loadSources(kind) {
   }
   if (kind === 'trackers') {
     renderTrackerOverview(rows);
-    const select = document.querySelector('#tracker-account'); const previous = select.value; select.replaceChildren(element('option', t("Choose account"))); select.firstChild.value = '';
-    for (const row of rows) { const option = element('option', row.name); option.value = row.id; select.append(option); }
-    select.value = rows.some(row => row.id === previous) ? previous : rows.length === 1 ? rows[0].id : '';
-    document.querySelector('#tracker-search-submit').disabled = !rows.length;
   }
   for (const row of rows) {
     const item = kind === 'trackers' ? (globalThis.MediaSeedIntelligence?.manageCard(row)||trackerCard(row)) : element('article', undefined, 'source-row feed-card'); item.dataset.sourceId = row.id;
@@ -842,10 +833,8 @@ async function pollSources(kind) {
   pending.add(kind);
   try { await loadSources(kind); } finally { pending.delete(kind); }
 }
-let trackerSearchGeneration = 0;
-document.querySelector('#tracker-account').onchange = () => { trackerSearchGeneration++; document.querySelector('#tracker-results').replaceChildren(); document.querySelector('#tracker-search-status').textContent = ''; };
 let preparingTrackerDownload = false;
-async function openTrackerDownload(account, row) {
+async function openTrackerDownload(account, row, active = () => true) {
   if (appRole === 'viewer') throw new Error(t('Read-only app access'));
   if (preparingTrackerDownload) throw new Error(t('Wait for the selected torrent to load.'));
   const checkDialog = () => {
@@ -854,13 +843,15 @@ async function openTrackerDownload(account, row) {
   checkDialog();
   preparingTrackerDownload = true;
   try {
-    const prepared = await api(`trackers/${encodeURIComponent(account)}/torrents/${encodeURIComponent(row.id)}/prepare`, {});
+    const suffix = row.proof ? '?proof=' + encodeURIComponent(row.proof) : '';
+    const prepared = await api('trackers/' + encodeURIComponent(account) + '/torrents/' + encodeURIComponent(row.id) + '/prepare' + suffix, {});
     if (typeof prepared.base64 !== 'string' || prepared.base64.length > 5592408 || typeof prepared.name !== 'string' || !prepared.name.toLowerCase().endsWith('.torrent')) throw new Error(t('Choose a torrent file'));
     let data;
     try { data = Uint8Array.from(atob(prepared.base64), value => value.charCodeAt(0)); }
     catch { throw new Error(t('Choose a torrent file')); }
     if (!data.length || data.length > 4 * 1024 * 1024 || data[0] !== 100 || data[data.length - 1] !== 101) throw new Error(t('Choose a torrent file'));
     checkDialog();
+    if (!active()) return;
     const file = new File([data], prepared.name, {type:'application/x-bittorrent', lastModified:0});
     retryAddDraft = false;
     openAdd();
@@ -869,39 +860,6 @@ async function openTrackerDownload(account, row) {
     selectTorrentFiles([file]);
   } finally { preparingTrackerDownload = false; }
 }
-document.querySelector('#tracker-search').onsubmit = async event => {
-  event.preventDefault(); const form = event.target; const account = form.elements.namedItem('account').value; if (!account) return;
-  const generation = ++trackerSearchGeneration; const button = document.querySelector('#tracker-search-submit'); const target = document.querySelector('#tracker-results'); const status = document.querySelector('#tracker-search-status'); button.disabled = true; target.replaceChildren(); status.textContent = t("Searching…");
-  try {
-    const parameters=new URLSearchParams({query:form.elements.namedItem('query').value});
-    for(const key of ['free','double','featured','availability']){const control=form.elements.namedItem(key);if(control&&control.value!=='')parameters.set(key,control.value);}
-    const response = await api(`trackers/${encodeURIComponent(account)}/search?${parameters}`);
-    if (generation !== trackerSearchGeneration) return;
-    function renderMatches() {
-      if (generation !== trackerSearchGeneration) return;
-      target.replaceChildren();
-      const matches = globalThis.MediaSeedSearch?.trackerRows(response.results) ?? response.results;
-      status.textContent = matches.length ? t("{0} results · Choose Download to select a folder and settings.", {0: matches.length}) :
-        response.results.length ? t("No matches at this minimum. Use 0 to show all.") : t("No results");
-      for (const row of matches) {
-        const item = element('article', undefined, 'source-row'); item.append(element('h2', row.name), element('p', t("{0} · Seeders {1} · Leechers {2}", {0: row.size === null ? t("Unknown size") : bytes(row.size), 1: row.seeders ?? '?', 2: row.leechers ?? '?'}), 'muted'));
-        item.append(element('p',[row.category,row.resolution,row.release_year,row.freeleech>0?`${row.freeleech}% Freeleech`:null,row.double_upload?t('Double upload'):null].filter(Boolean).join(' · '),'muted'));
-        const actions = element('div', undefined, 'actions'); const add = command(t("Download"), async () => {
-          add.textContent = t('Preparing torrent…');
-          try { await openTrackerDownload(account, row); }
-          finally { add.textContent = t('Download'); }
-        });
-        actions.append(add); item.append(actions);
-        globalThis.MediaSeedSearch?.trackerPreview(item, account, row);
-        target.append(item);
-      }
-    }
-    const filters = document.querySelector('#tracker-result-filters');
-    if (filters) filters.oninput = renderMatches;
-    renderMatches();
-  } catch (error) { if (generation === trackerSearchGeneration) { status.textContent = ''; notify(error); } }
-  finally { button.disabled = document.querySelector('#tracker-account').options.length === 1; }
-};
 const trackerForm=document.querySelector('#tracker-form');
 document.querySelector('#tracker-form [name=provider]').addEventListener('change',()=>{
   trackerForm.elements.namedItem('base_url').value=trackerForm.elements.namedItem('provider').value==='nordicbytes'?'https://nordicbytes.org':'';
@@ -1216,7 +1174,7 @@ addForm.onsubmit = async event => {
 };
 document.querySelector('#logout').onclick = async () => { try { await api('auth/logout', {}); globalThis.MediaSeedView?.discard(); location.reload(); } catch (error) { notify(error); } };
 setInterval(() => { if (!document.hidden && document.body.classList.contains('signed-in')) { if (!document.querySelector('#vpn').hidden) refreshVpn().catch(() => {}); if (!document.querySelector('#feeds').hidden) pollSources('feeds').catch(() => {}); refresh(); } }, 5000);
-setInterval(() => { if (!document.hidden && document.body.classList.contains('signed-in')) { if (!document.querySelector('#trackers').hidden) pollSources('trackers').catch(() => {}); else if (!document.querySelector('#downloads').hidden) void refreshTrackerOverview(); } }, 60000);
+setInterval(() => { if (!document.hidden && document.body.classList.contains('signed-in')) { if (!document.querySelector('#trackers').hidden) pollSources('trackers').catch(() => {}); else if (!document.querySelector('#downloads').hidden || !document.querySelector('#torrent-search').hidden) void refreshTrackerOverview(); } }, 60000);
 async function initializeLogin() {
   try {
     const status = await api('auth/status'); needsSetup = status.needsSetup;

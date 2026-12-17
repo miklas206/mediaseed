@@ -56,9 +56,6 @@
 .torrent .actions button { min-height: 30px; padding: 5px 8px; font-size: 10px; }
 .torrent .torrent-cover { width: 34px; height: 50px; grid-column: 1; grid-row: 1 / span 2; float: none; display: none; }
 .torrent .tracker-credit { grid-column: 1 / -1; }
-#trackers .tracker-search-card { margin-bottom: 20px; }
-#tracker-search { display: grid; grid-template-columns: 1fr 1.5fr .6fr auto; align-items: end; margin: 0; gap: 14px; }
-#tracker-search .actions { grid-column: auto; }
 #tracker-form { grid-template-columns: 1fr 1fr; }
 #tracker-list .source-row:first-child { margin-top: 0; }
 #vpn .vpn-verification dl { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 0 16px; margin: 0; }
@@ -85,7 +82,6 @@ button.primary { color: var(--accent-contrast); }
   .workspace-columns { grid-template-columns: minmax(0,1fr); }
   .workspace-card { padding: 18px; }
   .toolbar { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  #tracker-search { grid-template-columns: minmax(0,1fr); }
   #tracker-form { grid-template-columns: minmax(0,1fr); }
   #workspace > nav:not(.app-navigation) { gap: 3px; }
   #workspace > nav:not(.app-navigation) button { padding: 9px; font-size: 12px; gap: 6px; }

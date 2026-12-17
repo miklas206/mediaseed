@@ -32,7 +32,7 @@ test('source polling coalesces slow requests and rejects responses superseded by
   const target={replaceChildren(){paints++;},append(){}};
   const context=vm.createContext({api:()=>new Promise(resolve=>pending.push(resolve)),document:{querySelector:s=>s==='#feed-preview'?null:target},
     preserveListInteraction:()=>()=>{},element:()=>({}),t:s=>s});
-  vm.runInContext(source.slice(source.indexOf('async function loadSources('), source.indexOf('let trackerSearchGeneration')),context);
+  vm.runInContext(source.slice(source.indexOf('async function loadSources('), source.indexOf('async function openTrackerDownload(')),context);
   const first=context.pollSources('feeds');
   await context.pollSources('feeds');assert.equal(pending.length,1);
   const manual=context.loadSources('feeds');assert.equal(pending.length,2);

@@ -1,0 +1,146 @@
+// Real app, intercepted requests only. No external servers, trackers or torrent clients.
+const {chromium,webkit} = require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path');
+const root = path.resolve(__dirname,'../mediaseed/static');
+const origin = 'https://mediaseed.test';
+const name = 'Sintel (2010) · 1080p WEB-DL';
+(async () => {
+  const engine = process.env.BROWSER || 'chromium';
+  const browser = engine === 'webkit' ? await webkit.launch({headless:true}) : await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,args:['--no-sandbox']});
+  try {
+    for (const width of (process.env.WIDTHS || '390 1440 320 768').split(' ').map(Number)) {
+      const language = process.env.LANGUAGE || 'da';
+      const page = await browser.newPage({viewport:{width,height:width < 760 ? 844 : 960},isMobile:width < 760,hasTouch:true});
+      const errors = [], sent = [], measured = [];
+      const now = Date.now()/1000;
+      const accounts = [{id:'a',name:'NordicBytes',status:'ok',checkedAt:now,provider:'nordicbytes',globalEvents:[],stats:{uploaded:200*2**30,downloaded:100*2**30,ratio:2}},
+        {id:'b',name:'FjordFilm',provider:'unit3d',status:'ok',checkedAt:now,globalEvents:[],stats:{uploaded:50*2**30,downloaded:20*2**30}}];
+      let fail = true;
+      page.setDefaultTimeout(7500);
+      page.on('pageerror',e=>errors.push(String(e)));
+      await page.addInitScript(()=>{window.EventSource=class extends EventTarget{close(){}};});
+      await page.route('**/*',async r => {
+        const req=r.request(),url=new URL(req.url()),p=url.pathname;
+        if (url.origin !== origin) {errors.push('Unexpected request outside the app'); return r.abort();}
+        if (!p.startsWith('/api/')) {
+          const file=path.resolve(root,p==='/'?'index.html':p.replace(/^\/static\//,''));
+          if (!file.startsWith(root+'/')||!fs.statSync(file,{throwIfNoEntry:false})?.isFile()) return r.fulfill({status:404});
+          return r.fulfill({path:file});
+        }
+        let data=[];
+        if (p==='/api/auth/status') data={needsSetup:false};
+        if (p==='/api/auth/me') data={username:'test',role:'administrator',language,csrf:'test',viewScope:'synthetic'};
+        if (p==='/api/dashboard') data={runtime:{ready:true,downloadsEnabled:false},torrents:[],queue:{}};
+        if (p==='/api/storage') data={locations:[]};
+        if (p==='/api/activity') data={entries:[]};
+        if (p==='/api/trackers'||p==='/api/search-accounts') data=accounts;
+        if (p==='/api/search/plugins') data={plugins:[{name:'public1',fullName:'Open Movies',enabled:true}]};
+        if (p==='/api/search') {
+          sent.push(req.postDataJSON().query);
+          data={token:'c'.repeat(32)};
+        }
+        if (p.endsWith('/measure')) {
+          const {indexes}=req.postDataJSON();
+          measured.push(...indexes);
+          data={observations:indexes.map(index=>({key:'d'.repeat(64),index,status:'seeder',seeds:1,percent:100,durationMs:122,checkedAt:now,
+            files:[{path:'Sintel.mkv',size:2**33}],fileCount:1}))};
+        }
+        if (p==='/api/search/'+'c'.repeat(32)) {
+          const start=Number(url.searchParams.get('offset'));
+          const entries=Array.from({length:53},(_,index)=>({index,key:'d'.repeat(64),canMeasure:true,
+            name:index===0?name:'Sintel · Archive · '+index,source:'Open Movies',seeders:index===0?94:54-index,leechers:2,size:2**33-index}));
+          const sort=url.searchParams.get('sort'),sign=url.searchParams.get('direction')==='asc'?1:-1;
+          entries.sort((a,b)=>(a[sort]-b[sort])*sign);
+          data={results:entries.slice(start,start+50),total:53,unfiltered:53,automatic:true,status:'Stopped'};
+        }
+        if (p.startsWith('/api/trackers/') && p.endsWith('/search')) {
+          const account=p.split('/')[3], keyword=url.searchParams.get('query');
+          sent.push(account+'@'+keyword);
+          if (account==='b'&&fail) return r.fulfill({status:503,json:{detail:'Tracker unavailable or invalid response'}});
+          if (keyword==='slow') await new Promise(resolve=>setTimeout(resolve,300));
+          const results=account==='a'?
+            [{id:'12',name:'Sintel (2010) · 2160p BluRay',size:9040906813,seeders:128,leechers:4,freeleech:100,double_upload:true,featured:true},
+              {id:'13',name:'Sintel (2010) · 720p',size:4096,seeders:0,leechers:1,freeleech:0}]
+            :[{id:'12',name,size:2**33,seeders:76,leechers:2,freeleech:50,internal:true,refundable:true},
+              {id:'14',name:'Sintel · '+keyword+' · <img src=bad> '+ 'long'.repeat(40),size:9100,seeders:66,leechers:1,freeleech:null}];
+          data={results:results.filter(x=>!url.searchParams.has('free')||x.freeleech===Number(url.searchParams.get('free'))),checkedAt:now};
+        }
+        if (p.endsWith('/files')) data={files:[{path:'Sintel/Film.mkv',size:2**33},{path:'Sintel/da.srt',size:13000}],fileCount:2};
+        if (p.endsWith('/prepare') || p.endsWith('/add')) errors.push('Unexpected add action');
+        await r.fulfill({json:data});
+      });
+      const locator = s=>page.locator(s);
+      async function screenshot(id) {
+        if (process.env.TEST_PICTURES && [390,1440,320].includes(width)) {
+          await page.screenshot({animations:'disabled',path:path.join(process.env.TEST_PICTURES,engine+'-'+language+'-'+id+'-'+width+'.png')});
+        }
+      }
+      await page.goto(origin+'/');
+      await locator('[data-view="torrent-search"]').click();
+      assert.equal(await locator('#torrent-search form').count(),1);
+      assert.ok(await locator('#public-search-form input[value=all]').isChecked());
+      const query=locator('input[name=query]'), submit=locator('#public-search-form button');
+      await query.fill('Sintel');
+      await submit.click();
+      await locator('#source-progress.has-errors').waitFor();
+      await locator('.tracker-search-result').first().waitFor();
+      await locator('.public-search-result').first().waitFor();
+      assert.equal(await locator('.search-hit').count(),50);
+      await locator('#source-progress summary').click();
+      fail=false;
+      await locator('#search-source-list button').click();
+      await locator('.result-compare').first().waitFor();
+      assert.equal(sent.filter(s=>s==='a@Sintel').length,1);
+      assert.equal(sent.filter(s=>s==='b@Sintel').length,2);
+      assert.equal(sent.filter(s=>s==='Sintel').length,1);
+      await locator('#source-progress summary').click();
+      await locator('.search-measurement[data-observation="seeder"]').first().waitFor();
+      const names=await locator('.search-hit').evaluateAll(nodes=>nodes.slice(0,4).map(n=>n.dataset.index));
+      assert.deepEqual(names,['a:12','0','b:12','b:14']);
+      assert.equal(await locator('.search-hit img').count(),0);
+      assert.ok(measured.length && measured.every(Number.isInteger));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Document overflow');
+      await screenshot('search');
+      await locator('.result-compare').first().click();
+      assert.equal(await locator('#search-sheet .source-choice').count(),2);
+      assert.match(await locator('.result-cost strong').textContent(),/4 GiB/);
+      assert.equal(await locator('#search-sheet [data-search-add]').count(),2);
+      await screenshot('compare');
+      await locator('.search-close').click();
+      await locator('#native-search-next').click();
+      await page.waitForFunction(()=>document.querySelectorAll('.search-hit').length===6);
+      assert.equal(await locator('.search-hit').first().getAttribute('data-index'),'47');
+      await locator('#native-search-previous').click();
+      await locator('.tracker-search-result summary').first().click();
+      await locator('.result-file-list').first().waitFor();
+      await locator('#search-free').click();
+      await page.waitForFunction(()=>document.querySelectorAll('.search-hit').length===1);
+      assert.equal(await locator('.search-hit').first().getAttribute('data-index'),'a:12');
+      await locator('#search-free').click();
+      await locator('.result-compare').first().waitFor();
+      await locator('#native-filter-toggle').click();
+      await screenshot('filters');
+      await locator('#native-search-min').fill('0');
+      await locator('#native-search-sort').selectOption('size');
+      await locator('#native-search-direction').selectOption('asc');
+      await locator('#apply-search-filters').click();
+      await page.waitForFunction(()=>document.querySelector('.search-hit')?.dataset.index==='a:13');
+      await locator('.search-scope label').nth(1).click();
+      const publicCount=sent.filter(s=>!s.includes('@')).length;
+      await query.fill('slow');await submit.click();
+      await page.waitForFunction(()=>document.querySelector('#source-progress summary')?.textContent.length>0);
+      await query.fill('recent');await submit.click();
+      await locator('.tracker-search-result').first().waitFor();
+      await page.waitForTimeout(420);
+      assert.match(await locator('#public-search-results').textContent(),/recent/);
+      assert.doesNotMatch(await locator('#public-search-results').textContent(),/slow/);
+      await locator('.search-scope label').last().click();
+      assert.equal(sent.filter(s=>!s.includes('@')).length,publicCount);
+      assert(!await page.evaluate(()=>JSON.stringify(localStorage).includes('recent')));
+      assert.deepEqual(errors,[]);
+      console.log('PASS',engine,width,language,'combined filters paging retry privacy compare');
+      await page.close();
+    }
+  } finally {await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

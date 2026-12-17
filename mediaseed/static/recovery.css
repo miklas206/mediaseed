@@ -1,0 +1,64 @@
+/* Keep routine controls in the existing torrent menu. */
+#workspace .seed-identity .recovery-note {
+  display:block; font-size:.75rem; line-height:1.45; color:var(--accent); overflow-wrap:anywhere; max-width:100%;
+}
+#workspace #downloads .seed-list-option-fields #recovery-settings { min-height:44px; margin:0; }
+#recovery-sheet {
+  width:min(34rem,calc(100vw - 28px)); max-width:none; padding:0; border-radius:18px;
+  max-height:calc(100dvh - 40px); overflow:hidden; background:var(--surface);
+  color:var(--text); border:1px solid var(--line); box-shadow:0 18px 78px #0005;
+}
+#recovery-sheet[open] { display:grid; grid-template-rows:auto minmax(0,1fr); }
+#recovery-sheet::backdrop { background:#020812a6; backdrop-filter:blur(4px); }
+#recovery-sheet header {
+  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  padding:15px 20px; border-bottom:1px solid var(--line); min-width:0;
+}
+#recovery-sheet h2,#recovery-sheet h3,#recovery-sheet p { margin:0; }
+#recovery-sheet h2 { font-size:1.1rem; letter-spacing:-.02em; }
+#recovery-sheet h3 { font-size:.95rem; padding-top:6px; }
+#recovery-sheet .recovery-content {
+  display:grid; align-content:start; grid-template-columns:minmax(0,1fr); gap:16px 0; overflow-y:auto;
+  overscroll-behavior:contain; scroll-padding-block:20px; padding:20px; line-height:1.5; font-size:.91rem;
+}
+#recovery-sheet :is(p,small,strong,li,h2) { white-space:normal; overflow-wrap:anywhere; }
+#recovery-sheet :is(button,summary) {
+  min-height:44px; padding:10px 14px; white-space:normal; overflow-wrap:anywhere; line-height:1.35;
+}
+#recovery-sheet summary { padding-inline:4px; cursor:pointer; color:var(--accent); }
+#recovery-sheet .recovery-flag {
+  min-height:44px; margin:0; display:grid; grid-template-columns:22px minmax(0,1fr); align-items:start;
+  gap:14px; font-size:inherit; border-bottom:1px solid var(--line); padding:4px 2px 14px; cursor:pointer;
+}
+#recovery-sheet .recovery-flag input { width:20px; height:20px; min-height:0; margin:2px; padding:0; accent-color:var(--accent); }
+#recovery-sheet .recovery-flag span { display:grid; gap:6px; }
+#recovery-sheet .recovery-flag small { font-size:.82rem; color:var(--muted); line-height:1.5; }
+#recovery-sheet .recovery-actions { display:flex; flex-wrap:wrap; gap:14px; justify-content:flex-end; padding-block:4px; }
+#recovery-sheet .recovery-actions button { flex:1 0 auto; max-width:100%; }
+#recovery-sheet :is(.recovery-choice,.recovery-ledger) {
+  display:grid; gap:12px; grid-template-columns:minmax(0,1fr); border-radius:13px;
+  padding:16px; background:color-mix(in srgb, var(--accent) 4%, var(--surface)); border:1px solid var(--line);
+}
+#recovery-sheet :is(.recovery-state,.recovery-source) { color:var(--accent); font-weight:650; }
+#recovery-sheet .recovery-source { font-size:.8rem; }
+#recovery-sheet :is(.recovery-error,.recovery-stop) { color:var(--danger); }
+#recovery-sheet .recovery-error { padding:12px; border:1px solid currentColor; border-radius:12px; }
+#recovery-sheet .recovery-state.pulse { display:flex; gap:10px; align-items:center; }
+#recovery-sheet .recovery-state.pulse:before {
+  content:""; width:9px; height:9px; border-radius:50%; background:currentColor; flex-shrink:0;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #recovery-sheet .recovery-state.pulse:before { animation:seed-check 1.4s ease-in-out infinite alternate; }
+  @keyframes seed-check { from{opacity:.42;transform:scale(.85)}to{opacity:1;transform:scale(1.12)} }
+}
+@media(max-width:440px) {
+  #recovery-sheet .recovery-content { padding:16px; }
+  #recovery-sheet header { padding:12px 16px; }
+  #recovery-sheet .recovery-choice { padding:14px; }
+  #recovery-sheet .recovery-actions button { flex:1 1 9rem; }
+}
+
+#recovery-sheet .recovery-auto-choice {
+  align-self:start; justify-self:start; max-width:100%; text-align:left; color:var(--muted);
+  padding:10px 12px; white-space:normal; line-height:1.45; font-size:.84rem;
+}

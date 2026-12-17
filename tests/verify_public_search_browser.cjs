@@ -21,7 +21,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
    if(p==='/api/dashboard')data={runtime:{ready:false,downloadsEnabled:false},torrents:rows,queue:{active:0,waiting:0}};
    if(p==='/api/storage')data={defaultLocation:'local',locations:[{id:'local',label:'Local',available:true,writable:true,freeBytes:1e12,totalBytes:1e12}]};
    if(p==='/api/storage/folders')data={folders:[],writable:true};
-   if(p==='/api/trackers')data=[{id:'synthetic',name:'Synthetic tracker'}];
+   if(['/api/trackers','/api/search-accounts'].includes(p))data=[{id:'synthetic',name:'Synthetic tracker'}];
    if(p==='/api/activity')data={entries:[]};
    if(p==='/api/search/plugins')data={plugins:[{name:'piratebay',fullName:'The Pirate Bay',enabled:true}]};
    if(p==='/api/search')data={token:'b'.repeat(32)};
@@ -90,8 +90,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   }
   if(width===390&&navigation==='dock-top')await page.screenshot({path:'/tmp/mediaseed-mobile-downloads.png',fullPage:true});
   await page.locator('[data-view="torrent-search"]').click();
-  assert.ok(await page.locator('#torrent-search #tracker-search').isVisible());
-  await page.locator('#public-search-form input').fill('Sintel');
+  assert.ok(await page.locator('#public-search-form input[value=all]').isChecked());
+  await page.locator('.search-scope label').last().click();
+  await page.locator('#public-search-form input[type=search]').fill('Sintel');
   await page.locator('#public-search-form button').click();
   await page.waitForSelector('.public-search-result');
   assert.match(await page.locator('#public-search-status').textContent(),/Søgning afsluttet/);
@@ -123,26 +124,23 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   assert.equal(await page.locator('.result-file-list li').count(),2);
   assert.equal(await page.locator('.result-file-list img').count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Overflow in file list');
+  const summary = page.locator('#native-filter-toggle');
+  await summary.click();
   await page.locator('#native-search-auto').uncheck();
-  if (width <= 760) {
-    const summary = page.locator('#native-filter-toggle');
-    assert.match(await summary.textContent(), /Seed[\w]+ ↓ · Min. 1/);
-    await summary.click();
-    assert.equal(await summary.getAttribute('aria-expanded'), 'true');
-  }
   await page.locator('#native-search-min').fill('0');
-  await page.locator('[data-search-add="0"]').waitFor();
   await page.locator('#native-search-sort').selectOption('size');
-  await page.waitForFunction(()=>document.querySelector('.public-search-result').dataset.index==='0');
+  await page.locator('#apply-search-filters').click();
+  await page.locator('[data-search-add="0"]').waitFor();
+  await page.waitForFunction(()=>document.querySelector('.public-search-result')?.dataset.index==='0');
+  assert.match(await page.locator('#search-order').textContent(),/Filstørrelse/);
+  assert.match(await page.locator('#active-search-filters').textContent(),/Min. 0/);
+  await summary.click();
+  await page.keyboard.press('Escape');
+  assert.ok(await summary.evaluate(el => document.activeElement === el));
+  await page.locator('#search-order').click();
   await page.locator('#native-search-direction').selectOption('asc');
-  if (width <= 760) {
-    const summary = page.locator('#native-filter-toggle');
-    assert.match(await summary.textContent(), /Filstørrelse ↑ · Min. 0/);
-    await page.keyboard.press('Escape');
-    assert.equal(await summary.getAttribute('aria-expanded'), 'false');
-    assert.ok(await summary.evaluate(el => document.activeElement === el));
-  }
-  await page.waitForFunction(()=>document.querySelector('.public-search-result').dataset.index==='85');
+  await page.locator('#apply-search-filters').click();
+  await page.waitForFunction(()=>document.querySelector('.public-search-result')?.dataset.index==='85');
   await page.locator('[data-search-add="85"]').click();
   await page.waitForSelector('#add-torrent[open]');
   assert.match(await page.locator('#add-magnet').inputValue(),/^magnet:/);

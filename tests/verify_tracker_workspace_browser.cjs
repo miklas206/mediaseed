@@ -15,7 +15,7 @@ for(const width of [1440,390,320]){
  else if(path==='/api/dashboard')result={runtime:{ready:true,downloadsEnabled:true,checkedAt:now},torrents:[torrent],queue:{active:0,limit:8,waiting:0}};
  else if(path==='/api/trackers/test'){const body=req.postDataJSON();if(body.provider!=='unit3d'||body.base_url!=='https://sagmire.org'||body.api_key!=='synthetic-key')throw Error('Wrong tracker test payload');result={connected:true};}
  else if(path==='/api/trackers'&&req.method()==='POST'){trackerSaved=req.postDataJSON();result={saved:true,id:'synthetic-tracker'};}
- else if(path==='/api/trackers')result=accounts;
+ else if(['/api/trackers','/api/search-accounts'].includes(path))result=accounts;
  else if(path==='/api/insights')result=data;
  else if(path==='/api/insights/settings')result={lowBufferGiB:5};
  else if(path==='/api/storage')result={defaultLocation:'tv',locations:[{id:'tv',label:'TV',filesystemId:'1',available:true,writable:true,totalBytes:3e12,freeBytes:2e12}]};
@@ -30,13 +30,13 @@ for(const width of [1440,390,320]){
  await page.goto(origin+'/static/index.html');await page.locator('#workspace').waitFor({state:'visible'});
 
  Object.assign(stats,data.history[0].samples.at(-1).stats);
- await openView(page, 'trackers');await page.locator('.history-line').waitFor();
+ await openView(page, 'trackers');await page.locator('#trackers .history-line').waitFor();
  if(await page.locator('#insight-account').inputValue()!=='good')throw Error('Wrong default account');
  const assert=require('node:assert/strict');
  assert.equal(await page.locator('.tracker-account-summary>.insight-facts dt').count(),6);
  assert.equal(await page.locator('.metric-total').count(),8);
  assert.equal(await page.locator('#tracker-list .tracker-stats').count(),0,'Management repeats totals');
- await page.locator('.history-metrics [data-metric=all]').click();assert.equal(await page.locator('.history-line').count(),7);
+ await page.locator('.history-metrics [data-metric=all]').click();assert.equal(await page.locator('#trackers .history-line').count(),7);
  assert.equal(await page.locator('.tracker-scale-note').last().textContent(),'Hver kurve har sin egen skala. Vælg et nøgletal for at se præcise akseværdier.');
  await page.locator('.history-metrics [data-metric=uploaded]').click();
  await page.locator('#insight-account').selectOption('bad');assert.match(await page.locator('.tracker-account-summary').textContent(),/Kontodata utilgængelige/);
@@ -52,10 +52,16 @@ for(const width of [1440,390,320]){
  await page.waitForTimeout(400);
  await page.screenshot({path:(process.env.TEST_PICTURES || process.cwd()+'/docs/previews')+'/overview-'+width+'.png',fullPage:true});if(width===1440)await page.locator('.insights-content').screenshot({path:(process.env.TEST_PICTURES || process.cwd()+'/docs/previews')+'/overview-panel.png'});
  await page.locator('[data-view=torrent-search]').click();
-   await page.locator('#torrent-search #tracker-search').waitFor({state:'visible'});
- await page.locator('#tracker-account').selectOption('good');
- if (width <= 760) await page.locator('#tracker-filter-toggle').click();
- await page.locator('#tracker-search [name=free]').selectOption('100');await page.locator('#tracker-search [name=double]').selectOption('true');await page.locator('#tracker-search-submit').click();await page.getByText('Test search release',{exact:true}).waitFor();
+
+ await page.locator('.search-scope label').nth(1).click();
+ await page.locator('#native-filter-toggle').click();
+ await page.locator('#search-provider').selectOption('tracker:good');
+ await page.locator('#native-result-filters [name=free]').selectOption('100');
+ await page.locator('#native-result-filters [name=double]').check();
+ await page.locator('#apply-search-filters').click();
+ await page.locator('#public-search-form [name=query]').fill('Test');
+ await page.locator('#public-search-form button').click();
+ await page.getByText('Test search release',{exact:true}).waitFor();
  await openView(page, 'trackers');
  await page.getByText('Administrer trackerkonti',{exact:true}).click();
  await page.locator('#tracker-list .source-row').last().getByRole('button',{name:'Rediger',exact:true}).click();

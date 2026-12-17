@@ -114,6 +114,67 @@ def install_search(app, authorized, database, qbit, vpn_status):
             jobs[token] = {'id': result['id'], 'owner': session['digest'], 'created': time.monotonic()}
             return {'token': token}
 
+    async def candidates(query, size):
+        """One short, privately owned search without resetting a user's tabs."""
+        from .search_checks import public_metadata
+
+        nonlocal initialized
+        async with lock:
+            if len(jobs) >= 4:
+                raise HTTPException(429, 'Search is busy')
+            if not initialized:
+                await call("reset", method="POST")
+                initialized = True
+            response = await call('start', {'pattern': query, 'plugins': 'MediaSeedPublic', 'category': 'all'}, 'POST')
+            job = response.get("id")
+            if type(job) is not int or any(j["id"] == job for j in jobs.values()):
+                raise HTTPException(503, 'Search unavailable')
+        try:
+            params = dict(id=job, offset=0, limit=50, sort='seeders', direction='desc', minSeeders=1)
+            for _ in range(10):
+                async with lock:
+                    result = await call('ranked', params)
+                if result.get("status") != "Running":
+                    break
+                await asyncio.sleep(.8)
+            matches = {}
+            resolutions = 0
+            for row in result.get("results", [])[:50]:
+                if (not isinstance(row, dict) or row.get("publicPlugin") is not True
+                        or type(row.get("nbSeeders")) is not int or row["nbSeeders"] <= 0):
+                    continue
+                # Some plugins report rounded sizes. Only the exact info
+                # dictionary can authorize a helper, never this prefilter.
+                if type(row.get("fileSize")) is int and abs(row["fileSize"] - size) > max(1024, size // 100):
+                    continue
+                try:
+                    if row.get('topicMagnet'):
+                        selected = {"publicPlugin": True, "magnet": row["topicMagnet"]}
+                    else:
+                        if resolutions >= 3:
+                            continue
+                        resolutions += 1
+                        async with lock:
+                            selected = await resolve(call, {"id": job}, row["index"],
+                                (row["fileName"], row["siteUrl"], row.get("fileSize"), row["key"]))
+                    key, _ = public_metadata(selected)
+                    if key and len(key) == 40:
+                        matches.setdefault(key, {"hash": key, "name": str(row["fileName"])[:300],
+                            "source": str(row.get("engineName", ""))[:80], "seeders": row["nbSeeders"]})
+                except (KeyError, ValueError, TypeError, IndexError, HTTPException):
+                    continue
+                if len(matches) >= 5:
+                    break
+            return list(matches.values())
+        finally:
+            async with lock:
+                try:
+                    await call('delete', {'id': job}, 'POST')
+                except HTTPException:
+                    pass
+
+    app.state.public_candidates = candidates
+
     @app.get('/api/search/{token}')
     async def results(
         token: str,
@@ -121,6 +182,8 @@ def install_search(app, authorized, database, qbit, vpn_status):
         sort: Literal["original", "name", "source", "seeders", "leechers", "size"] = "original",
         direction: Literal["asc", "desc"] = "asc",
         minSeeders: int = Query(default=0, ge=0, le=9999999),
+        retain: bool = False,
+        zeroOnly: bool = False,
         session=Depends(authorized),
     ):
         state = await ready(session)
@@ -130,6 +193,10 @@ def install_search(app, authorized, database, qbit, vpn_status):
             job = owned(token, session)
             query = {"id": job["id"], "offset": offset, "limit": 50,
                      "sort": sort, "direction": direction, "minSeeders": minSeeders}
+            if zeroOnly:
+                if not ranked or "search-zero" not in caps:
+                    raise HTTPException(409, "Update MediaVPN to search for public results without seeders.")
+                query["zeroOnly"] = True
             result = await call("ranked", query) if ranked else await legacy_results(call, query)
             if not isinstance(result, dict) or not isinstance(result.get("results"), list):
                 raise HTTPException(503, 'Søgningen er ikke tilgængelig. Søg igen.')
@@ -154,7 +221,15 @@ def install_search(app, authorized, database, qbit, vpn_status):
                              "canMeasure": row.get("publicPlugin") is True if ranked else None})
                 displayed[index] = (name, site, row.get("fileSize"), key)
                 sources[index] = {"publicPlugin": row.get("publicPlugin") is True, "topicMagnet": row.get("topicMagnet")}
-            job["displayed"], job["sources"] = displayed, sources
+            # A merged results page may straddle two native pages. Keep only
+            # fingerprints from this one job and filter, never add URLs here.
+            ordering = (sort, direction, minSeeders, zeroOnly)
+            if ranked and retain and offset > 0 and job.get("ordering") == ordering:
+                job["displayed"].update(displayed)
+                job["sources"].update(sources)
+            else:
+                job["displayed"], job["sources"] = displayed, sources
+            job["ordering"] = ordering
             total = result.get("total", len(rows))
             return {"results": rows, "status": result.get("status"), "total": total, "offset": offset,
                     "unfiltered": result.get("unfiltered", total), "truncated": bool(result.get("truncated")),

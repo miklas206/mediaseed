@@ -21,7 +21,7 @@ test('account refresh preserves the open rank dialog and selected rank', async (
   const row={id:'account',name:'Synthetic',ranks:{automatic:'Explorer'},rankProgress:{target:{title:'Contributor'},table:[{title:'Contributor',requirements:[{metric:'trueUpload',goal:1,unit:'bytes',missing:null}]},{title:'Guru',requirements:[]}]}};
   const context=vm.createContext({document,preserveListInteraction:()=>()=>{},appRole:'viewer',api:async()=>[row],renderTrackerOverview(){},trackerCard:()=>new Node('article'),element:(tag,text,cls)=>Object.assign(new Node(tag,text),{className:cls}),command:(text,onclick)=>Object.assign(new Node('button',text),{onclick}),t:(text,args={})=>text.replace(/\{(\d+)\}/g,(_,key)=>args[key]),trackerBytes:String,trackerNumber:String});
   const source=readFileSync(new URL('../mediaseed/static/app.js',import.meta.url),'utf8');
-  vm.runInContext(source.slice(source.indexOf('function rankGoal('),source.indexOf('function trackerCard('))+'\n'+source.slice(source.indexOf('async function loadSources('),source.indexOf('let trackerSearchGeneration')),context);
+  vm.runInContext(source.slice(source.indexOf('function rankGoal('),source.indexOf('function trackerCard('))+'\n'+source.slice(source.indexOf('async function loadSources('),source.indexOf('let preparingTrackerDownload')),context);
   context.showRankDialog(row);
   const dialog=document.querySelector('#rank-requirements-dialog'),select=find(dialog,'rank-choice');
   assert.equal(dialog.open,true);assert.equal(select.value,'Contributor');

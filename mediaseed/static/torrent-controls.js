@@ -215,6 +215,12 @@ function torrentActionMenu(row) {
   if (appRole !== 'viewer') {
     const paused = /^(paused|stopped)/.test(row.state || '');
     const download = Number(row.progress) < 1;
+    if ((download || row.recovery?.active || row.recovery?.confirmed) && row.recovery?.status !== 'helper' && globalThis.MediaSeedRecovery) {
+      const help = choice(row.recovery?.active ? 'Extra source active' : download ? 'Find more sources' : 'Extra sources',
+        row.recovery?.active ? 'See verified progress or stop the extra source' : 'Check local copies, public peers and allowed trackers',
+        () => MediaSeedRecovery.open(row));
+      help.dataset.recovery = row.hash;
+    }
     const toggle = choice(paused ? 'Start' : download ? 'Pause download' : 'Pause seeding',
       paused ? 'Resume this torrent through the verified VPN' : 'Pause this torrent · keep files and cleanup settings',
       () => torrentAction(row, paused ? 'start' : 'stop'));

@@ -52,6 +52,14 @@ def test_tracker_search_and_stopped_import_keep_secrets_private(tmp_path, monkey
         result = client.get(f"/api/trackers/{identifier}/search", params={"query": "Legal"})
         assert result.status_code == 200
         assert result.json()["results"][0]["name"] == "Legal test"
+        proof = result.json()["results"][0]["proof"]
+        bad = ("0" if proof[0] != "0" else "1") + proof[1:]
+        assert len(proof) == 64
+        route = f"/api/trackers/{identifier}/torrents/12"
+        for action in ("/prepare", "/files"):
+            assert client.post(route + action + "?proof=" + bad).status_code == 409
+        assert all(r.url.path.startswith("/api/torrents/") for r in calls)
+        assert source_hashes(content=b"d4:infod4:name4:testee")[0] not in result.text
         assert "passkey" not in result.text and "synthetic-key" not in result.text
         assert client.post(f"/api/trackers/{identifier}/torrents/12", json={"ratio": 1}).json() == {"added": True, "stopped": True, "downloadsEnabled": False}
         secret_link = "https://localhost/torrents/download/12/private-passkey"

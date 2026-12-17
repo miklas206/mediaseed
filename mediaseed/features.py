@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import hashlib
+import hmac
 import json
 import math
 import re
@@ -298,8 +299,28 @@ def install_features(app, authorized, database, qbit, vpn_status=None, data_dir=
     def torrent_media(identifier: str, session=Depends(authorized)):
         return {"metadata":intelligence.media(torrent_hash(identifier))}
 
+    search_secret = secrets.token_bytes(32)
+
+    def release_proof(account, torrent_id, attributes):
+        # Replacing an account or a result between display and click must not
+        # silently select a different item. No passkey or info hash in the UI.
+        item = str(attributes.get("info_hash", "")).lower()
+        if not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", item):
+            item = (attributes.get("name"), attributes.get("size"))
+        data = json.dumps([account["id"], torrent_id, item], separators=(",", ":")).encode()
+        return hmac.digest(search_secret, identity(account) + data, "sha256").hex()
+
+    @app.get("/api/search-accounts")
+    def search_accounts(session=Depends(authorized)):
+        if session.get("role") == "viewer":
+            raise HTTPException(403, "Read-only app access")
+        # No external calls on the critical path of a mixed search.
+        return tracker_overview()
+
     @app.get("/api/trackers/{identifier}/search")
     async def tracker_search(identifier: str, query: str = Query(default="", max_length=200), free: int | None = Query(default=None,ge=0,le=100), double: bool = False, featured: bool = False, availability: Literal["all","alive","dead"] = "all", session=Depends(authorized)):
+        if session.get("role") == "viewer":
+            raise HTTPException(403, "Read-only app access")
         account = tracker_account(identifier)
         params={"name": query, "perPage": 50}
         if free is not None:
@@ -322,12 +343,18 @@ def install_features(app, authorized, database, qbit, vpn_status=None, data_dir=
             for field in ("size", "seeders", "leechers"):
                 value = attributes.get(field)
                 result[field] = value if type(value) is int and 0 <= value <= 2**63 - 1 else None
+            result["proof"] = release_proof(account, result["id"], attributes)
             public_metadata=metadata(attributes)
+            if account.get("provider", "nordicbytes") == "nordicbytes" and public_metadata["featured"] is True:
+                public_metadata.update(freeleech=100, double_upload=True)
             result.update({key:public_metadata[key] for key in ['category','resolution','release_year','freeleech','double_upload','featured','internal','refundable','genres']})
             identifier_hash=str(attributes.get('info_hash','')).lower()
             intelligence.remember(identifier_hash,account,attributes)
             results.append(result)
-        return {"results": results, "limit": 50, "downloadsEnabled": False, "checkedAt":time.time(), "bounded":True}
+        meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+        return {"results": results, "limit": 50, "downloadsEnabled": False,
+                "checkedAt": time.time(), "bounded": True,
+                "more": bool(meta.get("next_cursor")) or len(data["data"]) >= 50}
 
     def tracker_username(identifier):
         cached = tracker_cache.get(identifier)
@@ -505,7 +532,7 @@ def install_features(app, authorized, database, qbit, vpn_status=None, data_dir=
         except (ValueError, OSError, TypeError):
             return {"status": "unknown"}
 
-    async def tracker_file(identifier, torrent_id):
+    async def tracker_attributes(identifier, torrent_id, proof=None):
         if not re.fullmatch(r"[1-9][0-9]{0,17}", torrent_id):
             raise HTTPException(422, "Invalid tracker torrent ID")
         account = tracker_account(identifier)
@@ -514,6 +541,12 @@ def install_features(app, authorized, database, qbit, vpn_status=None, data_dir=
         attributes = row.get("attributes") if isinstance(row, dict) else None
         if not isinstance(attributes, dict) or str(row.get("id")) != torrent_id:
             raise HTTPException(502, "Invalid tracker torrent response")
+        if proof and not secrets.compare_digest(proof, release_proof(account, torrent_id, attributes)):
+            raise HTTPException(409, "This result changed. Search again to check it.")
+        return account, attributes
+
+    async def tracker_file(identifier, torrent_id, proof=None):
+        account, attributes = await tracker_attributes(identifier, torrent_id, proof)
         link = attributes.get("download_link")
         if not isinstance(link, str) or len(link) > 4096:
             raise HTTPException(502, "Tracker did not provide a torrent download")
@@ -533,16 +566,22 @@ def install_features(app, authorized, database, qbit, vpn_status=None, data_dir=
         return content, attributes
 
     @app.post("/api/trackers/{identifier}/torrents/{torrent_id}/files")
-    async def tracker_files(identifier: str, torrent_id: str, session=Depends(authorized)):
+    async def tracker_files(identifier: str, torrent_id: str,
+                              proof: str | None = Query(default=None, pattern=r"^[a-f0-9]{64}$"),
+                              session=Depends(authorized)):
         if session.get("role") == "viewer":
             raise HTTPException(403, "Read-only app access")
-        content, _ = await tracker_file(identifier, torrent_id)
+        content, _ = await tracker_file(identifier, torrent_id, proof)
         metadata = source_hashes(content=content, include_metadata=True, include_files=True)
         return {key: metadata[key] for key in ("files", "fileCount", "truncated")}
 
     @app.post("/api/trackers/{identifier}/torrents/{torrent_id}/prepare")
-    async def tracker_prepare(identifier: str, torrent_id: str, session=Depends(authorized)):
-        content, attributes = await tracker_file(identifier, torrent_id)
+    async def tracker_prepare(identifier: str, torrent_id: str,
+                              proof: str | None = Query(default=None, pattern=r"^[a-f0-9]{64}$"),
+                              session=Depends(authorized)):
+        if session.get("role") == "viewer":
+            raise HTTPException(403, "Read-only app access")
+        content, attributes = await tracker_file(identifier, torrent_id, proof)
         name = attributes.get("name")
         name = re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f]', '_', name if isinstance(name, str) else 'download')[:220].strip(' .') or 'download'
         if not name.lower().endswith('.torrent'):
@@ -771,11 +810,11 @@ def install_features(app, authorized, database, qbit, vpn_status=None, data_dir=
         async def account_tick():
             if rows("trackers"):
                 await accounts(session={})
-        jobs = [("accounts", account_tick), ("swarm", swarm.tick), ("traffic", traffic_tick)]
+        jobs = [("recovery", recovery.tick), ("accounts", account_tick), ("swarm", swarm.tick), ("traffic", traffic_tick)]
         for name, worker in (("rss", rss_worker), ("covers", covers)):
             if worker:
                 jobs.append((name, worker.tick))
-        await run_background(jobs, intervals={"covers": 60,"traffic":60})
+        await run_background(jobs, intervals={"covers": 60,"traffic":60,"recovery":3})
 
     def tracker_overview():
         # Overview must not fetch third-party APIs or expose credentials/URLs.
@@ -787,6 +826,9 @@ def install_features(app, authorized, database, qbit, vpn_status=None, data_dir=
             result.append({"id": account["id"], "name": account["name"], "provider": account.get("provider","nordicbytes"), "base_url": origin(account), "status": public.get("status", "pending"), "stats": public.get("stats"), "ranks": public.get("ranks", {}), "rankProgress": public.get("rankProgress"), "checkedAt": public.get("checkedAt"), "globalEvents": public.get("globalEvents"), **{key:public.get(key) for key in ["premium","notifications","events","lastSeen"]}})
         return result
 
+    from .recovery import install_recovery
+    recovery = install_recovery(app, authorized, database, qbit, vpn_status, storage, cleanup, credit,
+                                lambda: rows("trackers")[:10], tracker_search, tracker_file, refresh_accounts, tracker_attributes)
     app.state.tracker_overview = tracker_overview
     if credit:
         credit.tracker_accounts = lambda: [{k:a[k] for k in ("id","name","provider","base_url") if k in a} for a in rows("trackers")]

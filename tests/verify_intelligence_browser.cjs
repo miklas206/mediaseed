@@ -15,7 +15,7 @@ for(const width of [390,1440]){
  else if(path==='/api/dashboard')result={runtime:{ready:true,downloadsEnabled:true,checkedAt:now},torrents:[torrent],queue:{active:0,limit:8,waiting:0}};
  else if(path==='/api/trackers/test'){const body=req.postDataJSON();if(body.provider!=='unit3d'||body.base_url!=='https://sagmire.org'||body.api_key!=='synthetic-key')throw Error('Wrong tracker test payload');result={connected:true};}
  else if(path==='/api/trackers'&&req.method()==='POST'){trackerSaved=req.postDataJSON();result={saved:true,id:'synthetic-tracker'};}
- else if(path==='/api/trackers')result=accounts;
+ else if(['/api/trackers','/api/search-accounts'].includes(path))result=accounts;
  else if(path==='/api/insights')result=data;
  else if(path==='/api/insights/settings')result={lowBufferGiB:5};
  else if(path==='/api/storage')result={defaultLocation:'tv',locations:[{id:'tv',label:'TV',filesystemId:'1',available:true,writable:true,totalBytes:3e12,freeBytes:2e12}]};
@@ -28,9 +28,9 @@ for(const width of [390,1440]){
  });
  await page.goto(origin+'/static/index.html');await page.locator('#workspace').waitFor({state:'visible'});
  data.keepSeeding=Array.from({length:10},(_,i)=>({...data.keepSeeding[0],name:'Synthetic long torrent name '.repeat(4)+i}));
- await openView(page, 'trackers');await page.locator('#insight-account').selectOption('good');await page.locator('.history-line').waitFor();
+ await openView(page, 'trackers');await page.locator('#insight-account').selectOption('good');await page.locator('#trackers .history-line').waitFor();
  if(await page.locator('#insight-account').inputValue()!=='good')throw Error('Bad default account');
- if(await page.locator('.insight-chart .history-line').count()!==1)throw Error('Missing chart');
+ if(await page.locator('#trackers .insight-chart .history-line').count()!==1)throw Error('Missing chart');
  // Alert indicators must preserve the size and position of all visible dock controls.
  await page.evaluate(()=>{document.documentElement.dataset.appNavigation='dock-top';document.querySelector('.insight-indicator').hidden=true;});
  const dockGeometry=()=>page.locator('#app-navigation').evaluate(nav=>({
@@ -72,9 +72,15 @@ for(const width of [390,1440]){
  await page.getByRole('tab',{name:'Medieoplysninger',exact:true}).click();await page.getByText('Safe plain text',{exact:true}).waitFor({state:'attached'});
  if(await page.getByRole('link',{name:'Screenshot 1',exact:true}).getAttribute('rel')!=='noopener noreferrer')throw Error('Unsafe link');
  await page.locator('#close-details').click();
- await openView(page, 'torrent-search');await page.locator('#tracker-account').selectOption('good');
- if (width <= 760) await page.locator('#tracker-filter-toggle').click();
- await page.locator('#tracker-search [name=free]').selectOption('100');await page.locator('#tracker-search [name=double]').selectOption('true');await page.locator('#tracker-search-submit').click();await page.getByText('Test search release',{exact:true}).waitFor();
+ await openView(page, 'torrent-search');await page.locator('.search-scope label').nth(1).click();
+ await page.locator('#native-filter-toggle').click();
+ await page.locator('#search-provider').selectOption('tracker:good');
+ await page.locator('#native-result-filters [name=free]').selectOption('100');
+ await page.locator('#native-result-filters [name=double]').check();
+ await page.locator('#apply-search-filters').click();
+ await page.locator('#public-search-form [name=query]').fill('Test');
+ await page.locator('#public-search-form button').click();
+ await page.getByText('Test search release',{exact:true}).waitFor();
  await openView(page, 'trackers');
  await page.getByRole('button',{name:'Tilføj tracker',exact:true}).click();
  const trackerForm=page.locator('#tracker-form');

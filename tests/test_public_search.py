@@ -34,7 +34,7 @@ def native(tmp_path):
         result={}
         if path.endswith('/plugins'):result=[{'name':'piratebay','fullName':'The Pirate Bay','enabled':True}]
         if path.endswith('/bootstrap'):result={'plugins':[{'name':'piratebay','enabled':True}]}
-        if path.endswith('/start'):result={'id':123}
+        if path.endswith('/start'):result={'id':124 if payload['plugins']=='MediaSeedPublic' else 123}
         if path.endswith('/results'):result={'status':'Stopped','total':1,'results':[{'fileName':'Synthetic legal torrent','fileSize':123,'nbSeeders':4,'siteUrl':'https://example.org','fileUrl':'private-hidden'}]}
         if path.endswith('/resolve'):
             result = state.get('resolved', {'name':'Synthetic legal torrent','siteUrl':'https://example.org/some/path?secret=hidden','magnet':'magnet:?xt=urn:btih:'+'a'*40})
@@ -268,3 +268,23 @@ def test_file_preview_v1_v2_display_only_and_capped():
     meta[b'files'] = [{b'path':[b'part.mkv'], b'length':42}] * 600
     limited=file_manifest(meta)
     assert limited['fileCount']==600 and limited['truncated'] and len(limited['files'])==512
+
+
+def test_private_worker_search_never_uses_user_job_or_custom_plugins(native):
+    client, app, calls, state = native
+    client.headers["X-Owner"] = "alice"
+    with client:
+        token = client.post("/api/search", json={"query":"Mine"}).json()["token"]
+        sample = dict(fileName="Synthetic", fileSize=100000, siteUrl="https://example.invalid",
+                      engineName="limetorrents", publicPlugin=True, nbSeeders=3,
+                      topicMagnet="magnet:?xt=urn:btih:" + "1"*40)
+        state["page"] = dict(status="Stopped", results=[
+            dict(sample, publicPlugin=False), dict(sample, fileSize=80000), dict(sample, nbSeeders=0),
+            dict(sample, topicMagnet="magnet:?xt=urn:btih:" + "2"*40), dict(sample, nbSeeders=0)])
+        data = client.portal.call(app.state.public_candidates, "Synthetic", 100000)
+        assert data == [dict(name="Synthetic", hash="2"*40, seeders=3, source="limetorrents")]
+        assert [p for url, _, p in calls if url.endswith("/delete")] == [{"id":124}]
+        assert [p for url, _, p in calls if url.endswith("/reset")] == [{}]
+        assert [p["plugins"] for url, _, p in calls if url.endswith("/start")] == ["enabled","MediaSeedPublic"]
+        assert client.get("/api/search/" + token).status_code == 200
+        assert not any("/torrents/" in url for url, *_ in calls)

@@ -1,5 +1,54 @@
 # MediaSeed
 
+## 0.1.63 · Én søgning, ekstra kilder og interaktive grafer
+
+### Søg og sammenlign
+
+**Søg → Alle kilder** sender din søgning til aktiverede offentlige søgetjenester og dine
+tilknyttede trackere. Vælg **Trackere** eller **Offentlige** før søgningen for at afgrænse den.
+Brug **Filtre** til at vælge en enkelt kilde, sortering, antal seedere og trackerfordele.
+Standardgrænsen er én seeder. Kildestatus viser, hvem der har svaret, og giver mulighed
+for at prøve igen. Kun offentlige fund får en aktiv måling af tilgængelighed.
+
+**Vis filer** åbner en filliste, når kilden har leveret metadata.
+**Sammenlign** viser fund fra flere kilder med samme normaliserede titel og nøjagtig
+samme antal byte. Hvert fund beholder sin egen tilføjelsesknap og sine egne vilkår.
+Pris og forventet ratio er skøn for download af hele udgivelsen ved de viste satser.
+Kontrollér udløbstiden for globale kampagner og trackerens regler om seeding.
+
+### Hjælp til en download, der står stille
+
+Åbn **Downloads → ⋯ → Find flere kilder** på en aktiv, ufærdig torrent. Her kan du
+finde kilder manuelt, fravælge automatisk hjælp for denne download, følge godkendte
+byte og stoppe en ekstra kilde. Administratoren finder **Ekstra kilder** under
+**Visning** i downloadfiltrene eller via **Indstillinger** i dialogen.
+
+- Automatisk hjælp er slået til for offentlige torrents. Efter 15 minutter uden
+  fremgang og med nul hastighed tjekkes først andre downloads i køen. Hvis der er
+  nye peers til samme torrent, får de 15 minutter til at hjælpe. Ellers leder
+  MediaSeed efter andre kilder. Offentlig søgning efter hjælp bruger torrentens titel
+  og forudsætter aktiveret DHT. En måling af 100 % er et øjebliksbillede.
+- Hver privat tracker kræver et aktivt valg. Nye hjælpekilder fra trackere kræver
+  som standard 100 % freeleech. Det kræver endnu et særskilt valg at sende private
+  titler til offentlige søgetjenester. Private links og nøgler deles aldrig med dem.
+- MediaSeed kræver v1-metadata, alle filer valgt og en identisk rækkefølge af
+  stykker med samme længder og hashes. Navne og størrelse alene er utilstrækkelige.
+  MediaVPN 0.2.52 eller nyere leverer funktionen. qBittorrent kontrollerer selv de
+  modtagne stykker. Originalen forbliver i sin egen mappe og sin egen kø.
+- Der bruges højst én ekstra kilde ad gangen. En ny kilde får en separat mappe,
+  og der skal være plads til en hel kopi ud over køen og lagerreserven.
+  Efter 30 minutter uden nye bekræftede byte til originalen afsluttes hjælpen.
+  Stop sletter ingen filer. En færdig privat kilde kan fortsætte med at seede.
+  Også lokal overførsel kan tælle som download og påvirke ratioen.
+
+### Grafer
+
+Tryk på download- eller uploadhastigheden for at se de seneste 24 målinger i fanen.
+Under **Trackere** kan du vælge en måling og en periode. Træk hen over kurven,
+brug mus eller piletaster, eller åbn tabellen. Du kan se både reel trafik og krediteret
+trafik. Linjen brydes ved manglende data og nulstilling af tællere. En samlet ændring
+vises kun over en sammenhængende måling.
+
 ## 0.1.62 · Mere plads til downloads på telefonen
 
 På telefonen viser topmenuen og de to dokmenuer Downloads, Søg, RSS, VPN og Mere.

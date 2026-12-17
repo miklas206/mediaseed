@@ -17,9 +17,9 @@
   const overviewStatus=element('p',undefined,'muted');overviewStatus.setAttribute('role','status');
   const overviewHeading=element('div',undefined,'heading'),overviewRefresh=command(t('Refresh'),()=>load());overviewRefresh.id='insights-refresh';overviewHeading.append(element('h1',t('Insights')),overviewRefresh);overviewPanel.append(overviewHeading,overviewStatus,overviewHolder);
   const setStatus=text=>{status.textContent=text;overviewStatus.textContent=text;};
-  const manager=document.querySelector('#tracker-overview'),search=document.querySelector('.tracker-search-card');
+  const manager=document.querySelector('#tracker-overview');
   function fold(node,label){if(!node)return;const details=element('details',undefined,'tracker-secondary');const summary=element('summary',t(label));summary.dataset.trackerLabel=label;details.append(summary);node.before(details);details.append(node);return details;}
-  fold(manager,'Manage tracker accounts');fold(search,'Search tracker releases');
+  fold(manager,'Manage tracker accounts');
 
   let cycling=false;
   try{cycling=localStorage.getItem('mediaseed-history-cycle')==='true';}catch{}
@@ -56,7 +56,7 @@
         const key=button.dataset.metric,row=snapshot?.accounts?.find(r=>r.id===account.value),value=(key.startsWith('real_')?snapshot?.traffic?.stats:row?.stats)?.[key];
         const label=element('span',t(labels[key]),'metric-name'),total=element('strong',key==='all'?'↗':metricValue(key,value),'metric-total');
         button.replaceChildren(label,total);if(['uploaded','downloaded','real_uploaded','real_downloaded'].includes(key))button.append(element('small',t(key.startsWith('real_')?'MediaSeed':'Tracker account'),'metric-scope'));button.style.setProperty('--metric-color',colors[key]||'var(--accent)');
-      }else button.textContent=button.dataset.period+'d';
+      }else button.textContent=t('{0} days',{0:button.dataset.period});
       button.title=kind==='metric'?select.options[[...select.options].findIndex(option=>option.value===button.dataset.metric)].textContent:t('{0} days',{0:button.dataset.period});
       button.setAttribute('aria-label',button.title+(kind==='metric'?' · '+button.textContent:''));button.setAttribute('aria-pressed',String(chosen));button.tabIndex=chosen?0:-1;
     }
@@ -68,7 +68,7 @@
   }
   setInterval(cycle,10000);
   days.onchange=()=>load();account.onchange=paint;metric.onchange=paint;
-  const colors={ratio:'var(--tracker-ratio,#69d9b0)',uploaded:'var(--tracker-upload,#ef8cbe)',downloaded:'var(--tracker-download,#bfa0f5)',real_uploaded:'var(--tracker-real-upload,#7cb6f4)',real_downloaded:'var(--tracker-real-download,#e8b46e)',buffer:'var(--tracker-buffer,#7cb6f4)',seedbonus:'var(--tracker-bonus,#e4cb66)'};
+  const colors={ratio:'var(--tracker-ratio,#69d9b0)',uploaded:'var(--tracker-upload,#ef8cbe)',downloaded:'var(--tracker-download,#bfa0f5)',real_uploaded:'var(--tracker-real-upload,#48d1e4)',real_downloaded:'var(--tracker-real-download,#e8b46e)',buffer:'var(--tracker-buffer,#7cb6f4)',seedbonus:'var(--tracker-bonus,#e4cb66)'};
   const metricValue=(key,value)=>['buffer','uploaded','downloaded','real_uploaded','real_downloaded'].includes(key)?size(value):number(value);
   const number=value=>typeof value==='number'&&Number.isFinite(value)?new Intl.NumberFormat(locale(),{maximumFractionDigits:2}).format(value):t('Unknown');
   const when=value=>value?new Date(value*1000).toLocaleString(locale(),{dateStyle:'short',timeStyle:'short'}):t('Unknown');
@@ -83,7 +83,7 @@
     const format=value=>['buffer','uploaded','downloaded','real_uploaded','real_downloaded'].includes(key)?size(value):precise(value)+(key==='ratio'?'×':'');
     const real=key.startsWith('real_'),accountHistory=snapshot.history?.find(h=>h.account===account.value),physical=snapshot.traffic;
     if(real)samples=physical?.samples||[];
-    historyChart.update(samples,key,{changes:true,source:t(real?'Physical traffic · MediaSeed':'Credited traffic · tracker account'),identity:real?'seedbox':account.value,interval:real?(physical?.sampleInterval||60):(accountHistory?.sampleInterval||900),label:metric.selectedOptions[0].textContent,format,exact:value=>exact(key,value),when:value=>new Date(value*1000).toLocaleString(locale(),{dateStyle:'short',timeStyle:'medium'}),rightAxis:true,hideHeadline:true,color:colors[key],series:key==='all'?Object.keys(colors).map(key=>({key,label:t(labels[key]),color:colors[key],samples:key.startsWith('real_')?physical?.samples||[]:samples,interval:key.startsWith('real_')?physical?.sampleInterval||60:accountHistory?.sampleInterval||900,exact:value=>exact(key,value)})):[],axisFormat:(value,low,high)=>{
+    historyChart.update(samples,key,{changes:true,source:t(real?'Physical traffic · MediaSeed':'Credited traffic · tracker account'),identity:real?'seedbox':account.value,interval:real?(physical?.sampleInterval||60):(accountHistory?.sampleInterval||900),label:metric.selectedOptions[0].textContent,format,exact:value=>exact(key,value),when:value=>new Date(value*1000).toLocaleString(locale(),{dateStyle:'short',timeStyle:'medium'}),rightAxis:true,hideHeadline:false,color:colors[key],series:key==='all'?Object.keys(colors).map(key=>({key,label:t(labels[key]),color:colors[key],samples:key.startsWith('real_')?physical?.samples||[]:samples,interval:key.startsWith('real_')?physical?.sampleInterval||60:accountHistory?.sampleInterval||900,exact:value=>exact(key,value)})):[],axisFormat:(value,low,high)=>{
       if(!['buffer','uploaded','downloaded','real_uploaded','real_downloaded'].includes(key))return precise(value);
       const unit=Math.max(Math.abs(low),Math.abs(high)),power=Math.min(4,Math.max(0,Math.floor(Math.log2(unit||1)/10))),scale=1024**power;
       const decimals=Math.min(6,Math.max(2,Math.ceil(-Math.log10((high-low)/scale||1))+1));
@@ -123,6 +123,8 @@
     const changes=element('p',t('Latest 60 changes in the selected period. Curves connect recorded changes.'),'muted tracker-change-note');
     history.append(chart(snapshot.history?.find(h=>h.account===row?.id)?.samples||[],metric.value),changes,note);
     if(metric.value==='all')history.append(element('p',t('Each curve uses its own scale. Select a metric for exact axis values.'),'muted tracker-scale-note'));
+    const plot=history.querySelector('.history-plot');
+    if(plot) plot.dataset.metric=metric.value;
     holder.append(overview,history);
     const alerts=card('Alerts');const entries=snapshot.alerts||[];
     const olderAlerts=disclosure('More alerts');
