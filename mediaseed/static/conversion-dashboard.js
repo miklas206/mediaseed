@@ -1,240 +1,1161 @@
-/* Conversion workspace. Writes require explicit user actions. */
+/* Conversion workspace. Only explicit user actions submit changes. */
 (() => {
- const page=document.querySelector('#conversions');if(!page)return;
- const $=id=>document.getElementById(id), selected=new Map();
- let running=false,timer,selectionVersion=0,lastAdvice='',latestJobs=null,latestAdvice=null;
- const pages={},expanded=new Set();
- let historyFilter='all';
- const historyGroups={all:'Vis alle',kept:'Original bevaret',pending:'Fjernelse i gang',removed:'Original slettet',issues:'Fejl eller annulleret',discarded:'Konverteret slettet'};
- function historyGroup(job){
-  if(job.convertedRemoval?.status==='removed')return 'discarded';
-  if(job.convertedRemoval?.status==='pending')return 'pending';
-  if(job.status!=='complete')return 'issues';
-  if(job.originalRemoval?.status==='removed')return 'removed';
-  if(job.originalRemoval?.status==='pending')return 'pending';
-  return 'kept';
- }
- const phase={queued:'I kø',encoding:'Konverterer',muxing:'Muxer',verifying:'Kontrollerer',ready:'Publicerer',complete:'Færdig',cancelled:'Annulleret',error:'Kræver kontrol'};
- const btn=(label,action)=>{const b=element('button',label);b.type='button';b.onclick=action;return b;};
- const mutate=()=>typeof appRole!=='undefined'&&appRole!=='viewer';
- const duration=v=>v==null?'—':v>=3600?Math.floor(v/3600)+' t '+Math.round(v%3600/60)+' min':Math.max(1,Math.round(v/60))+' min';
- function view(name){
-  for(const [key,id] of [['find','conversion-advice-panel'],['library','conversion-library-panel'],['queue','conversion-work-panel'],['history','conversion-history-panel']])$(id).hidden=key!==name;
-  for(const button of page.querySelectorAll('[data-conversion-view]'))button.setAttribute('aria-pressed',String(button.dataset.conversionView===name));
- }
- for(const button of page.querySelectorAll('[data-conversion-view]'))button.onclick=()=>view(button.dataset.conversionView);
- window.addEventListener('conversion-queued',()=>view('queue'));
- function paged(id,rows,render,empty){
-  const container=$(id),count=Math.max(1,Math.ceil(rows.length/5));
-  pages[id]=Math.min(pages[id]||1,count);
-  const start=(pages[id]-1)*5;
-  const focus=document.activeElement,jobId=focus?.closest('[data-job]')?.dataset.job;
-  const focusIndex=jobId?[...focus.closest('[data-job]').querySelectorAll('button,summary')].indexOf(focus):-1;
-  container.replaceChildren(...(rows.length?rows.slice(start,start+5).map(render):[element('p',empty,'muted')]));
-  if(jobId&&focusIndex>=0)[...container.querySelectorAll('[data-job]')].find(e=>e.dataset.job===jobId)?.querySelectorAll('button,summary')[focusIndex]?.focus({preventScroll:true});
-  let pager=$(id+'-pages');
-  if(!pager){
-   pager=element('nav',undefined,'conversion-pagination');pager.id=id+'-pages';pager.setAttribute('aria-label','Bladr i listen');
-   pager.append(btn('Forrige',()=>{pages[id]--;paged(id,pager.rows,pager.render,pager.empty);}),element('span'),btn('Næste',()=>{pages[id]++;paged(id,pager.rows,pager.render,pager.empty);}));container.after(pager);
+  const page = document.querySelector('#conversions');
+  if (!page) return;
+  const $ = (id) => document.getElementById(id);
+  const {
+    button: btn,
+    setText,
+    field,
+    dialogHeader,
+    saveLocation,
+    tagInput,
+    footer,
+    notice,
+    destinationNotice,
+    feedback,
+  } = MediaSeedConversionOptions;
+  const mutate = () => typeof appRole !== 'undefined' && appRole !== 'viewer';
+  const selected = new Map(),
+    pages = new Map(),
+    expanded = new Set();
+  const historyGroups = {
+    all: 'All statuses',
+    kept: 'Original kept',
+    pending: 'Removal in progress',
+    removed: 'Original removed',
+    issues: 'Failed or cancelled',
+    discarded: 'Converted copy removed',
+  };
+  const phases = {
+    queued: 'Queued',
+    encoding: 'Encoding',
+    muxing: 'Muxing',
+    verifying: 'Verifying',
+    ready: 'Publishing',
+    complete: 'Finished',
+    cancelled: 'Cancelled',
+    error: 'Needs review',
+  };
+  const activePhases = ['encoding', 'muxing', 'verifying', 'ready'];
+  let running = false,
+    queuedRefresh = false,
+    timer,
+    selectionVersion = 0,
+    latestJobs = null,
+    latestAdvice = null,
+    historyFilter = 'all',
+    identity;
+  function historyGroup(job) {
+    if (job.convertedRemoval?.status === 'removed') return 'discarded';
+    if (job.convertedRemoval?.status === 'pending') return 'pending';
+    if (job.status !== 'complete') return 'issues';
+    if (job.originalRemoval?.status === 'removed') return 'removed';
+    if (job.originalRemoval?.status === 'pending') return 'pending';
+    return 'kept';
   }
-  Object.assign(pager,{rows,render,empty});pager.hidden=count<=1;
-  pager.children[0].disabled=pages[id]===1;pager.children[2].disabled=pages[id]===count;
-  pager.children[1].textContent='Side '+pages[id]+' af '+count+' · '+rows.length+' i alt';
- }
- $('conversion-advice-search').oninput=()=>{pages['conversion-recommendations']=1;lastAdvice='';if(latestAdvice)recommendations(latestAdvice);};
- $('conversion-history-search').oninput=()=>{pages['conversion-completed']=1;if(latestJobs)jobs(latestJobs);};
- async function removeCopy(job){await MediaSeedCopyRemoval.open(job,refresh);}
- async function removeOriginal(job){
-  const dialog=element('dialog',undefined,'media-conversion-dialog conversion-remove-dialog');
-  dialog.setAttribute('aria-label','Fjern original');dialog.append(element('h2','Fjern original'));
-  const status=element('p','Kontrollerer originalen og den færdige konverterede kopi…');status.setAttribute('role','status');
-  const content=element('div'),close=btn('Luk',()=>dialog.close());let sending=false;
-  let statusTimer,startedAt;
-  const progress=element('div',undefined,'conversion-removal-progress'),steps=element('ol'),updated=element('p',undefined,'muted');
-  progress.hidden=true;progress.append(steps,updated);
-  const updateNow=btn('Opdater status',()=>void poll());updateNow.hidden=true;
-  function showProgress(result){
-   startedAt=result.requestedAt||startedAt||Date.now()/1000;
-   const done=result.status==='removed',clientGone=done||['files','storage'].includes(result.phase);
-   status.textContent=result.message;
-   progress.hidden=false;updateNow.hidden=done;
-   steps.replaceChildren(element('li',clientGone?'Torrent fjernet fra klienten ✓':'Afventer bekræftelse fra torrentklienten…'),element('li',done?'Alle originalfiler er fjernet ✓':result.phase==='storage'?'Lagerkontrol kræver opmærksomhed':result.phase==='files'?result.remainingFiles+' af '+result.totalFiles+' originalfiler er stadig til stede':'Kontrol af originalfiler afventer…'));
-   const elapsed=Math.max(0,Math.round((result.removedAt||Date.now()/1000)-startedAt));
-   updated.textContent=(done?'Afsluttet':'Kontrolleret')+' kl. '+new Date((result.checkedAt||result.removedAt||Date.now()/1000)*1000).toLocaleTimeString('da-DK')+' · '+elapsed+' sek. siden bestilling'+(!done&&elapsed>=30?' · Det tager længere tid end normalt. Status kontrolleres fortsat; sletningen bestilles ikke igen.':'');
-   close.textContent=done?'Færdig':'Luk';
+  function duration(value) {
+    const minutes = Math.max(1, Math.round(value / 60));
+    return minutes >= 60
+      ? t('{hours} h {minutes} min', { hours: Math.floor(minutes / 60), minutes: minutes % 60 })
+      : minutes + ' min';
   }
-  async function poll(){
-   clearTimeout(statusTimer);if(!dialog.open)return;updateNow.disabled=true;
-   try{
-    const result=await api('conversions/'+job.id+'/original');if(!dialog.open)return;
-    if(!['pending','removed'].includes(result.status)){status.textContent='Ingen igangværende fjernelse er registreret. Luk dialogen og åbn gennemgangen igen, hvis du vil forsøge på ny.';return;}
-    showProgress(result);
-    if(result.status==='pending')statusTimer=setTimeout(poll,2000);
-    else if(result.status==='removed')void refresh();
-   }catch(error){if(!dialog.open)return;status.textContent='Status kunne ikke kontrolleres: '+error.message+' Sletningen bestilles ikke igen.';updateNow.hidden=false;statusTimer=setTimeout(poll,4000);}
-   finally{updateNow.disabled=false;}
-  }
-  dialog.append(content,status,progress,updateNow,close);document.body.append(dialog);dialog.addEventListener('close',()=>{clearTimeout(statusTimer);dialog.remove();},{once:true});dialog.addEventListener('cancel',e=>{if(sending)e.preventDefault();});dialog.showModal();
-  try{
-   const plan=await api('conversions/'+job.id+'/original');
-   if(plan.status!=='ready'){showProgress(plan);if(plan.status==='pending')void poll();return;}
-   content.append(element('h3',plan.name),element('p','MediaSeed stopper selv originalens seeding, fjerner torrenten fra klienten og sletter dens filer permanent.'));
-   content.append(element('p',plan.sourceFolder,'conversion-path'),element('p',plan.fileCount+' filer · '+bytes(plan.deleteBytes)));
-   const files=element('details');files.append(element('summary','Vis originalfilerne'));const list=element('ul');for(const name of plan.files)list.append(element('li',name));if(plan.fileCount>plan.files.length)list.append(element('li','… og '+(plan.fileCount-plan.files.length)+' flere filer'));files.append(list);content.append(files);
-   content.append(element('p','Den konverterede kopi og dens kildeoplysninger bevares. Du kan klargøre upload og starte seeding bagefter. Hvis kopien allerede seeder, fortsætter den.'),element('p',plan.convertedFolder,'conversion-path muted'));
-   const form=element('form'),label=element('label',undefined,'conversion-remove-confirm'),check=element('input');check.type='checkbox';check.required=true;
-   label.append(check,element('span','Jeg vil stoppe originalens seeding og slette alle dens filer. Jeg har kontrolleret trackerens seedkrav.'));
-   const submit=element('button','Fjern original og filer');submit.type='submit';submit.className='danger';submit.disabled=true;check.onchange=()=>{submit.disabled=!check.checked;};
-   form.append(label,submit);content.append(form);status.textContent='Sletningen kan ikke fortrydes.';
-   form.onsubmit=async e=>{e.preventDefault();if(!check.checked||sending)return;sending=true;submit.disabled=true;check.disabled=true;close.disabled=true;status.textContent='Stopper originalens seeding og fjerner derefter originalen…';
-    try{const result=await api('conversions/'+job.id+'/original/remove',{confirmed:true,confirmation:plan.confirmation});showProgress(result);form.remove();void poll();void refresh();}
-    catch(error){status.textContent=error.message+' Kontrollér status før et nyt forsøg.';form.remove();updateNow.hidden=false;void poll();void refresh();}
-    finally{sending=false;close.disabled=false;}
-   };
-  }catch(error){status.textContent=error.message;}
- }
- function jobCard(job){
-  const card=element('article',undefined,'conversion-job');card.dataset.job=job.id;
-  const finished=['complete','error','cancelled'].includes(job.status),deleted=job.convertedRemoval?.status==='removed',deleting=job.convertedRemoval?.status==='pending';
-  const heading=element('div',undefined,'conversion-job-heading');heading.append(element('h3',job.name));card.append(heading);
-  if(finished)card.classList.add('conversion-history-row');
-  if(['complete','error','cancelled'].includes(job.status)){const group=historyGroup(job);heading.append(element('span',job.kind==='mux'&&group==='kept'?'Originaler bevaret · mux':historyGroups[group],'conversion-history-badge conversion-history-'+group));}
-  const metadata=element('p',(job.cancelling?'Annullerer…':phase[job.status]||job.status)+(job.kind==='mux'?' · Mux uden genkodning · 1 video':' · '+job.bitrate+' Mbit/s · '+job.fileCount+(job.fileCount===1?' video':' videoer'))+(job.queuePosition?' · Plads '+job.queuePosition+' i køen':''),'muted');
-  if(!finished)card.append(metadata);
-  if(['encoding','muxing','verifying','ready'].includes(job.status)){
-   const progress=element('progress');progress.max=100;progress.value=Number(job.progress)||0;progress.setAttribute('aria-label','Konverteringsfremdrift');
-   card.append(progress,element('p',Math.round(job.progress||0)+' % · '+(job.worker||'Server · NVIDIA')+(job.fps?' · '+job.fps+' fps':'')+(job.etaSeconds!=null?' · ca. '+duration(job.etaSeconds)+' tilbage på denne video':'')));
-   if(job.currentFile)card.append(element('p',job.currentFile,'conversion-path muted'));
-   if(job.updated&&Date.now()/1000-job.updated>30)card.append(element('p','Status er ikke opdateret for nylig. Kontrollér serverforbindelsen.','muted'));
-  }
-  if(job.pcPhase)window.MediaSeedPCs?.describe(card,job);
-  const details=element('details',undefined,'conversion-job-details');details.append(element('summary','Detaljer og placering'));if(finished)details.append(metadata);details.open=expanded.has(job.id);
-  details.addEventListener('toggle',()=>{if(!details.isConnected)return;if(details.open)expanded.add(job.id);else expanded.delete(job.id);});
-  if(job.kind==='mux')details.append(element('p','Lyd: '+job.muxAudio+' · Fra: '+job.donorName,'conversion-path muted'));
-  else details.append(element('p',MediaSeedConversionOptions.summary(job.options)+(job.audioAc3?' · Ekstra AC-3':'')+(Object.keys(job.audioTracks||{}).length?' · Individuelle lydvalg':''),'muted'));
-  details.append(element('p',job.destination,'conversion-path muted'));card.append(details);
-  if(job.status==='complete'&&mutate()&&!deleted){
-   const actions=element('div',undefined,'conversion-job-actions');if(!deleting)actions.append(btn('Klargør upload',()=>window.dispatchEvent(new CustomEvent('uploader-open',{detail:{conversion:job.id}}))));
-   if(job.originalRemoval?.status==='pending')actions.append(btn('Vis fjernelsesstatus',()=>removeOriginal(job)));
-   if(!deleting&&job.kind!=='library'&&job.kind!=='mux'&&!['pending','removed'].includes(job.originalRemoval?.status)){const remove=btn('Fjern original',()=>removeOriginal(job));remove.className='danger';actions.append(remove);}
-   if(job.kind!=='mux'&&job.originalRemoval?.status!=='pending'){const discard=btn(deleting?'Fortsæt sletning af kopi':'Slet konverteret kopi',()=>removeCopy(job));discard.className='danger conversion-discard';actions.append(discard);}
-   card.append(actions);
-  }
-  if(job.originalRemoval?.message)details.append(element('p',job.originalRemoval.message,job.originalRemoval.status==='removed'?'conversion-saving':'muted'));
-  if(job.status==='complete'&&!deleted&&job.kind!=='mux')details.append(element('p',(job.originalRemoval?.status==='removed'?'Besparelse i forhold til original: ':'Mulig besparelse efter fjernelse af original: ')+bytes(job.potentialSavingBytes),'conversion-saving'));
-  if(deleted)card.append(element('p',job.originalRemoval?.status==='removed'?'Både original og konverteret kopi er slettet.':'Den konverterede kopi er slettet. Originalen er ikke slettet af denne handling.','muted'));
-  if(job.error)card.append(element('p',t(job.error),'error'));
-  if(mutate()&&!['complete','cancelled'].includes(job.status)){
-   const cancel=btn('Annullér',async()=>{cancel.disabled=true;try{await api('conversions/'+job.id+'/cancel',{});await refresh();}catch(e){notify(e);cancel.disabled=false;}});
-   cancel.disabled=!!job.cancelling;card.append(cancel);
-  }
-  return card;
- }
- function jobs(result){
-  latestJobs=result;const rows=result.jobs||[];
-  $('conversion-page-state').textContent=result.ready?'Server · NVIDIA HEVC er klar':result.reason||'Konverteringsarbejderen er ikke klar';
-  const active=rows.filter(j=>['encoding','muxing','verifying','ready'].includes(j.status)),queued=rows.filter(j=>j.status==='queued').sort((a,b)=>a.queuePosition-b.queuePosition);
-  const finished=rows.filter(j=>!active.includes(j)&&!queued.includes(j));
-  $('conversion-work-count').textContent=active.length+queued.length;
-  $('conversion-history-count').textContent=finished.length;
-  let filters=$('conversion-history-filters');
-  if(!filters){
-   filters=element('div',undefined,'conversion-history-filters');filters.id='conversion-history-filters';filters.setAttribute('role','group');filters.setAttribute('aria-label','Vis historik efter status');
-   for(const [key,label] of Object.entries(historyGroups)){
-    const button=btn(label,()=>{historyFilter=key;pages['conversion-completed']=1;if(latestJobs)jobs(latestJobs);});button.dataset.historyFilter=key;button.className='conversion-status-card conversion-history-'+key;button.append(element('strong','0'),element('small',({kept:'Klar til næste trin',pending:'Følg fjernelsen',removed:'Kopien er bevaret',issues:'Kræver opmærksomhed',discarded:'Kopien er fjernet'})[key]||''));button.setAttribute('aria-controls','conversion-completed');filters.append(button);
-   }
-   const help=element('p','Original slettet betyder, at MediaSeed har bekræftet fjernelsen via »Fjern original«. Andre oprydninger er ikke med i denne status.','muted');
-   help.className='muted conversion-history-help';$('conversion-completed').before(filters);$('conversion-completed').after(help);
-  }
-  let clear=$('conversion-clear-history');
-  if(!clear){const tools=element('div',undefined,'conversion-history-tools'),message=element('p','Mediefilerne bevares.','muted');message.id='conversion-history-state';message.setAttribute('role','status');clear=btn('Ryd hele historikken',async()=>{clear.disabled=true;try{const result=await api('conversions/history/clear',{});await refresh();message.textContent=result.cleared+' poster fjernet fra historikken. Mediefilerne er bevaret.';}catch(e){notify(e);clear.disabled=false;}});clear.id='conversion-clear-history';tools.append(clear,message);$('conversion-completed').after(tools);}
-  clear.hidden=!mutate();clear.disabled=!finished.length;
 
-  $('conversion-summary').replaceChildren();
-  for(const [caption,value] of [['Aktive',active.length],['I kø',queued.length],['Færdige i historikken',rows.filter(j=>j.status==='complete').length],['Mulig besparelse',bytes(rows.filter(j=>j.status==='complete'&&j.kind!=='mux').reduce((n,j)=>n+(j.potentialSavingBytes||0),0))]]){
-   const tile=element('div',undefined,'workspace-card');tile.append(element('span',caption,'muted'),element('strong',String(value)));$('conversion-summary').append(tile);
+  // Keep the switch in place as counts arrive. The first layout, language
+  // changes and a resized viewport must not animate from a stale position.
+  const bar = page.querySelector('[role=tablist]');
+  const tabs = [...bar.querySelectorAll('[data-conversion-view]')];
+  const pill = bar.querySelector('.t-tabs-pill');
+  const activeTab = () => tabs.find((tab) => tab.getAttribute('aria-selected') === 'true');
+  function moveTo(tab, animate) {
+    if (!bar.offsetWidth) return;
+    const prev = pill.style.transition;
+    if (!animate) pill.style.transition = 'none';
+    pill.style.transform = 'translateX(' + tab.offsetLeft + 'px)';
+    pill.style.width = tab.offsetWidth + 'px';
+    if (!animate) {
+      void pill.offsetWidth;
+      pill.style.transition = prev;
+    }
   }
-  const query=$('conversion-history-search').value.trim().toLocaleLowerCase();
-  const matching=finished.filter(j=>!query||j.name.toLocaleLowerCase().includes(query));
-  for(const button of filters.children){const key=button.dataset.historyFilter;const count=matching.filter(j=>key==='all'||historyGroup(j)===key).length;button.querySelector('strong').textContent=String(count);button.setAttribute('aria-label',historyGroups[key]+' · '+count);button.setAttribute('aria-pressed',String(historyFilter===key));}
-  const historyRows=matching.filter(j=>historyFilter==='all'||historyGroup(j)===historyFilter);
-  const historyEmpty=query?'Ingen film matcher søgningen i denne gruppe.':historyFilter==='all'?'Ingen historik endnu.':'Ingen film i gruppen »'+historyGroups[historyFilter]+'«.';
-  for(const [id,list,empty] of [['conversion-active',active,'Ingen aktiv konvertering.'],['conversion-queue',queued,'Køen er tom. Vælg en anbefaling eller Konvertér video i torrentmenuen.'],['conversion-completed',historyRows,historyEmpty]])paged(id,list,jobCard,empty);
- }
- function recommendations(result){
-  latestAdvice=result;const query=$('conversion-advice-search').value.trim().toLocaleLowerCase();
-  const signature=JSON.stringify([result,mutate(),query]);if(signature===lastAdvice)return;lastAdvice=signature;
-  const choices=(result.rows||[]).filter(r=>r.recommended),valid=new Set(choices.map(r=>r.hash+':'+r.index));
-  for(const key of selected.keys())if(!valid.has(key))selected.delete(key);
-  $('conversion-analyze').hidden=!mutate();$('conversion-queue-selected').hidden=!mutate();
-  $('conversion-analysis-state').textContent=!result.scanned?'Start en analyse for at finde film med pladsbesparelse.':(result.total||0)+' videofiler · '+(result.pending||0)+' afventer metadata · '+choices.length+' anbefalet'+(result.errors?' · '+result.errors+' kunne ikke analyseres':'')+(result.truncated?' · begrænset til de største torrents':'');
-  $('conversion-find-count').textContent=choices.length;
-  const filtered=choices.filter(r=>!query||(r.title+' '+r.name).toLocaleLowerCase().includes(query));
-  paged('conversion-recommendations',filtered,row=>{
-   const card=element('article',undefined,'conversion-advice-row'),key=row.hash+':'+row.index;
-   const label=element('label',undefined,'conversion-pick'),check=element('input');check.type='checkbox';check.checked=selected.has(key);check.disabled=!mutate();
-   check.onchange=()=>{if(check.checked)selected.set(key,row);else selected.delete(key);selectionVersion++;selection();};label.append(check,element('strong',row.title));
-   const info=element('div',undefined,'conversion-advice-info');
-   info.append(label,element('p',bytes(row.originalBytes)+' → ca. '+bytes(row.estimatedBytes)+' · Spar ca. '+bytes(row.savingBytes),'conversion-saving'));
-   const details=element('details');details.append(element('summary','Fil og estimat'),element('p',row.name,'conversion-path muted'),element('p',(row.codec?.toUpperCase()||'Video')+' → H265 · '+row.currentMbps+' Mbit/s samlet → '+row.targetMbps+' Mbit/s video'),element('p','Mulig besparelse: '+bytes(row.savingLowBytes)+'–'+bytes(row.savingHighBytes)));info.append(details);card.append(info);
-   if(mutate())card.append(btn('Vælg indstillinger',()=>window.dispatchEvent(new CustomEvent('conversion-open',{detail:{hash:row.hash,indexes:[row.index],bitrate:Number($('conversion-advice-rate').value)}}))));
-   return card;
-  },query?'Ingen film matcher din søgning.':result.pending?'Film analyseres på serveren…':result.scanned?'Ingen film med en estimeret besparelse på mindst 15 % og 1 GiB. Prøv en lavere bitrate.':'Tryk på Find forslag for at komme i gang.');
-  selection();
- }
- function selection(){const rows=[...selected.values()];$('conversion-queue-selected').disabled=!mutate()||!rows.length;$('conversion-queue-selected').textContent=rows.length?'Tilføj '+rows.length+' videoer til kø · ca. '+bytes(rows.reduce((n,r)=>n+r.savingBytes,0))+' mulig besparelse':'Tilføj valgte til kø';}
- async function refresh(){
-  clearTimeout(timer);if(page.hidden||running)return;running=true;
-  try{
-   const version=selectionVersion,rate=$('conversion-advice-rate').value;
-   const [state,rows]=await Promise.allSettled([api('conversions'),api('conversions/recommendations?bitrate='+rate)]);
-   if(!page.hidden){
-    if(state.status==='fulfilled')jobs(state.value);
-    else $('conversion-page-state').textContent='Kunne ikke opdatere konverteringer: '+state.reason.message;
-    if(version===selectionVersion&&rate===$('conversion-advice-rate').value){
-     if(rows.status==='fulfilled')recommendations(rows.value);
-     else {lastAdvice='';$('conversion-analysis-state').textContent='Kunne ikke hente forslag: '+rows.reason.message+' · Prøv Opdater status.';}
+  function onLayout() {
+    moveTo(activeTab(), false);
+  }
+  const layout = new ResizeObserver(onLayout);
+  layout.observe(bar);
+  for (const tab of tabs) layout.observe(tab);
+  function view(name, focus = false) {
+    const target = tabs.find((tab) => tab.dataset.conversionView === name);
+    if (!target) return;
+    const previous = activeTab(),
+      changed = previous !== target;
+    for (const tab of tabs) {
+      const active = tab === target;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      const panel = $(tab.getAttribute('aria-controls'));
+      if (panel.hidden === active) {
+        if (active)
+          panel.dataset.direction = tabs.indexOf(target) > tabs.indexOf(previous) ? 'next' : 'previous';
+        panel.hidden = !active;
+      }
     }
-   }
-  }catch(e){$('conversion-page-state').textContent='Kunne ikke opdatere konverteringer: '+e.message;}
-  finally{running=false;if(!page.hidden)timer=setTimeout(refresh,3000);}
- }
- $('conversion-refresh').onclick=refresh;
- $('conversion-advice-rate').onchange=()=>{selected.clear();selectionVersion++;lastAdvice='';selection();void refresh();};
- $('conversion-analyze').onclick=async()=>{
-  const b=$('conversion-analyze');b.disabled=true;$('conversion-analysis-state').textContent='Finder færdige film…';
-  try{await api('conversions/analyze',{});await refresh();}catch(e){$('conversion-analysis-state').textContent=e.message;}finally{b.disabled=false;}
- };
- $('conversion-queue-selected').onclick=async()=>{
-  if(!selected.size||!mutate())return;
-  try{
-   const [storage,preferences,worker]=await Promise.all([api('storage'),api('conversions/preferences'),api('conversions')]);
-   const dialog=element('dialog',undefined,'media-conversion-dialog');
-   dialog.append(element('h2','Tilføj valgte til kø'),element('p',selected.size+' videoer · H265 · '+$('conversion-advice-rate').value+' Mbit/s. Originalerne bevares til seeding.'));
-   const form=element('form'),location=element('select'),label=element('label','Gem konverterede kopier i');
-   for(const row of storage.locations||[])if(row.writable)location.append(new Option(row.label,row.id));
-   location.value=(storage.locations||[]).some(r=>r.id==='converted-movies'&&r.writable)?'converted-movies':storage.defaultLocation||'local';label.append(location);
-   const tagLabel=element('label','Dit tag'),tag=element('input');tag.value=preferences.release_tag||'MDTech';tag.required=true;tag.maxLength=32;tag.pattern='[A-Za-z0-9][A-Za-z0-9_-]{0,31}';tagLabel.append(tag);
-   const status=element('p');status.setAttribute('role','status');const submit=element('button','Tilføj til kø');submit.type='submit';submit.className='primary';
-   const close=btn('Luk',()=>dialog.close());form.append(label,tagLabel);
-   const options=MediaSeedConversionOptions.mount(form,preferences.options);
-   if(!worker.ready||!worker.capabilities?.includes('conversion-options-v1')){submit.disabled=true;status.textContent=worker.reason||'Afventer opdatering af konverteringsworkeren. Aktuelle job bevares. Luk og åbn igen efter opdateringen.';}
-   form.append(status,submit,close);dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
-   let sending=false;dialog.addEventListener('cancel',event=>{if(sending)event.preventDefault();});
-   form.onsubmit=async event=>{
-    event.preventDefault();sending=true;submit.disabled=true;close.disabled=true;location.disabled=true;tag.disabled=true;
-    const groups=new Map();for(const row of selected.values()){if(!groups.has(row.hash))groups.set(row.hash,[]);groups.get(row.hash).push(row.index);}
-    const policy=options.value();form.querySelector('.conversion-options').disabled=true;
-    let count=0;const failures=[];
-    for(const [hash,indexes] of groups){
-     try{await api('conversions',{torrent_hash:hash,indexes,bitrate:Number($('conversion-advice-rate').value),location:location.value,folder:'',release_tag:tag.value,options:policy});count+=indexes.length;for(const index of indexes)selected.delete(hash+':'+index);}
-     catch(e){failures.push(e.message);}
+    moveTo(target, changed);
+    if (focus) target.focus({ preventScroll: true });
+    // A sticky tab may have been used halfway down a long list. Start the new
+    // panel at its heading without sliding the controls out from under the pointer.
+    if ((changed || focus) && window.scrollY > 0) {
+      const top = parseFloat(getComputedStyle(bar).top) || 0;
+      if (page.getBoundingClientRect().top < top) window.scrollTo({ top: 0, behavior: 'instant' });
     }
-    status.textContent=count+' videoer tilføjet.'+(failures.length?' '+failures.length+' torrents kunne ikke tilføjes: '+failures.join(' · '):'');
-    sending=false;close.disabled=false;location.disabled=false;tag.disabled=false;form.querySelector('.conversion-options').disabled=false;submit.textContent='Prøv resterende igen';submit.disabled=!failures.length;selection();void refresh();if(!failures.length){dialog.close();view('queue');}
-   };
-  }catch(e){notify(e);}
- };
- new MutationObserver(()=>{if(page.hidden)clearTimeout(timer);else void refresh();}).observe(page,{attributes:true,attributeFilter:['hidden']});
- window.addEventListener('conversion-refresh',()=>void refresh());
+  }
+  for (const tab of tabs)
+    tab.onclick = () =>
+      view(tab.dataset.conversionView, Boolean(document.activeElement?.closest('.cv-panel')));
+  bar.addEventListener('keydown', (event) => {
+    const i = tabs.indexOf(event.target);
+    if (i < 0 || event.altKey || event.metaKey || event.ctrlKey) return;
+    const next = {
+      ArrowLeft: (i + tabs.length - 1) % tabs.length,
+      ArrowRight: (i + 1) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    view(tabs[next].dataset.conversionView, true);
+  });
+  window.addEventListener('conversion-queued', () => view('queue', true));
+  window.addEventListener('conversion-review-failure', () => {
+    $('conversion-history-search').value = '';
+    historyFilter = 'issues';
+    firstPage('conversion-completed');
+    if (latestJobs) jobs(latestJobs);
+    view('history', true);
+    void refresh();
+  });
+
+  // Preserve the actual row nodes while the worker is polled. Even a progress
+  // update shouldn't replace a focused control, close a disclosure or move a hit target.
+  function paged(id, rows, render, empty, signature) {
+    const container = $(id),
+      count = Math.max(1, Math.ceil(rows.length / 5));
+    let state = pages.get(id);
+    if (!state) {
+      const pager = element('nav', undefined, 'conversion-pagination');
+      pager.id = id + '-pages';
+      container.after(pager);
+      function turn(step) {
+        state.index += step;
+        paged(id, ...state.args);
+        const top = container.querySelector('article') || container;
+        top.tabIndex = -1;
+        top.focus({ preventScroll: true });
+        top.scrollIntoView({ block: 'start' });
+      }
+      pager.append(
+        btn('Previous', () => turn(-1)),
+        element('span'),
+        btn('Next', () => turn(1)),
+      );
+      state = { index: 1, pager };
+      pages.set(id, state);
+    }
+    state.args = [rows, render, empty, signature];
+    state.index = Math.min(count, Math.max(1, state.index));
+    const { pager, index } = state,
+      start = (index - 1) * 5;
+    pager.setAttribute('aria-label', t('Browse results'));
+    pager.hidden = count <= 1;
+    pager.children[0].disabled = index === 1;
+    pager.children[2].disabled = index === count;
+    setText(pager.children[1], t('Page {0} of {1}', { 0: index, 1: count }) + ' · ' + rows.length);
+    const old = new Map([...container.children].map((node) => [node.dataset.item, node]));
+    const wanted = rows.slice(start, start + 5).map((row) => {
+      const key = String(row.id ?? row.hash + ':' + row.index);
+      const mark = JSON.stringify([signature ? signature(row) : row, mutate(), locale()]);
+      let node = old.get(key);
+      if (!node || node.cvData !== mark) {
+        const previous = node;
+        node = render(row);
+        node.dataset.item = key;
+        node.cvData = mark;
+        if (previous) {
+          if (previous.querySelector('.cv-more[aria-expanded=true]') && node.querySelector('.cv-more')) {
+            node.querySelector('.cv-more').setAttribute('aria-expanded', 'true');
+            node.querySelector('.cv-more-actions').hidden = false;
+          }
+          for (const open of previous.querySelectorAll('details[open]')) {
+            const current = node.querySelector('details.' + (open.classList[0] || 'cv-estimate'));
+            if (current) current.open = true;
+          }
+        }
+      }
+      if (node.classList.contains('conversion-running')) progress(node, row);
+      return node;
+    });
+    if (!wanted.length) {
+      const line = old.get('empty') || element('p', undefined, 'cv-empty muted');
+      line.dataset.item = 'empty';
+      setText(line, empty);
+      wanted.push(line);
+    }
+    const focus = document.activeElement,
+      wasFocused = container.contains(focus) && focus.closest('[data-item]');
+    const slot = wasFocused ? [...wasFocused.querySelectorAll('input,button,summary')].indexOf(focus) : -1;
+    for (const child of [...container.children]) if (!wanted.includes(child)) child.remove();
+    for (const [index, node] of wanted.entries())
+      if (container.children[index] !== node) container.insertBefore(node, container.children[index] || null);
+    if (wasFocused && slot >= 0 && !focus.isConnected) {
+      const match = wanted.find((node) => node.dataset.item === wasFocused.dataset.item);
+      const control = match?.querySelectorAll('input,button,summary')[slot];
+      if (
+        control?.tagName === focus.tagName &&
+        (!focus.type || control.type === focus.type) &&
+        (focus.tagName === 'INPUT' || control.textContent === focus.textContent)
+      )
+        control.focus({ preventScroll: true });
+      else if (match) {
+        match.tabIndex = -1;
+        match.focus({ preventScroll: true });
+      }
+    }
+  }
+  function firstPage(id) {
+    if (pages.has(id)) pages.get(id).index = 1;
+  }
+  $('conversion-advice-search').oninput = () => {
+    firstPage('conversion-recommendations');
+    if (latestAdvice) recommendations(latestAdvice);
+  };
+  $('conversion-history-search').oninput = () => {
+    firstPage('conversion-completed');
+    if (latestJobs) jobs(latestJobs);
+  };
+  $('conversion-history-filters').onchange = (event) => {
+    historyFilter = event.target.value;
+    firstPage('conversion-completed');
+    if (latestJobs) jobs(latestJobs);
+  };
+  function confirmAction(title, message, action, run) {
+    const dialog = element('dialog', undefined, 'media-conversion-dialog cv-confirm');
+    dialog.setAttribute('aria-label', title);
+    const cancel = btn('Go back', () => dialog.close()),
+      submit = btn(action, async () => {
+        if (submit.disabled || !mutate()) return;
+        submit.disabled = cancel.disabled = true;
+        try {
+          await run();
+          dialog.close();
+        } catch (error) {
+          status.textContent = t(error.message);
+          submit.disabled = cancel.disabled = false;
+        }
+      });
+    cancel.autofocus = true;
+    submit.className = 'danger';
+    const actions = element('div', undefined, 'cv-actions'),
+      status = element('p', undefined, 'error');
+    status.setAttribute('role', 'alert');
+    actions.append(cancel, submit);
+    dialog.append(element('h2', title), element('p', message), status, actions);
+    document.body.append(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    dialog.addEventListener('cancel', (e) => {
+      if (submit.disabled) e.preventDefault();
+    });
+    dialog.showModal();
+  }
+  $('conversion-clear-history').onclick = () =>
+    confirmAction(
+      t('Clear all history?'),
+      t('This clears all completed entries, including those outside the filter. Media files are kept.'),
+      'Clear history',
+      async () => {
+        const result = await api('conversions/history/clear', {});
+        $('conversion-history-state').textContent = t(
+          '{count} entries removed from history. Media files are kept.',
+          { count: result.cleared },
+        );
+        await refresh();
+      },
+    );
+
+  async function removeCopy(job) {
+    await MediaSeedCopyRemoval.open(job, refresh);
+  }
+  async function removeOriginal(job) {
+    const dialog = element('dialog', undefined, 'media-conversion-dialog conversion-remove-dialog');
+
+    const status = element('p', t('Checking the original and the converted copy…'));
+    status.setAttribute('role', 'status');
+    const content = element('div'),
+      close = dialogHeader(dialog, 'Remove original');
+    let sending = false;
+    let statusTimer, startedAt;
+    const progress = element('div', undefined, 'conversion-removal-progress'),
+      steps = element('ol'),
+      updated = element('p', undefined, 'muted');
+    progress.hidden = true;
+    progress.append(steps, updated);
+    const updateNow = btn('Refresh status', () => void poll());
+    updateNow.hidden = true;
+    function showProgress(result) {
+      startedAt = result.requestedAt || startedAt || Date.now() / 1000;
+      const done = result.status === 'removed',
+        clientGone = done || ['files', 'storage'].includes(result.phase);
+      status.textContent = t(result.message);
+      progress.hidden = false;
+      updateNow.hidden = done;
+      steps.replaceChildren(
+        element(
+          'li',
+          clientGone
+            ? t('Torrent removed from the client ✓')
+            : t('Waiting for confirmation from the torrent client…'),
+        ),
+        element(
+          'li',
+          done
+            ? t('All original files have been removed ✓')
+            : result.phase === 'storage'
+              ? t('Storage check needs attention')
+              : result.phase === 'files'
+                ? t('{left} of {total} original files remain', {
+                    left: result.remainingFiles,
+                    total: result.totalFiles,
+                  })
+                : t('Waiting to check original files…'),
+        ),
+      );
+      const elapsed = Math.max(0, Math.round((result.removedAt || Date.now() / 1000) - startedAt));
+      const time = new Date(
+        (result.checkedAt || result.removedAt || Date.now() / 1000) * 1000,
+      ).toLocaleTimeString(locale());
+      updated.textContent =
+        t(done ? 'Finished at {time}' : 'Checked at {time}', { time }) +
+        ' · ' +
+        t('{elapsed} s since request', { elapsed }) +
+        (!done && elapsed >= 30
+          ? ' · ' + t('Taking longer than usual. Checks will continue without submitting another request.')
+          : '');
+      close.textContent = done ? t('Finished') : t('Close');
+    }
+    async function poll() {
+      clearTimeout(statusTimer);
+      if (!dialog.open) return;
+      updateNow.disabled = true;
+      try {
+        const result = await api('conversions/' + job.id + '/original');
+        if (!dialog.open) return;
+        if (!['pending', 'removed'].includes(result.status)) {
+          status.textContent = t('No removal is in progress. Close and reopen the review to try again.');
+          return;
+        }
+        showProgress(result);
+        if (result.status === 'pending') statusTimer = setTimeout(poll, 2000);
+        else if (result.status === 'removed') void refresh();
+      } catch (error) {
+        if (!dialog.open) return;
+        status.textContent = t('Could not check status. {reason} The removal will not be submitted again.', {
+          reason: error.message,
+        });
+        updateNow.hidden = false;
+        statusTimer = setTimeout(poll, 4000);
+      } finally {
+        updateNow.disabled = false;
+      }
+    }
+    dialog.append(content, status, progress, updateNow);
+    document.body.append(dialog);
+    dialog.addEventListener(
+      'close',
+      () => {
+        clearTimeout(statusTimer);
+        dialog.remove();
+      },
+      { once: true },
+    );
+    dialog.addEventListener('cancel', (e) => {
+      if (sending) e.preventDefault();
+    });
+    dialog.showModal();
+    try {
+      const plan = await api('conversions/' + job.id + '/original');
+      if (!dialog.open) return;
+      if (plan.status !== 'ready') {
+        showProgress(plan);
+        if (plan.status === 'pending') void poll();
+        return;
+      }
+      content.append(
+        element('h3', plan.name),
+        element(
+          'p',
+          t(
+            'MediaSeed stops seeding the original, removes the torrent from the client and permanently deletes its files.',
+          ),
+        ),
+      );
+      content.append(
+        element('p', plan.sourceFolder, 'conversion-path'),
+        element('p', t('{count} files', { count: plan.fileCount }) + ' · ' + bytes(plan.deleteBytes)),
+      );
+      const files = element('details');
+      files.append(element('summary', t('Show original files')));
+      const list = element('ul');
+      for (const name of plan.files) list.append(element('li', name));
+      if (plan.fileCount > plan.files.length)
+        list.append(
+          element('li', t('… and {count} more files', { count: plan.fileCount - plan.files.length })),
+        );
+      files.append(list);
+      content.append(files);
+      content.append(
+        element(
+          'p',
+          t(
+            'The converted copy and its source details are kept. You can prepare an upload and seed it later. If the copy is already seeding, it will continue.',
+          ),
+        ),
+        element('p', plan.convertedFolder, 'conversion-path muted'),
+      );
+      const form = element('form'),
+        label = element('label', undefined, 'conversion-remove-confirm'),
+        check = element('input');
+      check.type = 'checkbox';
+      check.required = true;
+      label.append(
+        check,
+        element(
+          'span',
+          t(
+            'Stop seeding the original and delete all its files. I have checked the tracker seeding requirements.',
+          ),
+        ),
+      );
+      const submit = element('button', t('Remove original and files'));
+      submit.type = 'submit';
+      submit.className = 'danger';
+      submit.disabled = true;
+      check.onchange = () => {
+        submit.disabled = !check.checked;
+      };
+      form.append(label, submit);
+      content.append(form);
+      status.textContent = t('This deletion cannot be undone.');
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        if (!check.checked || sending) return;
+        sending = true;
+        submit.disabled = true;
+        check.disabled = true;
+        close.disabled = true;
+        status.textContent = t('Stopping seeding and removing the original…');
+        try {
+          const result = await api('conversions/' + job.id + '/original/remove', {
+            confirmed: true,
+            confirmation: plan.confirmation,
+          });
+          showProgress(result);
+          form.remove();
+          void poll();
+          void refresh();
+        } catch (error) {
+          status.textContent = t(error.message) + ' ' + t('Check the status before trying again.');
+          form.remove();
+          updateNow.hidden = false;
+          void poll();
+          void refresh();
+        } finally {
+          sending = false;
+          close.disabled = false;
+        }
+      };
+    } catch (error) {
+      status.textContent = t(error.message);
+    }
+  }
+  function progress(card, job) {
+    const value = Math.min(100, Math.max(0, Number(job.progress) || 0));
+    const track = card.querySelector('progress');
+    if (track.value !== value) track.value = value;
+    card.querySelector('.cv-fill').style.transform = 'scaleX(' + value / 100 + ')';
+    setText(card.querySelector('.cv-percent'), Math.round(value) + ' %');
+    setText(
+      card.querySelector('.cv-speed'),
+      [
+        job.worker || 'Server · NVIDIA',
+        job.fps ? job.fps + ' fps' : '',
+        job.etaSeconds != null
+          ? t('About {time} left for this video', { time: duration(job.etaSeconds) })
+          : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    );
+    setText(card.querySelector('.cv-file'), job.currentFile || '');
+    card.querySelector('.cv-stale').hidden = !(job.updated && Date.now() / 1000 - job.updated > 30);
+  }
+  function jobSignature({ updated, progress, fps, speed, etaSeconds, currentFile, worker, ...stable }) {
+    return stable;
+  }
+  function jobCard(job) {
+    const card = element('article', undefined, 'conversion-job');
+    card.dataset.job = job.id;
+    const finished = ['complete', 'error', 'cancelled'].includes(job.status),
+      deleted = job.convertedRemoval?.status === 'removed',
+      deleting = job.convertedRemoval?.status === 'pending';
+    const heading = element('div', undefined, 'conversion-job-heading');
+    heading.append(element('h3', job.name));
+    card.append(heading);
+    const mux = job.kind === 'mux';
+    if (finished) {
+      card.classList.add('conversion-history-row');
+      const group = historyGroup(job),
+        label =
+          group === 'issues'
+            ? t(phases[job.status])
+            : mux && group === 'kept'
+              ? t('Originals kept · mux')
+              : t(historyGroups[group]);
+      heading.append(element('span', label, 'conversion-history-badge conversion-history-' + group));
+    }
+    const metadata = element(
+      'p',
+      [
+        job.cancelling ? t('Cancelling…') : t(phases[job.status] || job.status),
+        mux ? t('Mux without re-encoding') : job.bitrate + ' Mbit/s',
+        mux || job.fileCount === 1 ? t('1 video') : t('{count} videos', { count: job.fileCount }),
+        job.queuePosition ? t('Place {count} in queue', { count: job.queuePosition }) : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      'muted cv-meta',
+    );
+    if (!finished) card.append(metadata);
+    if (activePhases.includes(job.status)) {
+      card.classList.add('conversion-running');
+      const meter = element('div', undefined, 'cv-meter'),
+        track = element('progress', undefined, 'cv-sr');
+      track.max = 100;
+      track.value = 0;
+      track.setAttribute('aria-label', t('Conversion progress'));
+      const visual = element('div', undefined, 'cv-track');
+      visual.setAttribute('aria-hidden', 'true');
+      visual.append(element('span', undefined, 'cv-fill'));
+      meter.append(visual, track, element('strong', undefined, 'cv-percent'));
+      card.append(
+        meter,
+        element('p', undefined, 'cv-speed'),
+        element('p', undefined, 'cv-file conversion-path muted'),
+        element('p', t('No recent update. Check your connection to the server.'), 'cv-stale muted'),
+      );
+    }
+    if (job.pcPhase) window.MediaSeedPCs?.describe(card, job);
+    const details = element('details', undefined, 'conversion-job-details');
+    details.append(element('summary', t('Details and location')));
+    if (finished) details.append(metadata);
+    details.open = expanded.has(job.id);
+    details.addEventListener('toggle', () => {
+      if (!details.isConnected) return;
+      if (details.open) expanded.add(job.id);
+      else expanded.delete(job.id);
+    });
+    if (mux)
+      details.append(
+        element(
+          'p',
+          t('Audio: {audio} · From: {name}', { audio: job.muxAudio, name: job.donorName }),
+          'conversion-path muted',
+        ),
+      );
+    else
+      details.append(
+        element(
+          'p',
+          MediaSeedConversionOptions.summary(job.options) +
+            (job.audioAc3 ? ' · ' + t('Additional AC-3') : '') +
+            (Object.keys(job.audioTracks || {}).length ? ' · ' + t('Custom audio tracks') : ''),
+          'muted',
+        ),
+      );
+    details.append(element('p', job.destination, 'conversion-path muted'));
+    if (job.originalRemoval?.message)
+      details.append(
+        element(
+          'p',
+          job.originalRemoval.message,
+          job.originalRemoval.status === 'removed' ? 'conversion-saving' : 'muted',
+        ),
+      );
+    if (job.status === 'complete' && !deleted && !mux)
+      card.append(
+        element(
+          'p',
+          t(
+            job.originalRemoval?.status === 'removed'
+              ? 'Saved compared with the original: {size}'
+              : 'Potential savings after removing the original: {size}',
+            { size: bytes(job.potentialSavingBytes) },
+          ),
+          'conversion-saving',
+        ),
+      );
+    if (deleted)
+      card.append(
+        element(
+          'p',
+          t(
+            job.originalRemoval?.status === 'removed'
+              ? 'The original and converted copy have been deleted.'
+              : 'The converted copy has been deleted. This did not delete the original.',
+          ),
+          'muted',
+        ),
+      );
+    if (job.error) card.append(element('p', t(job.error), 'error'));
+    const actions = element('div', undefined, 'conversion-job-actions');
+    let extra;
+    if (job.status === 'complete' && mutate() && !deleted) {
+      if (!deleting)
+        actions.append(
+          btn('Prepare upload', () =>
+            window.dispatchEvent(new CustomEvent('uploader-open', { detail: { conversion: job.id } })),
+          ),
+        );
+      if (job.originalRemoval?.status === 'pending')
+        actions.append(btn('Show removal status', () => removeOriginal(job)));
+      const group = element('div', undefined, 'cv-more-actions');
+      if (
+        !deleting &&
+        job.kind !== 'library' &&
+        !mux &&
+        !['pending', 'removed'].includes(job.originalRemoval?.status)
+      ) {
+        const remove = btn('Remove original', () => removeOriginal(job));
+        remove.className = 'danger';
+        group.append(remove);
+      }
+      if (!mux && job.originalRemoval?.status !== 'pending') {
+        const discard = btn(deleting ? 'Resume deleting copy' : 'Delete converted copy', () =>
+          removeCopy(job),
+        );
+        discard.className = 'danger conversion-discard';
+        if (deleting) actions.append(discard);
+        else group.append(discard);
+      }
+      if (group.children.length) {
+        let more;
+        function disclose(show) {
+          group.hidden = !show;
+          more.setAttribute('aria-expanded', String(show));
+        }
+        more = btn('More', () => disclose(group.hidden));
+        more.className = 'cv-more';
+        more.setAttribute('aria-label', t('More actions for {name}', { name: job.name }));
+        group.id = 'conversion-files-' + job.id;
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', t('Manage files'));
+        more.setAttribute('aria-controls', group.id);
+        disclose(false);
+        card.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && !group.hidden) {
+            event.preventDefault();
+            disclose(false);
+            more.focus();
+          }
+        });
+        actions.append(more);
+        extra = group;
+      }
+    }
+    if (mutate() && !['complete', 'cancelled'].includes(job.status)) {
+      const cancel = btn(job.cancelling ? 'Cancelling…' : 'Cancel', () =>
+        confirmAction(
+          t('Cancel conversion?'),
+          t('This stops the job for {name}. The original is kept.', { name: job.name }),
+          'Cancel job',
+          async () => {
+            await api('conversions/' + job.id + '/cancel', {});
+            await refresh();
+          },
+        ),
+      );
+      cancel.disabled = !!job.cancelling;
+      cancel.classList.add('cv-cancel');
+      actions.append(cancel);
+    }
+    if (actions.children.length) card.append(actions);
+    card.append(details);
+    if (extra) card.append(extra);
+    return card;
+  }
+  function jobs(result) {
+    latestJobs = result;
+    const rows = result.jobs || [],
+      state = $('conversion-page-state');
+    state.dataset.ready = String(Boolean(result.ready));
+    setText(
+      state,
+      result.ready ? t('Server ready · NVIDIA HEVC') : t(result.reason || 'Conversion worker unavailable'),
+    );
+    const active = rows.filter((j) => activePhases.includes(j.status)),
+      queued = rows.filter((j) => j.status === 'queued').sort((a, b) => a.queuePosition - b.queuePosition);
+    const finished = rows.filter((j) => !activePhases.includes(j.status) && j.status !== 'queued');
+    setText($('conversion-work-count'), active.length + queued.length);
+    $('conversion-work-count').hidden = active.length + queued.length === 0;
+    setText($('cv-active-count'), active.length);
+    setText($('cv-wait-count'), queued.length);
+    setText($('conversion-history-count'), finished.length);
+    const filters = $('conversion-history-filters'),
+      clear = $('conversion-clear-history');
+    clear.hidden = !mutate() || !finished.length;
+    const query = $('conversion-history-search').value.trim().toLocaleLowerCase();
+    const matching = finished.filter((j) => !query || j.name.toLocaleLowerCase().includes(query));
+    for (const [key, label] of Object.entries(historyGroups)) {
+      const count = matching.filter((j) => key === 'all' || historyGroup(j) === key).length;
+      let option = filters.querySelector('[value="' + key + '"]');
+      if (!option) {
+        option = new Option('', key);
+        filters.add(option);
+      }
+      setText(option, t(label) + ' (' + count + ')');
+    }
+    if (filters.value !== historyFilter) filters.value = historyFilter;
+    const history = matching.filter((j) => historyFilter === 'all' || historyGroup(j) === historyFilter);
+    const complete = history.filter((j) => j.status === 'complete');
+    const potential = complete
+      .filter(
+        (j) =>
+          j.kind !== 'mux' &&
+          !['removed', 'pending'].includes(j.convertedRemoval?.status) &&
+          j.originalRemoval?.status !== 'removed',
+      )
+      .reduce((n, j) => n + (j.potentialSavingBytes || 0), 0);
+    setText(
+      $('conversion-summary'),
+      history.length
+        ? t('{count} complete · {size} potential savings', { count: complete.length, size: bytes(potential) })
+        : '',
+    );
+    const historyEmpty = query
+      ? t('No films match your search in this group.')
+      : historyFilter === 'all'
+        ? t('No history yet.')
+        : t('No entries with this status.');
+    for (const [id, list, empty] of [
+      ['conversion-active', active, t('No active conversion.')],
+      ['conversion-queue', queued, t('The queue is empty. Choose a film under Find films or Library.')],
+      ['conversion-completed', history, historyEmpty],
+    ]) {
+      paged(id, list, jobCard, empty, jobSignature);
+    }
+  }
+  function adviceCard(row) {
+    const card = element('article', undefined, 'conversion-advice-row'),
+      key = row.hash + ':' + row.index;
+    const label = element(mutate() ? 'label' : 'div', undefined, 'conversion-pick');
+    if (mutate()) {
+      const check = element('input');
+      check.type = 'checkbox';
+      check.checked = selected.has(key);
+      check.onchange = () => {
+        if (check.checked) selected.set(key, row);
+        else selected.delete(key);
+        selectionVersion++;
+        selection();
+      };
+      label.append(check);
+    }
+    label.append(element('strong', row.title));
+    const sizes = element('div', undefined, 'cv-sizes');
+    sizes.append(
+      element(
+        'span',
+        bytes(row.originalBytes) + ' → ' + t('approx. {size}', { size: bytes(row.estimatedBytes) }),
+        'muted',
+      ),
+      element('strong', t('Save about {size}', { size: bytes(row.savingBytes) }), 'conversion-saving'),
+    );
+    const details = element('details', undefined, 'cv-estimate');
+    details.append(
+      element('summary', t('File and estimate')),
+      element('p', row.name, 'conversion-path muted'),
+      element(
+        'p',
+        (row.codec?.toUpperCase() || 'Video') +
+          ' → H.265 · ' +
+          t('{current} Mbit/s total → {target} Mbit/s video', {
+            current: row.currentMbps,
+            target: row.targetMbps,
+          }),
+      ),
+      element(
+        'p',
+        t('Potential savings: {range}', {
+          range: bytes(row.savingLowBytes) + '–' + bytes(row.savingHighBytes),
+        }),
+      ),
+    );
+    card.append(label, sizes, details);
+    if (mutate()) {
+      const edit = btn('Settings', () =>
+        window.dispatchEvent(
+          new CustomEvent('conversion-open', {
+            detail: {
+              hash: row.hash,
+              indexes: [row.index],
+              bitrate: Number($('conversion-advice-rate').value),
+            },
+          }),
+        ),
+      );
+      edit.setAttribute('aria-haspopup', 'dialog');
+      edit.setAttribute('aria-label', t('Settings for {name}', { name: row.title }));
+      card.append(edit);
+    }
+    return card;
+  }
+  function recommendations(result) {
+    latestAdvice = result;
+    const query = $('conversion-advice-search').value.trim().toLocaleLowerCase();
+    const choices = (result.rows || []).filter((r) => r.recommended),
+      valid = new Map(choices.map((r) => [r.hash + ':' + r.index, r]));
+    for (const key of selected.keys()) {
+      if (!valid.has(key) || !mutate()) selected.delete(key);
+      else selected.set(key, valid.get(key));
+    }
+    $('conversion-analyze').hidden = !mutate();
+    $('conversion-analyze').classList.toggle('primary', !choices.length && !result.pending);
+    const state = $('conversion-analysis-state');
+    state.classList.remove('error');
+    setText(
+      state,
+      !result.scanned
+        ? ''
+        : [
+            t('{count} video files', { count: result.total || 0 }),
+            result.pending ? t('{count} awaiting metadata', { count: result.pending }) : '',
+            t('{count} recommended', { count: choices.length }),
+            result.errors ? t('{count} could not be analyzed', { count: result.errors }) : '',
+            result.truncated ? t('Limited to the largest torrents') : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+    );
+    setText($('conversion-find-count'), choices.length);
+    const filtered = choices.filter(
+      (r) => !query || (r.title + ' ' + r.name).toLocaleLowerCase().includes(query),
+    );
+    const empty = query
+      ? 'No films match your search.'
+      : result.pending
+        ? 'The server is analyzing films…'
+        : result.scanned
+          ? 'No films could save at least 15% and 1 GiB. Try a lower bitrate.'
+          : mutate()
+            ? 'Find suggestions checks finished downloads. Choose what to convert after the scan.'
+            : 'Ask an administrator to scan completed downloads.';
+    paged('conversion-recommendations', filtered, adviceCard, t(empty));
+    selection();
+  }
+  function selection() {
+    const rows = [...selected.values()],
+      show = mutate() && rows.length > 0;
+    $('cv-selection').hidden = !show;
+    $('conversion-queue-selected').disabled = !show;
+    setText(
+      $('cv-selected'),
+      t(rows.length === 1 ? '1 selected' : '{count} selected', { count: rows.length }),
+    );
+    setText($('cv-saving'), t('Save ~{size}', { size: bytes(rows.reduce((n, r) => n + r.savingBytes, 0)) }));
+    for (const row of $('conversion-recommendations').querySelectorAll('article')) {
+      const check = row.querySelector('input');
+      if (check) check.checked = selected.has(row.dataset.item);
+    }
+  }
+  $('cv-clear').onclick = () => {
+    const first =
+      $('conversion-recommendations').querySelector('input:checked') || $('conversion-advice-search');
+    selected.clear();
+    selectionVersion++;
+    selection();
+    first.focus();
+  };
+
+  function failure(status, error, label) {
+    status.classList.add('error');
+    setText(status, t(label, { reason: t(error.message) }));
+  }
+  function resetScope() {
+    // Nothing selected, expanded or filtered is shared between signed-in users.
+    const key = JSON.stringify([signedInScope, appRole, locale()]);
+    if (identity === key) return;
+    if (identity !== undefined) {
+      selected.clear();
+      selectionVersion++;
+      expanded.clear();
+      latestJobs = latestAdvice = null;
+      for (const [id, state] of pages) {
+        $(id).replaceChildren();
+        state.pager.remove();
+      }
+      pages.clear();
+      historyFilter = 'all';
+      $('conversion-history-search').value = $('conversion-advice-search').value = '';
+      $('conversion-history-filters').replaceChildren();
+      $('conversion-history-state').textContent = '';
+      for (const id of [
+        'conversion-find-count',
+        'conversion-work-count',
+        'conversion-history-count',
+        'conversion-summary',
+      ])
+        $(id).textContent = '';
+      $('conversion-clear-history').hidden = true;
+      selection();
+      view('find');
+    }
+    identity = key;
+    $('conversion-analyze').hidden = !mutate();
+  }
+  async function refresh() {
+    clearTimeout(timer);
+    if (page.hidden) return;
+    if (running) {
+      queuedRefresh = true;
+      return;
+    }
+    running = true;
+    const version = selectionVersion,
+      rate = $('conversion-advice-rate').value,
+      scope = identity;
+    const state = $('conversion-page-state'),
+      advice = $('conversion-analysis-state');
+    try {
+      const [result, rows] = await Promise.allSettled([
+        api('conversions'),
+        api('conversions/recommendations?bitrate=' + rate),
+      ]);
+      if (page.hidden || scope !== identity) return;
+      if (result.status === 'fulfilled') {
+        state.classList.remove('error');
+        jobs(result.value);
+      } else {
+        state.dataset.ready = 'false';
+        failure(state, result.reason, 'Could not update conversions: {reason}');
+      }
+      if (version === selectionVersion && rate === $('conversion-advice-rate').value) {
+        if (rows.status === 'fulfilled') recommendations(rows.value);
+        else failure(advice, rows.reason, 'Could not load suggestions: {reason}. Try Refresh.');
+        $('conversion-recommendations').removeAttribute('inert');
+        $('conversion-recommendations').removeAttribute('aria-busy');
+      }
+    } catch (e) {
+      state.dataset.ready = 'false';
+      failure(state, e, 'Could not update conversions: {reason}');
+    } finally {
+      running = false;
+      const again = queuedRefresh;
+      queuedRefresh = false;
+      if (!page.hidden) {
+        if (again) void refresh();
+        else timer = setTimeout(refresh, 3000);
+      }
+      if (!again) $('conversion-refresh').removeAttribute('aria-busy');
+    }
+  }
+  $('conversion-refresh').onclick = () => {
+    $('conversion-refresh').setAttribute('aria-busy', 'true');
+    void refresh();
+  };
+  $('conversion-advice-rate').onchange = () => {
+    selected.clear();
+    selectionVersion++;
+    selection();
+    latestAdvice = null;
+    firstPage('conversion-recommendations');
+    $('conversion-analysis-state').textContent = t('Updating estimates…');
+    const list = $('conversion-recommendations');
+    list.replaceChildren();
+    list.setAttribute('aria-busy', 'true');
+    list.setAttribute('inert', '');
+    $('conversion-find-count').textContent = '';
+    const pager = pages.get(list.id)?.pager;
+    if (pager) pager.hidden = true;
+    void refresh();
+  };
+  $('conversion-analyze').onclick = async () => {
+    const b = $('conversion-analyze');
+    if (!mutate() || b.disabled) return;
+    b.disabled = true;
+    b.setAttribute('aria-busy', 'true');
+    $('conversion-analysis-state').textContent = t('Finding completed films…');
+    try {
+      await api('conversions/analyze', {});
+      await refresh();
+    } catch (e) {
+      $('conversion-analysis-state').textContent = t(e.message);
+    } finally {
+      b.disabled = false;
+      b.removeAttribute('aria-busy');
+    }
+  };
+  $('conversion-queue-selected').onclick = async () => {
+    if (!selected.size || !mutate() || document.querySelector('dialog[open]')) return;
+    const rate = Number($('conversion-advice-rate').value);
+    const review = new Map(selected);
+    const dialog = element('dialog', undefined, 'media-conversion-dialog cv-editor');
+    const close = dialogHeader(dialog, 'Review selection');
+    const status = notice();
+    setText(status, t('Loading…'));
+    dialog.append(status);
+    document.body.append(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    dialog.showModal();
+    try {
+      const [storage, preferences, worker] = await Promise.all([
+        api('storage'),
+        api('conversions/preferences'),
+        api('conversions'),
+      ]);
+      if (!dialog.open) return;
+      const form = element('form'),
+        location = saveLocation(storage),
+        tag = tagInput(preferences);
+      const fields = element('div', undefined, 'cv-fields');
+      fields.append(field('Save converted copies in', location), field('Your release tag', tag));
+      const summary = element('details', undefined, 'cv-review'),
+        list = element('ul');
+      function updateList() {
+        const rows = [...review.values()];
+        if (rows.length === 1) summary.open = true;
+        summary.replaceChildren(
+          element(
+            'summary',
+            t(rows.length === 1 ? '1 selected' : '{count} selected', { count: rows.length }) +
+              ' · H.265 · ' +
+              rate +
+              ' Mbit/s',
+          ),
+          list,
+        );
+        list.replaceChildren(...rows.map((row) => element('li', row.name || row.title)));
+      }
+      updateList();
+      const submit = element('button', t('Add to queue'), 'primary');
+      submit.type = 'submit';
+      form.append(summary, element('p', t('Creates a lossy copy. Originals keep seeding.'), 'muted'), fields);
+      const options = MediaSeedConversionOptions.mount(form, preferences.options);
+      let sending = false,
+        timer,
+        ready = false;
+      function updateSubmit(value) {
+        ready = value.ready && value.capabilities?.includes('conversion-options-v1');
+        const reason = ready
+          ? destinationNotice(location)
+          : t(
+              value.reason ||
+                'Update the conversion worker before using conversion options. Existing jobs are preserved.',
+            );
+        setText(status, reason);
+        submit.disabled = !!reason;
+        if (!ready) timer = setTimeout(checkWorker, 5000);
+      }
+      async function checkWorker() {
+        if (!dialog.open || sending) return;
+        let value;
+        try {
+          value = await api('conversions');
+        } catch (error) {
+          value = { ready: false, reason: error.message };
+        }
+        if (dialog.open) updateSubmit(value);
+      }
+      dialog.addEventListener('close', () => clearTimeout(timer), { once: true });
+      location.onchange = () => {
+        if (ready) {
+          setText(status, destinationNotice(location));
+          submit.disabled = !location.value;
+        }
+      };
+      form.append(status, footer(submit));
+      dialog.append(form);
+      updateSubmit(worker);
+      dialog.addEventListener('cancel', (event) => {
+        if (sending) event.preventDefault();
+      });
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        if (sending || submit.disabled || !mutate()) return;
+        sending = true;
+        submit.disabled = close.disabled = location.disabled = tag.disabled = true;
+        const groups = new Map();
+        for (const row of review.values()) {
+          if (!groups.has(row.hash)) groups.set(row.hash, []);
+          groups.get(row.hash).push(row.index);
+        }
+        const policy = options.value();
+        form.querySelector('.conversion-options').disabled = true;
+        let count = 0;
+        const failures = [];
+        submit.textContent = t('Adding…');
+        for (const [hash, indexes] of groups) {
+          try {
+            await api('conversions', {
+              torrent_hash: hash,
+              indexes,
+              bitrate: rate,
+              location: location.value,
+              folder: '',
+              release_tag: tag.value,
+              options: policy,
+            });
+            count += indexes.length;
+            for (const index of indexes) {
+              selected.delete(hash + ':' + index);
+              review.delete(hash + ':' + index);
+            }
+          } catch (e) {
+            failures.push(t(e.message));
+          }
+        }
+        selectionVersion++;
+        selection();
+        void refresh();
+        sending = false;
+        close.disabled = location.disabled = tag.disabled = false;
+        form.querySelector('.conversion-options').disabled = false;
+        if (!failures.length) {
+          dialog.close();
+          view('queue', true);
+          return;
+        }
+        updateList();
+        feedback(
+          status,
+          t('{count} added · {remaining} remaining', { count, remaining: review.size }) +
+            ' · ' +
+            failures.join(' · '),
+        );
+        submit.textContent = t('Retry remaining');
+        submit.disabled = false;
+      };
+    } catch (e) {
+      status.textContent = t(e.message);
+    }
+  };
+  function activate() {
+    if (page.hidden) {
+      clearTimeout(timer);
+      return;
+    }
+    resetScope();
+    onLayout();
+    void refresh();
+  }
+  new MutationObserver(activate).observe(page, { attributes: true, attributeFilter: ['hidden'] });
+  window.addEventListener('conversion-refresh', () => void refresh());
+  if (!page.hidden) activate();
 })();

@@ -133,3 +133,30 @@ def test_vpn_update_waits_for_downloads_and_frees_failed_lease(tmp_path):
     assert exc.value.status_code == 409
     assert hold().json()["held"] is True
     assert torrents.await_count == 3
+
+
+def test_unreadable_upload_queue_never_grants_maintenance(tmp_path, monkeypatch):
+    token = b"synthetic-only" * 4
+    path = tmp_path / "key"
+    path.write_bytes(token)
+    monkeypatch.setenv("MEDIASEED_VPN_TOKEN_FILE", str(path))
+    app = create_app(tmp_path, "http://testserver")
+    client = TestClient(app)
+
+    def unavailable():
+        raise sqlite3.OperationalError("private path")
+
+    monkeypatch.setattr(app.state.native_uploader, "database", unavailable)
+    for action in ("hold", "check"):
+        now, owner = int(time.time()), "d" * 32
+        message = f"mediahub-maintenance-v1:mediaseed:{action}:{owner}:{now}"
+        signature = hmac.digest(token, message.encode(), "sha256").hex()
+        response = client.post(
+            "/api/hub/maintenance",
+            json={"action": action, "owner": owner, "app": "mediaseed", "at": now},
+            headers={"X-MediaHub-Job": signature},
+        )
+        assert response.status_code == 503
+        assert "write access" in response.json()["detail"]
+        assert "private path" not in response.text
+        assert not app.state.update_gate.held

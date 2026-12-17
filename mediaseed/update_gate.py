@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 import hmac
+import sqlite3
 from pathlib import Path
 import time
 from typing import Literal
@@ -115,7 +116,14 @@ def install_update_gate(app, database, token_path, vpn_status, qbit):
             if body.action == "hold":
                 gate.claim(owner)
             return {"held": True, "blockers": {}}
-        blockers = gate.counts(database, app.state.native_uploader)
+        try:
+            blockers = gate.counts(database, app.state.native_uploader)
+        except (sqlite3.Error, OSError):
+            # A storage fault must never be treated as an empty queue.
+            raise HTTPException(
+                503,
+                "Cannot verify conversion and upload jobs. Check free space and write access in app and uploader storage before updating.",
+            ) from None
         if blockers:
             return {"held": False, "blockers": blockers}
         if body.action == "hold" and not gate.claim(owner):

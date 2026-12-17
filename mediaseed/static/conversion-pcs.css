@@ -97,26 +97,11 @@
   overflow-wrap: anywhere;
   line-height: 1.45;
 }
-#cl-batch:has(#pc-choose:not([hidden])) button {
-  grid-column: 1/-1;
-  justify-self: end;
-}
 @media (max-width: 590px) {
   #pc-pair {
     grid-template-columns: minmax(0, 1fr);
   }
   #pc-choose {
     grid-column: 1/-1;
-  }
-  #cl-batch:has(#pc-choose:not([hidden])) button {
-    justify-self: stretch;
-  }
-}
-@media (min-width: 851px) {
-  #cl-batch:has(#pc-choose:not([hidden])) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 0.66fr) minmax(
-        0,
-        0.66fr
-      ) minmax(0, 1fr);
   }
 }

@@ -1,107 +1,528 @@
-.media-conversion-dialog{width:min(880px,96vw);max-height:90vh;overflow:auto}.media-conversion-dialog form{display:grid;gap:1rem}.media-conversion-dialog fieldset{max-height:32vh;overflow:auto}.media-conversion-dialog .conversion-file{display:flex;align-items:center;gap:.7rem;padding:.5rem 0}.conversion-file span{overflow-wrap:anywhere;flex:1}.conversion-file input{width:auto;flex:none}.conversion-file small{white-space:nowrap}.conversion-path{overflow-wrap:anywhere;font-size:.85rem}.conversion-job{border-top:1px solid var(--border, #36574e);padding:1rem 0}.media-conversion-dialog h3{overflow-wrap:anywhere}
-#conversions{display:grid;gap:1.25rem}#conversions[hidden]{display:none}#conversions h1{margin:.2rem 0}#conversions>.workspace-card{min-width:0}#conversions .conversion-job:first-child{border-top:0}#conversions h3{overflow-wrap:anywhere;margin:.2rem 0}.conversion-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem}.conversion-summary .workspace-card{display:grid;gap:.5rem;padding:1rem}.conversion-summary strong{font-size:1.6rem}.conversion-advice-controls{display:flex;gap:1rem;align-items:end;flex-wrap:wrap}.conversion-advice-controls label{display:grid;gap:.4rem}.conversion-advice-row{padding:1rem 0;border-top:1px solid var(--border,#36574e)}.conversion-pick{display:flex;align-items:center;gap:.75rem}.conversion-pick input{width:auto;flex:none}.conversion-pick strong{overflow-wrap:anywhere}.conversion-saving{color:var(--success,#67dbac)}#conversions progress{width:100%;accent-color:var(--accent,#edc46c)}#conversions .heading{gap:1rem;flex-wrap:wrap}#conversions summary{cursor:pointer;font-weight:700}#conversions .eyebrow{font-size:.7rem;letter-spacing:.14em;color:var(--accent,#edc46c)}@media(max-width:650px){.conversion-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.conversion-summary strong{font-size:1.3rem}.conversion-advice-controls{align-items:stretch;flex-direction:column}#conversions>.heading{align-items:flex-start}}
-#workspace #conversions>.heading h1{display:block;font-size:clamp(1.8rem,3vw,2.3rem);letter-spacing:-.04em;line-height:1.15}
-
-.media-conversion-dialog .conversion-options{max-height:none;overflow:visible;display:grid;gap:1rem;min-width:0}.conversion-options>label:not(.conversion-option-check){display:grid;gap:.4rem}.media-conversion-dialog .conversion-option-check{display:flex;align-items:flex-start;gap:.7rem}.conversion-option-check input{width:auto;flex:none;margin-top:.3rem}.conversion-options p{margin:0;overflow-wrap:anywhere}.conversion-options [hidden]{display:none}.conversion-options select,.conversion-options input:not([type=checkbox]){width:100%;min-width:0}
-
-.conversion-job-actions{display:flex;gap:.75rem;flex-wrap:wrap;align-items:center}.conversion-remove-dialog .conversion-remove-confirm{display:flex;gap:.7rem;align-items:flex-start}.conversion-remove-confirm input{width:auto;flex:none;margin-top:.3rem}.conversion-remove-dialog li{overflow-wrap:anywhere}.conversion-remove-dialog form{margin:1rem 0}.conversion-remove-dialog .danger,.conversion-job-actions .danger{color:var(--danger,#f1a0a0);border-color:currentColor}.conversion-remove-dialog>button{margin-top:1rem}
-
-#conversions .conversion-panel>summary{display:flex;align-items:center;gap:.75rem;min-height:44px;list-style:none;font-size:1.1rem}
-#conversions .conversion-panel>summary::-webkit-details-marker{display:none}
-#conversions .conversion-panel>summary::before{content:"›";font-size:1.5rem;line-height:1;flex:none}
-#conversions .conversion-panel[open]>summary::before{transform:rotate(90deg)}
-#conversions .conversion-panel[open]>summary{margin-bottom:1rem}
-#conversions .conversion-panel>summary:focus-visible{outline:2px solid var(--accent,#edc46c);outline-offset:4px;border-radius:4px}
-.conversion-panel-action{margin-left:auto;font-size:.85rem;font-weight:400;color:var(--muted,#9aafbd);white-space:nowrap}
-.conversion-panel:not([open]) .when-open,.conversion-panel[open] .when-closed{display:none}
-
-.media-conversion-dialog fieldset{min-width:0}.media-conversion-dialog fieldset legend,.media-conversion-dialog .conversion-option-check span{overflow-wrap:anywhere}.media-conversion-dialog fieldset[hidden]{display:none}
-
-/* Compact conversion workspace: one task at a time, five results per page. */
-#conversions{gap:.85rem}#conversions p{margin:.4rem 0}#conversions h2{margin:0 0 .5rem}
-#conversions [hidden]{display:none!important}
-#conversions .conversion-summary .workspace-card{padding:.65rem .9rem;gap:.15rem}
-#conversions .conversion-summary strong{font-size:1.25rem}
-.conversion-navigation{display:flex;gap:10px;flex-wrap:wrap}
-.conversion-navigation button{flex:1;min-height:44px}
-.conversion-navigation button[aria-pressed=true]{border-color:var(--accent,#edc46c);background:var(--accent,#edc46c);color:var(--bg,#101b26);font-weight:700}
-.conversion-navigation span{font-variant-numeric:tabular-nums;margin-left:.3rem}
-#conversions .conversion-advice-controls{gap:.75rem;margin-top:.8rem}
-.conversion-advice-controls label{flex:1;min-width:170px}
-.conversion-advice-controls input,.conversion-advice-controls select{width:100%;min-width:0}
-#conversion-queue-selected{max-width:100%;white-space:normal;flex:1}
-#conversions .conversion-advice-row{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 0}
-.conversion-advice-info{min-width:0;flex:1}.conversion-advice-row>button{flex:none}
-#conversions .conversion-advice-row summary,#conversions .conversion-job-details summary{font-size:.85rem;font-weight:400;color:var(--muted,#9aafbd);min-height:28px}
-#conversions .conversion-job{padding:.75rem 0}#conversions .conversion-job h3{font-size:1rem}
-.conversion-job-details{margin:.5rem 0}.conversion-help{border-top:1px solid var(--border,#36574e);padding-top:1rem;margin-top:1rem}
-.conversion-help p{max-width:85ch}.conversion-pagination{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:.75rem 0}
-.conversion-pagination span{font-size:.85rem;text-align:center}.conversion-pagination button{min-height:44px}
-.conversion-history-tools{display:flex;align-items:center;gap:1rem;margin:.5rem 0}
-.conversion-advanced>summary{cursor:pointer;min-height:44px;align-content:center;font-weight:600}
-.media-conversion-dialog .conversion-advanced fieldset{margin-top:.75rem}
-@media(max-width:650px){
- .conversion-navigation button{padding:.65rem .6rem;font-size:.85rem}
- #conversions .conversion-advice-controls{display:grid;grid-template-columns:1fr}
- #conversions .conversion-advice-row{flex-wrap:wrap;gap:.5rem}.conversion-advice-info{flex-basis:100%}
- #conversions .conversion-advice-row>button{margin-left:1.75rem}
- .conversion-history-tools{flex-wrap:wrap;gap:.25rem}
-}
-#conversions .conversion-navigation{margin:0;padding:0;border:0}
-#conversions .conversion-pagination{padding:0;border:0}
-#conversions .conversion-pick{min-height:28px;color:var(--text)}
-#conversions .conversion-pick input{min-height:18px;width:18px;height:18px;padding:0;margin:0}
-#conversions .conversion-summary .workspace-card{min-height:0}
-@media(max-width:650px){
- #conversions .conversion-summary .workspace-card{display:flex;justify-content:space-between;align-items:center;padding:.5rem .65rem;gap:.4rem}
- #conversions .conversion-summary .workspace-card span{font-size:.75rem}
- #conversions .conversion-summary strong{font-size:1rem;white-space:nowrap}
+:root {
+  --tabs-dur: 250ms;
+  --tabs-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tabs-text-muted: rgba(15, 15, 15, 0.8);
+  --tabs-text-active: #0f0f0f;
+  --tabs-bar-bg: #f1f1f1;
+  --tabs-pill-bg: #ffffff;
 }
 
-#conversions #conversion-mux-panel{margin-top:1rem}#conversions #conversion-mux-recommendations .conversion-advice-row{display:block}
-
-/* Status overview and compact rows, with secondary details below the actions. */
-#conversions .conversion-history-filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.65rem;margin:1rem 0}
-#conversions .conversion-status-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:.3rem;text-align:left;padding:.8rem;border:1px solid var(--border);border-top:3px solid currentColor;border-radius:10px;background:var(--surface);min-height:105px;font-size:.85rem;line-height:1.35}
-#conversions .conversion-status-card strong{font-size:1.7rem;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--text)}
-#conversions .conversion-status-card small{font-size:.72rem;color:var(--muted)}
-#conversions .conversion-status-card[aria-pressed=true]{background:var(--surface);color:var(--text);outline:2px solid var(--accent);outline-offset:2px;border-color:var(--accent)}
-#conversions .conversion-status-card:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
-#conversions .conversion-status-card[data-history-filter=all]{grid-column:1/-1;min-height:38px;flex-direction:row;align-items:center;justify-content:flex-start;gap:.6rem;border:1px solid var(--border);padding:.4rem .65rem;justify-self:start}
-#conversions .conversion-status-card[data-history-filter=all] strong{font-size:.9rem}
-#conversions .conversion-status-card[data-history-filter=all] small{display:none}
-#conversions .conversion-history-pending{color:var(--warning,#e5ad56)}
-#conversions .conversion-history-discarded{color:var(--muted)}
-#conversions .conversion-history-row{display:flex;flex-direction:column;gap:.4rem;padding:1rem 0}
-.conversion-job-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;min-width:0}
-#conversions .conversion-job-heading h3{min-width:0;font-size:.92rem;line-height:1.5;margin:0}
-#conversions .conversion-job-heading .conversion-history-badge{flex:none;margin:0;white-space:nowrap;font-size:.72rem}
-#conversions .conversion-history-row .conversion-job-actions{gap:.5rem}
-#conversions .conversion-history-row .conversion-job-actions button{min-height:38px;padding:.4rem .7rem;font-size:.82rem}
-#conversions .conversion-history-row .conversion-job-details{order:5;margin:0}
-#conversions .conversion-history-row .conversion-discard{margin-left:auto}
-#conversions .conversion-history-tools{border-top:1px solid var(--border);padding-top:.75rem;margin-top:1rem;font-size:.8rem}
-#conversions .conversion-history-tools button{font-size:.8rem}
-#conversions .conversion-history-help{font-size:.75rem;max-width:95ch;margin-top:1rem}
-@media(max-width:900px){#conversions .conversion-history-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:650px){
- #conversions .conversion-history-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
- #conversions .conversion-status-card{min-height:94px;padding:.65rem;font-size:.8rem}
- #conversions .conversion-status-card strong{font-size:1.4rem}
- .conversion-job-heading{flex-direction:column;gap:.35rem}
- #conversions .conversion-history-row .conversion-discard{margin-left:0}
- #conversions .conversion-history-row .conversion-job-actions button{min-height:44px}
+/* The bar is just a flex container with padding for the pill
+   to sit inside. Tabs sit on z-index: 1, the pill on z-index: 0,
+   so labels read above the pill background. */
+.t-tabs {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 48px;
+  background: var(--tabs-bar-bg);
+}
+.t-tab {
+  position: relative;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  height: 30px;
+  padding: 4px 12px;
+  color: var(--tabs-text-muted);
+  cursor: pointer;
+  border-radius: 48px;
+  z-index: 1;
+  transition: color var(--tabs-dur) var(--tabs-ease);
+}
+.t-tab:not([aria-selected="true"]):hover,
+.t-tab[aria-selected="true"] {
+  color: var(--tabs-text-active);
 }
 
-#conversions .conversion-history-badge{display:inline-block;padding:.2rem .5rem;border:1px solid currentColor;border-radius:5px;font-size:.8rem}
-#conversions .conversion-history-removed{color:var(--healthy,#43d39b)}
-#conversions .conversion-history-kept{color:var(--muted,#94a5bc)}
-#conversions .conversion-history-issues{color:var(--danger,#fa7c87)}
+/* The pill: width + transform are written inline by JS so
+   the transition tweens between the previous and next
+   measured positions. */
+.t-tabs-pill {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  height: 30px;
+  width: 0;
+  background: var(--tabs-pill-bg);
+  border-radius: 48px;
+  transform: translateX(0);
+  transition:
+    transform var(--tabs-dur) var(--tabs-ease),
+    width     var(--tabs-dur) var(--tabs-ease);
+  will-change: transform, width;
+  z-index: 0;
+  pointer-events: none;
+}
 
-.conversion-mux-dialog{width:min(760px,96vw);overscroll-behavior:contain}
+@media (prefers-reduced-motion: reduce) {
+  .t-tabs-pill, .t-tab { transition: none !important; }
+}
+
+/* Conversion follows the selection controls and workspace surfaces used by Search. */
+#conversions,
+.media-conversion-dialog {
+  --cv-ease: cubic-bezier(.22, 1, .36, 1);
+  --cv-duration: 200ms;
+  --cv-solid:linear-gradient(var(--surface),var(--surface)),var(--bg);
+  --cv-positive: color-mix(in srgb, var(--healthy) 76%, var(--text));
+  --cv-soft: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  --cv-safe-bottom: calc(10px + env(safe-area-inset-bottom));
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#conversions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+  align-content: start;
+  max-width: 1180px;
+  overflow-x:clip;
+  overflow-clip-margin:10px;
+  margin-inline: auto;
+}
+:root[data-app-navigation="dock-bottom"] #conversions {
+  --cv-safe-bottom: calc(var(--frame-nav, 64px) + 22px + env(safe-area-inset-bottom));
+}
+#conversions [hidden], .media-conversion-dialog [hidden] {display:none!important}
+#conversions p, .media-conversion-dialog p {margin:0}
+#conversions .cv-sr {
+  position:absolute; width:1px; min-height:1px; height:1px; margin:-1px;
+  padding:0; clip-path:inset(50%); overflow:hidden; white-space:nowrap; border:0;
+}
+:is(#conversions, .media-conversion-dialog) :is(button,input,select,summary) {
+  min-width:0;
+  min-height:44px;
+  scroll-margin-block:10px;
+}
+#workspace #conversions button, .media-conversion-dialog button {
+  font-size:.88rem;
+  font-weight:650;
+  line-height:1.35;
+  white-space:normal;
+}
+#workspace #conversions :is(label,.muted), .media-conversion-dialog :is(label,.muted) {
+  font-size:.85rem;
+  line-height:1.5;
+}
+:is(#conversions, .media-conversion-dialog) input[type=checkbox] {
+  flex:none; width:19px; height:19px; min-height:19px; padding:0; margin:0;
+  accent-color:var(--accent); cursor:pointer;
+}
+:is(#conversions, .media-conversion-dialog) input[type=checkbox]:disabled {cursor:default}
+:is(#conversions,.media-conversion-dialog) :is(button,summary) {
+  transition:background-color .16s, color .16s, border-color .16s, box-shadow .16s;
+}
+:is(#conversions,.media-conversion-dialog) summary {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  list-style:none;
+  font-size:.87rem;
+  line-height:1.4;
+  padding:8px 0;
+  border-radius:5px;
+  cursor:pointer;
+  font-weight:600;
+}
+:is(#conversions,.media-conversion-dialog) summary::-webkit-details-marker {display:none}
+:is(#conversions,.media-conversion-dialog) summary::before {
+  content:"";
+  display:inline-block;
+  flex:0 0 7px;
+  width:7px;
+  height:7px;
+  box-sizing:border-box;
+  margin:0 3px 0 2px;
+  border:solid currentColor;
+  border-width:0 1.6px 1.6px 0;
+  transform:rotate(-45deg);
+  transition:transform var(--cv-duration) var(--cv-ease);
+}
+:is(#conversions,.media-conversion-dialog) details[open] > summary::before {transform:rotate(45deg)}
+:is(#conversions,.media-conversion-dialog) details[open] > summary,
+:is(#conversions,.media-conversion-dialog) summary:hover {color:var(--accent)}
+.cv-header, .cv-toolbar, .cv-dialog-title, .cv-actions, .conversion-history-tools {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+}
+.cv-title {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  column-gap:18px;
+  row-gap:4px;
+  min-width:0;
+}
+#workspace #conversions h1 {
+  display:block;
+  font-size:clamp(1.3rem, 2vw, 1.65rem);
+  margin:0;
+  letter-spacing:-.03em;
+}
+#workspace #conversions .cv-panel {
+  min-width:0;
+  padding:18px 22px;
+  border:1px solid var(--line);
+  background:var(--surface);
+  border-radius:var(--workspace-radius,14px);
+}
+#workspace #conversions .cv-panel :is(h2,h3) {margin:0;min-width:0;letter-spacing:-.015em}
+#workspace #conversions .cv-panel h2 {font-size:1.07rem}
+#workspace #conversions .cv-panel h3 {font-size:1rem}
+#conversion-page-state {
+  display:flex;
+  gap:8px;
+  align-items:baseline;
+}
+#conversion-page-state[data-ready]::before {
+  content:'';
+  width:7px;
+  flex:0 0 7px;
+  height:7px;
+  border-radius:50%;
+  background:var(--cv-positive);
+  align-self:center;
+}
+#conversion-page-state[data-ready=false]::before {background:var(--warning,#f4a750)}
+#workspace #conversions #conversion-page-state[data-ready=false] {color:var(--text)}
+#workspace #conversions .error, .media-conversion-dialog .error {color:var(--danger)}
+#conversion-refresh {flex:none;gap:8px}
+#conversions svg.cv-icon {width:18px;height:18px;flex:none}
+#conversions :is(#conversion-analyze,#conversion-refresh) {align-self:center}
+
+/* The active surface moves independently of the labels and counts. */
+#conversions .conversion-navigation {
+  --tabs-bar-bg:color-mix(in srgb,var(--bg) 65%,var(--surface));
+  --tabs-pill-bg:var(--accent-bg);
+  --tabs-text-active:var(--accent);
+  --tabs-text-muted:var(--muted);
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:8px;
+  width:100%;
+  margin:0;
+  padding:5px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  isolation:isolate;
+}
+#conversions .t-tabs-pill {top:5px;height:calc(100% - 10px);border:1px solid var(--accent-line);border-radius:8px}
+#workspace #conversions .t-tab {
+  background:transparent;
+  border:0;
+  border-radius:8px;
+  min-width:0;
+  min-height:44px;
+  height:100%;
+  padding:6px 4px;
+  gap:8px;
+  color:var(--muted);
+  font-weight:650;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  transition:color var(--tabs-dur) var(--tabs-ease);
+}
+#workspace #conversions .t-tab:hover {color:var(--text)}
+#workspace #conversions .t-tab[aria-selected=true] {color:var(--accent)}
+#workspace #conversions .t-tab:focus-visible {outline-offset:1px}
+#conversions :is(.cv-count,.cv-block-label span) {
+  font-weight:650;
+  color:inherit;
+  font-size:.78rem;
+  min-width:22px;
+  padding:2px 6px;
+  line-height:1.35;
+  border-radius:99px;
+  background:color-mix(in srgb,currentColor 10%,transparent);
+}
+#conversions .cv-count:empty {display:none}
+
+/* The controls line up above the results. Only a selection creates batch actions. */
+#conversions :is(.conversion-advice-controls,.cv-history-controls) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(212px, .55fr);
+  align-items:center;
+  gap:12px;
+}
+.conversion-advice-controls {margin-top:14px}
+#conversions .cv-rate {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+}
+#conversions .cv-rate span {white-space:nowrap}
+#conversions .cv-rate select {min-width:0;text-overflow:ellipsis}
+#conversions .cv-query {position:relative;display:grid;align-items:center;min-width:0;gap:0}
+#conversions .cv-query svg {position:absolute;left:13px;pointer-events:none}
+#conversions .cv-query input {padding-left:40px}
+#conversions :is(#conversion-analysis-state,#conversion-summary) {
+  margin:12px 0;
+  font-size:.82rem;
+}
+#conversions :is(#conversion-analysis-state,#conversion-summary,#conversion-history-state):empty {display:none}
+#conversion-history-state:not(:empty) {padding-top:10px}
+#conversions .conversion-advice-row, #conversions .conversion-job {
+  min-width:0;
+  border-top:1px solid var(--line);
+  padding:14px 0;
+  scroll-margin-block:16px;
+}
+#conversion-recommendations .conversion-advice-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  grid-template-areas:"name edit" "sizes edit" "estimate estimate";
+  gap:3px 16px;
+  transition:background-color var(--cv-duration),box-shadow var(--cv-duration);
+}
+#conversion-recommendations .conversion-advice-row:has(:checked), .cl-row:has(.cl-pick :checked) {
+  background:var(--cv-soft);
+  box-shadow:12px 0 var(--cv-soft),-12px 0 var(--cv-soft);
+}
+#workspace #conversions .conversion-pick {
+  grid-area:name;
+  display:flex;
+  gap:11px;
+  align-items:center;
+  color:var(--text);
+  min-height:36px;
+  line-height:1.4;
+  font-size:.99rem;
+}
+label.conversion-pick {cursor:pointer}
+#conversion-recommendations .cv-sizes {
+  grid-area:sizes;
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  column-gap:14px;
+  row-gap:3px;
+  font-size:.86rem;
+  min-width:0;
+}
+#conversion-recommendations article:has(input) :is(.cv-sizes,.cv-estimate) {margin-inline-start:30px}
+#conversion-recommendations article > button {grid-area:edit;justify-self:end}
+.conversion-saving {color:var(--cv-positive);font-size:.87rem}
+#conversions .cv-estimate {grid-area:estimate;min-width:0}
+#conversions :is(.cv-estimate,.conversion-job-details)>summary {
+  color:var(--muted);font-size:.84rem;width:fit-content;
+}
+#conversions :is(.cv-estimate,.conversion-job-details)>summary:is(:hover,:focus-visible),
+#conversions :is(.cv-estimate,.conversion-job-details)[open]>summary {color:var(--accent)}
+#conversions :is(.cv-estimate,.conversion-job-details) p {
+  margin:4px 0;
+  font-size:.85rem;
+  line-height:1.5;
+}
+#conversions .cv-selection {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+  position:sticky;
+  bottom:var(--cv-safe-bottom);
+  z-index:5;
+  margin:12px 0;
+  padding:12px;
+  border:1px solid var(--accent-line);
+  background:linear-gradient(var(--raised),var(--raised)),var(--bg);
+  color:var(--text);
+  border-radius:12px;
+  box-shadow:0 8px 22px #0002;
+}
+.cv-selection > :first-child {margin-right:auto;min-width:0}
+.cv-selection strong {font-size:.91rem}
+.cv-selection small {margin-inline-start:12px;font-size:.81rem;color:var(--cv-positive)}
+#conversions .cv-selection button {flex:none}
+#conversions .conversion-pagination {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin:0;padding:14px 0;border:0;border-top:1px solid var(--line);
+}
+#conversions .conversion-pagination span {font-size:.83rem;text-align:center;color:var(--muted)}
+#conversions .conversion-pagination button {
+  min-width:0;
+  border:1px solid var(--line);background:var(--raised);
+}
+#conversions .conversion-pagination button:not(:disabled):hover {border-color:var(--accent-line);background:var(--accent-bg)}
+#conversions .conversion-panel, #conversions .conversion-help {border-top:1px solid var(--line);padding-top:6px}
+#conversions .cv-empty {padding:24px 12px;text-align:center;background:var(--cv-soft);border-radius:10px;margin-block:14px}
+.conversion-path {overflow-wrap:anywhere;font-size:.85rem}
+#conversions :is(.conversion-panel,.conversion-help)>p, .media-conversion-dialog .conversion-help p {
+  margin-bottom:12px;max-width:84ch;color:var(--muted);font-size:.87rem;
+}
+#conversions #conversion-mux-state {margin-top:12px}
+#conversions #conversion-mux-recommendations .conversion-advice-row {display:grid;gap:8px;margin-top:12px}
+#conversion-mux-recommendations button {justify-self:start}
+
+/* Jobs and history share one row layout. Destructive actions have their own disclosure. */
+#workspace #conversions .cv-block-label {display:flex;align-items:center;gap:10px;padding-bottom:14px}
+#conversion-queue .conversion-job:last-child {padding-bottom:0}
+#conversion-active + h3 {margin-top:16px!important}
+#conversions .cv-hint {margin-top:14px;padding-top:16px;border-top:1px solid var(--line)}
+#conversions .conversion-job {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:6px 16px;
+}
+.conversion-job > * {grid-column:1;min-width:0}
+.conversion-job-heading {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px 14px;
+}
+#workspace #conversions .conversion-job-heading h3 {line-height:1.45}
+.conversion-history-badge {display:inline-flex;align-items:center;gap:6px;font-size:.81rem;font-weight:600;line-height:1.4;color:var(--muted)}
+.conversion-history-badge::before {content:'';flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
+.conversion-history-kept {color:var(--cv-positive)}
+.conversion-history-pending {color:color-mix(in srgb,var(--warning,#ffa223) 68%,var(--text))}
+.conversion-history-issues {color:var(--danger)}
+.conversion-job-actions {
+  grid-area:1/2/3/3;align-self:start;display:flex;
+  align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;
+}
+.conversion-job .cv-more::after {content:"•••";letter-spacing:1px;font-size:.78rem}
+#conversions .cv-more[aria-expanded=true] {background:var(--accent-bg);border-color:var(--accent-line);color:var(--accent)}
+.cv-more-actions {
+  grid-column:1/-1;
+  order:4;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:12px;
+  justify-content:flex-end;
+  padding:12px;
+  border-radius:10px;
+  background:color-mix(in srgb,var(--danger) 4%,var(--surface));
+}
+#workspace #conversions :is(.cv-cancel,.cv-more-actions button,#conversion-clear-history) {background:transparent}
+#workspace #conversions :is(.cv-cancel,#conversion-clear-history) {color:var(--muted)}
+#workspace #conversions :is(.cv-cancel,.cv-more-actions button,#conversion-clear-history):hover {
+  background:var(--danger-bg);
+  color:var(--danger);
+  border-color:color-mix(in srgb,var(--danger) 50%,var(--line));
+}
+#conversions .conversion-history-tools {border-top:1px solid var(--line);padding-top:14px;align-items:start;flex-wrap:wrap}
+#conversions .conversion-history-tools .conversion-help {border:0;padding:0;flex:1;min-width:min(100%,14rem)}
+#conversions .conversion-history-tools summary {width:fit-content}
+#conversions .cv-meter {display:flex;align-items:center;gap:14px;margin:6px 0}
+#conversions .cv-meter strong {color:var(--accent);font-size:.92rem;text-align:right;min-width:3.2em}
+.cv-track {flex:1;height:8px;overflow:hidden;border-radius:20px;background:var(--line)}
+.cv-fill {
+  display:block;
+  width:100%;
+  height:100%;
+  transform-origin:left;
+  border-radius:inherit;
+  background:var(--accent);
+  transition:transform .55s var(--cv-ease);
+}
+#conversions .cv-speed {font-size:.88rem}
+#conversions .cv-stale {color:var(--warning,var(--text))}
+#conversions .cv-file:empty {display:none}
+
+/* Single and multiple selection share aligned fields and persistent actions. */
+#conversions .media-conversion-dialog, dialog.media-conversion-dialog {
+  background:var(--cv-solid);
+}
+.media-conversion-dialog {
+  width:min(720px, calc(100vw - 32px));
+  min-width:0;
+  max-width:none;
+  max-height:calc(100vh - 40px);
+  max-height:min(92dvh,62rem);
+  margin:auto;
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:0 22px;
+  scroll-padding:88px 0 94px;
+  scrollbar-gutter:stable;
+}
+.media-conversion-dialog .cv-dialog-title,
+.media-conversion-dialog .cv-actions {
+  position:sticky;
+  background:var(--cv-solid);
+  z-index:2;
+  padding:14px 0;
+  box-shadow:0 0 0 1px var(--surface);
+}
+.media-conversion-dialog .cv-dialog-title {
+  top:0;
+  border-bottom:1px solid var(--line);
+  margin-bottom:16px;
+}
+.media-conversion-dialog .cv-dialog-title button {flex:none}
+.media-conversion-dialog :is(h2,h3) {margin:0;line-height:1.4}
+.media-conversion-dialog h2 {font-size:1.14rem}
+.media-conversion-dialog h3 {font-size:1.02rem}
+.media-conversion-dialog .cv-actions {
+  bottom:0;
+  border-top:1px solid var(--line);
+  justify-content:flex-end;
+  flex-wrap:wrap;
+}
+.media-conversion-dialog .cv-actions button:first-child:not(:only-child) {margin-inline-end:auto}
+.media-conversion-dialog form,.media-conversion-dialog fieldset {
+  display:grid;
+  gap:14px;
+  min-width:0;
+  margin:0;
+}
+.media-conversion-dialog fieldset {
+  border-radius:10px;
+  border:1px solid var(--line);
+  padding:12px;
+}
+.media-conversion-dialog fieldset legend {padding:0 6px;font-size:.84rem;font-weight:650;overflow-wrap:anywhere}
+.media-conversion-dialog .cv-files {gap:4px;padding-block:4px 8px;max-height:30vh;overflow:auto}
+.media-conversion-dialog .cv-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.media-conversion-dialog label {gap:5px}
+.media-conversion-dialog :is(input,select) {max-width:100%;text-overflow:ellipsis}
+.media-conversion-dialog :is(.conversion-file,.conversion-option-check,.conversion-remove-confirm) {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  min-height:42px;
+  font-size:.86rem;
+  cursor:pointer;
+  color:var(--text);
+}
+.media-conversion-dialog .conversion-file span {overflow-wrap:anywhere;flex:1}
+.media-conversion-dialog .conversion-file small {white-space:nowrap;color:var(--muted);font-size:.81rem}
+.media-conversion-dialog .conversion-file+.conversion-file {border-top:1px solid var(--line);padding-top:6px}
+.media-conversion-dialog .conversion-options {padding:14px}
+.media-conversion-dialog .conversion-options :is(p,label) {min-width:0}
+.media-conversion-dialog .conversion-options p {color:var(--muted);font-size:.82rem}
+.media-conversion-dialog :is(.conversion-advanced,.conversion-help,.cv-review) > summary {color:var(--accent)}
+.media-conversion-dialog .conversion-advanced {border-block:1px solid var(--line);padding-block:3px}
+.media-conversion-dialog .conversion-advanced[open] {padding-bottom:14px}
+.media-conversion-dialog .cv-review {min-width:0}
+.media-conversion-dialog .cv-review ul {max-height:28vh;overflow:auto;padding-inline-start:24px;margin:6px 0 12px}
+.media-conversion-dialog .cv-review li {padding:4px 0;font-size:.88rem}
+.media-conversion-dialog :is(.cv-notice,.error):empty {display:none}
+.media-conversion-dialog .cv-notice {color:var(--text);font-size:.87rem;background:var(--cv-soft);border-radius:8px;padding:10px 12px}
+.media-conversion-dialog > .cv-notice {margin-bottom:20px}
+.media-conversion-dialog.cv-confirm {width:min(28rem, calc(100vw - 32px));padding-top:20px}
+.cv-confirm > p {margin-block:14px;font-size:.92rem}
+.conversion-remove-dialog {width:min(40rem,calc(100vw - 32px));padding-bottom:18px}
+.conversion-remove-dialog li {overflow-wrap:anywhere}
+.conversion-remove-dialog :is(p,details,form) {margin:12px 0;line-height:1.55;font-size:.9rem}
+.conversion-remove-dialog .danger {justify-self:start}
+.conversion-remove-dialog .conversion-path {padding:10px 12px;background:var(--raised);border-radius:8px}
+.conversion-remove-dialog .conversion-remove-confirm {align-items:start}
+.conversion-remove-dialog .conversion-remove-confirm input {margin-top:2px}
+.conversion-remove-dialog [role=status] {color:var(--muted)}
+
+.conversion-mux-dialog{overscroll-behavior:contain}
 .conversion-mux-dialog form,.conversion-mux-dialog form>*{min-width:0}
 .conversion-mux-dialog .conversion-path{margin:.35rem 0;overflow-wrap:anywhere}
-.conversion-mux-dialog form{margin-top:1rem}
+.conversion-mux-dialog form{margin:14px 0 0}
 .conversion-mux-dialog form p{margin:0;line-height:1.55;font-size:.9rem}
 .conversion-mux-dialog .mux-check{display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem;border:1px solid var(--border);border-radius:12px;padding:1rem}
 .conversion-mux-dialog .mux-controls{display:flex;align-items:center;justify-content:space-between;gap:.55rem;flex-wrap:wrap}
@@ -122,4 +543,230 @@
  .conversion-mux-dialog .mux-measurements>div{grid-template-columns:1fr 1fr 1fr;align-items:center;font-size:.86rem}
  .conversion-mux-dialog .mux-measurements strong{text-align:right}
  .conversion-mux-dialog .mux-controls button{flex:auto}
+}
+
+@media(max-width:900px) {
+  #conversions .conversion-advice-controls {grid-template-columns:minmax(0,1fr) minmax(192px,1fr)}
+  #conversions .cv-rate span {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  #conversions .conversion-job {grid-template-columns:minmax(0,1fr)}
+  .conversion-job-actions {grid-area:auto;justify-content:flex-start;margin-block:6px}
+  #conversions .conversion-job .cv-more-actions {justify-content:flex-start}
+  #conversions .conversion-job:not(.conversion-history-row) {
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:6px 12px;
+  }
+  #conversions .conversion-job:not(.conversion-history-row) > * {grid-column:1/-1}
+  #conversions .conversion-job:not(.conversion-history-row) .conversion-job-actions {grid-column:2;grid-row:1/3;align-self:start;margin:0}
+  #conversions .conversion-job:not(.conversion-history-row):has(.conversion-job-actions) :is(.conversion-job-heading,.cv-meta) {grid-column:1}
+  .cv-more-actions {display:flex;flex-wrap:wrap}
+}
+@media(max-width:760px) {
+  #conversions {gap:12px}
+  #workspace #conversions .cv-panel {padding:14px 16px}
+  #conversions .cv-title {display:grid;gap:5px}
+  #workspace #conversions #conversion-page-state {font-size:.78rem}
+  #workspace #conversions #conversion-refresh {padding:10px;min-width:44px}
+  #conversion-refresh span {display:none}
+  #conversions .conversion-navigation {gap:6px}
+  #workspace #conversions .t-tab {font-size:.82rem;gap:4px;line-height:1.2}
+  #workspace #conversions .t-tab .cv-icon {display:none}
+  #workspace #conversions .t-tab .cv-count {font-size:.72rem;min-width:18px;padding:2px 4px}
+  #workspace #conversions :is(.cv-toolbar,.conversion-history-tools) {gap:10px}
+  #workspace #conversions :is(.cv-toolbar,.conversion-history-tools) button {padding:8px 11px}
+  #conversions .cv-selection {padding:10px;gap:10px}
+  #conversions .cv-selection button {padding:8px 10px}
+  #conversions .cv-selection small {display:block;margin:2px 0 0}
+  #conversions .cv-selection > :first-child {flex:1;min-width:0}
+  #conversions .conversion-pagination button {padding-inline:10px}
+  #workspace #conversions .conversion-history-tools .conversion-help {flex:1 1 11rem}
+}
+@media(max-width:600px) {
+  #workspace #conversions .cv-panel h2 {font-size:1rem}
+  #conversions .cv-toolbar button {flex:none}
+  #conversions .cv-toolbar button svg {display:none}
+  #conversions :is(.conversion-advice-controls,.cv-history-controls) {grid-template-columns:minmax(0,1fr);gap:10px}
+  #conversions .cv-rate span {position:static;width:auto;height:auto;clip-path:none;overflow:visible}
+  #conversions .cv-rate {justify-content:space-between}
+  #conversions .cv-rate select {width:min(70%,245px)}
+  #conversion-recommendations .conversion-advice-row {
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-areas:"name name" "sizes sizes" "estimate edit";
+    gap:6px 12px;
+  }
+  #conversion-recommendations .conversion-advice-row:has(.cv-estimate[open]) {
+    grid-template-areas:"name name" "sizes sizes" "estimate estimate" "edit edit";
+  }
+  #workspace #conversions .conversion-pick {min-height:44px;font-size:.95rem}
+  #conversion-recommendations article:has(input) :is(.cv-sizes,.cv-estimate) {margin-inline-start:0}
+  #conversion-recommendations .cv-sizes {justify-content:space-between;column-gap:8px;margin-bottom:6px}
+  #conversions .cv-estimate summary {font-size:.81rem}
+  #workspace #conversions .conversion-advice-row > button {padding:8px 11px;font-size:.83rem}
+  #workspace #conversions :is(.cv-sizes .muted,.conversion-saving) {font-size:.81rem}
+  #conversion-recommendations .conversion-advice-row {padding:8px 0 14px}
+  .conversion-job-heading {flex-direction:column;align-items:start}
+  .media-conversion-dialog {width:calc(100vw - 24px);padding-inline:16px;scrollbar-gutter:auto}
+  .media-conversion-dialog .cv-dialog-title, .media-conversion-dialog .cv-actions {padding-block:12px}
+  .media-conversion-dialog .cv-actions {gap:10px}
+  .media-conversion-dialog .cv-actions button {font-size:.81rem;padding:8px 11px}
+  .media-conversion-dialog .cv-fields {gap:10px}
+  .media-conversion-dialog .cv-fields label:nth-child(n+3), .media-conversion-dialog .cv-fields:has(> label:only-of-type) label {grid-column:1/-1}
+  .media-conversion-dialog .cv-fields :is(input,select) {padding-inline-start:10px}
+  .media-conversion-dialog :is(.conversion-file,.conversion-option-check,.conversion-remove-confirm) {font-size:.84rem}
+  .media-conversion-dialog :is(.cv-fields,fieldset) {min-width:0}
+  .media-conversion-dialog .cv-files {padding-inline:10px}
+}
+@media(max-width:510px) {
+  #workspace #conversions .t-tab {flex-direction:column;gap:4px;padding:6px 2px;min-height:52px;font-size:.77rem}
+  #workspace #conversions .t-tab .cv-icon {display:block;width:17px;height:17px}
+  #workspace #conversions .t-tab .cv-count {display:none}
+  #workspace #conversions .t-tab #conversion-work-count:not([hidden]) {
+    position:absolute;
+    display:inline;
+    top:3px;
+    left:calc(50% + 9px);
+    padding:1px 3px;
+    min-width:15px;
+    font-size:.65rem;
+    color:var(--accent);
+    background:var(--accent-bg);
+  }
+  #conversions .conversion-navigation {grid-template-columns:1.08fr 1.14fr .8fr 1fr}
+  #conversions .cv-selection small {font-size:.76rem}
+  :lang(en) #conversions #cv-selection small {line-height:1.45}
+  #conversions .cv-selection {gap:8px}
+  #conversions .cv-selection strong {font-variant-numeric:tabular-nums}
+  #conversions .cv-selection strong {font-size:.84rem}
+  #workspace #conversions .cv-selection button {font-size:.81rem}
+}
+@media(max-width:374px) {
+  #workspace #conversions .cv-panel {padding:12px}
+  #workspace #conversions .t-tab {font-size:.72rem}
+  .media-conversion-dialog .cv-actions button {line-height:1.35}
+  .media-conversion-dialog .conversion-file {display:grid;grid-template-columns:auto minmax(0,1fr);row-gap:2px}
+  .media-conversion-dialog .conversion-file small {grid-column:2;justify-self:start}
+  #conversions .cv-rate span {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  #conversions .cv-rate select {width:100%}
+  #conversions .cv-selection {display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
+  #conversions .cv-selection > :first-child {grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  #conversions .cv-selection > :first-child small {margin:0}
+  #conversions .cv-selection > button {justify-self:start}
+  #conversions .cv-selection button:last-child {justify-self:end}
+  #workspace #conversions .conversion-advice-row > button {padding:8px}
+  #conversions .conversion-advice-row {column-gap:8px}
+  .media-conversion-dialog .cv-actions button {flex:1;min-width:0;padding:7px 8px}
+  .media-conversion-dialog .cv-actions {align-items:stretch}
+}
+/* Keep the four destinations accessible after scrolling through a long list.
+   Use the measured app header and dock, including when the user changes navigation. */
+@media(min-height:640px) {
+  :root:has(#conversions:not([hidden])) {
+    --cv-top:calc(var(--frame-top,64px) + 8px);
+    scroll-padding-top:calc(var(--cv-top) + 78px);
+  }
+  :root[data-app-navigation=dock-top]:has(#conversions:not([hidden])) {
+    --cv-top:calc(var(--frame-top) + var(--frame-nav) + 20px);
+  }
+  #conversions .conversion-navigation {
+    position:sticky;
+    top:var(--cv-top);
+    z-index:6;
+    background:linear-gradient(var(--tabs-bar-bg),var(--tabs-bar-bg)),var(--bg);
+    box-shadow:0 6px 12px #0001;
+  }
+}
+@media(min-height:501px) {
+  :root:has(#conversions:not([hidden]) .cv-panel:not([hidden]) .cv-selection:not([hidden])) {
+    --cv-bottom:calc(110px + env(safe-area-inset-bottom));
+    scroll-padding-bottom:var(--cv-bottom);
+  }
+  :root[data-app-navigation=dock-bottom]:has(#conversions:not([hidden]) .cv-panel:not([hidden]) .cv-selection:not([hidden])) {
+    scroll-padding-bottom:calc(var(--cv-bottom) + var(--frame-nav) + 12px);
+  }
+}
+
+/* Keep both row controls stationary as the file details unfold. A native
+   disclosure in the normal flow is the fallback on older browsers. */
+@supports selector(details::details-content) {
+  #conversion-recommendations .cv-estimate {display:contents}
+  #conversion-recommendations .cv-estimate summary {grid-area:estimate}
+  #conversion-recommendations .cv-estimate::details-content {
+    grid-column:1/-1;
+    min-width:0;
+    height:0;
+    overflow:clip;
+  }
+  #conversion-recommendations .cv-estimate[open]::details-content {height:auto}
+  @media(min-width:901px) {
+    #conversion-recommendations .conversion-advice-row {
+      grid-template-areas:"name sizes estimate edit";
+      grid-template-columns:minmax(0,1.38fr) minmax(12rem,1fr) auto auto;
+      gap:0 26px;
+    }
+    #conversion-recommendations article:has(input) .cv-sizes {margin-inline-start:0}
+    #conversion-recommendations .cv-sizes {display:grid;justify-items:start;gap:5px}
+    #conversion-recommendations .cv-estimate[open]::details-content {margin:8px 0 0 30px}
+  }
+  @media(min-width:601px) and (max-width:900px) {
+    #conversion-recommendations .conversion-advice-row {
+      grid-template-areas:"name name edit" "sizes estimate edit";
+      grid-template-columns:minmax(0,1fr) auto auto;
+    }
+  }
+  @media(max-width:600px) {
+    #conversion-recommendations .conversion-advice-row:has(.cv-estimate[open]) {
+      grid-template-areas:"name name" "sizes sizes" "estimate edit";
+    }
+    #conversion-recommendations .conversion-advice-row {row-gap:0}
+  }
+  @media(prefers-reduced-motion:no-preference) {
+    :root:not([data-reduced-motion=true]) :is(#conversions,.media-conversion-dialog)
+    :is(.cv-estimate,.conversion-job-details,.conversion-help,.cv-review)::details-content {
+      interpolate-size:allow-keywords;
+      height:0;
+      overflow:clip;
+      transition:height var(--cv-duration) var(--cv-ease),content-visibility var(--cv-duration) allow-discrete;
+    }
+    :root:not([data-reduced-motion=true]) :is(#conversions,.media-conversion-dialog)
+    :is(.cv-estimate,.conversion-job-details,.conversion-help,.cv-review)[open]::details-content {
+      height:auto;
+    }
+  }
+}
+@media(max-height:500px){
+  #conversions .cv-selection {position:static}
+  .media-conversion-dialog .cv-dialog-title,.media-conversion-dialog .cv-actions {position:static}
+  .media-conversion-dialog {scroll-padding:12px}
+}
+
+/* Enter once on a view change. Refreshing progress never restarts the motion. */
+@media(prefers-reduced-motion:no-preference) {
+  :root:not([data-reduced-motion=true]) #conversions {
+    --cv-shift:6px;
+  }
+  :root:not([data-reduced-motion=true]) #conversions .cv-panel[data-direction=previous] {--cv-shift:-6px}
+  :root:not([data-reduced-motion=true]) #conversions .cv-panel[data-direction]:not([hidden]) {
+    animation:cv-panel-in var(--cv-duration) var(--cv-ease);
+  }
+  :root:not([data-reduced-motion=true]) :is(.media-conversion-dialog[open], #conversions :is(.cv-more-actions,.cl-skip-options):not([hidden]), #conversions .cv-selection:not([hidden])) {
+    animation:cv-arrive var(--cv-duration) var(--cv-ease);
+  }
+  :root:not([data-reduced-motion=true]) :is(#conversions,.media-conversion-dialog) details[open] > :not(summary) {
+    animation:cv-arrive var(--cv-duration) var(--cv-ease);
+  }
+  :root:not([data-reduced-motion=true]) #conversions [aria-busy=true] .cv-icon {animation:cv-refresh .8s linear infinite}
+}
+@keyframes cv-panel-in {from {opacity:.55;transform:translateX(var(--cv-shift))}to{opacity:1;transform:none}}
+@keyframes cv-arrive {from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes cv-refresh {to{transform:rotate(360deg)}}
+:root[data-reduced-motion=true] :is(#conversions,.media-conversion-dialog),
+:root[data-reduced-motion=true] :is(#conversions,.media-conversion-dialog) *,
+:root[data-reduced-motion=true] :is(#conversions,.media-conversion-dialog) summary::before {
+  animation:none!important;transition:none!important;scroll-behavior:auto!important;
+}
+@media(prefers-reduced-motion:reduce) {
+  :is(#conversions,.media-conversion-dialog),
+  :is(#conversions,.media-conversion-dialog) *,
+  :is(#conversions,.media-conversion-dialog) summary::before {
+    animation:none!important;transition:none!important;scroll-behavior:auto!important;
+  }
 }

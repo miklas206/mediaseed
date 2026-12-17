@@ -69,9 +69,6 @@
 .cl-search {
   grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
 }
-#cl-batch {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 0.7fr) auto;
-}
 #cl-ready {
   grid-column: 1/-1;
 }
@@ -145,12 +142,6 @@
   margin-right: 0.7rem;
   opacity: 0.7;
 }
-.cl-skip {
-  flex: 0 0 auto;
-  min-width: 7rem;
-  max-width: 42%;
-}
-.cl-skip summary,
 #cl-rules summary {
   cursor: pointer;
   min-height: 44px;
@@ -158,14 +149,13 @@
   padding: 0.7rem 0.4rem;
   font-weight: 600;
 }
-.cl-skip button {
+.cl-skip-options button {
   display: grid;
   text-align: left;
   gap: 0.2rem;
   width: 100%;
-  margin-top: 0.4rem;
 }
-.cl-skip small {
+.cl-skip-options small {
   font-weight: 400;
   font-size: 0.8rem;
 }
@@ -173,28 +163,10 @@
   color: var(--accent);
   font-weight: 600;
 }
-@media (max-width: 850px) {
-  .cl-panel #cl-counts,
-  #cl-source,
-  #cl-batch {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  #cl-source button {
-    grid-column: 1/-1;
-  }
-  #conversions .conversion-navigation {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 590px) {
   #cl-source,
   .cl-search {
     grid-template-columns: minmax(0, 1fr);
-  }
-  #cl-batch label:first-child,
-  #cl-batch button {
-    grid-column: 1/-1;
   }
   #cl-counts button {
     padding: 0.6rem;
@@ -204,9 +176,6 @@
     display: grid;
     gap: 0.3rem;
     grid-template-columns: minmax(0, 1fr);
-  }
-  .cl-skip {
-    max-width: none;
   }
   .cl-panel .cl-bulk {
     align-items: flex-start;
@@ -228,33 +197,114 @@
   }
 }
 
-#cl-pick-link {
-  justify-self: start;
+/* Keep routine filtering close to the files. PC pairing and drafts are secondary tasks. */
+#conversion-library-panel.cl-panel, #conversion-library-panel #cl-report {gap:12px}
+#conversion-library-panel .cv-library-tools {
+  display:flex;
+  gap:14px;
+  align-items:flex-start;
+  flex-wrap:wrap;
 }
-#pc-settings,
-#conversion-active,
-#cl-source,
-#cl-rows,
-#cl-batch,
-#cl-report {
-  scroll-margin-top: 6rem;
+#conversion-library-panel .cv-library-tools:not(:has(details:not([hidden]))) {display:none}
+#conversion-library-panel .cv-library-tools details {
+  flex:none;
+  min-width:0;
+  max-width:100%;
+  border:0;
+  padding:0;
+  margin:0;
 }
-@media (max-width: 590px) {
-  #conversion-library-panel .cl-search {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  }
-  #pc-settings,
-  #conversion-active,
-  #cl-source,
-  #cl-rows,
-  #cl-batch,
-  .cl-panel #cl-report {
-    scroll-margin-top: 12.25rem;
-  }
-  .cl-metadata span:not(:first-child)::before {
-    content: none;
-  }
-  .cl-metadata span {
-    margin-right: 0.25rem;
-  }
+#conversion-library-panel .cv-library-tools details[open] {flex-basis:100%}
+#conversion-library-panel .cv-library-tools summary {color:var(--muted);max-width:100%;width:fit-content}
+#conversion-library-panel .cv-library-tools details[open] summary {color:var(--accent)}
+#conversion-library-panel #cl-counts {border:0;gap:10px}
+#workspace #conversion-library-panel #cl-counts button {
+  justify-content:center;
+  gap:8px;
+  padding:8px;
+  text-align:center;
+  font-size:.86rem;
+  color:var(--muted);
+  background:var(--raised);
+  border-color:var(--line);
+}
+#workspace #conversion-library-panel #cl-counts button[aria-pressed=true],
+#workspace #conversion-library-panel #cl-counts button:hover {
+  border-color:var(--accent-line);color:var(--accent);background:var(--accent-bg);
+}
+#workspace #conversion-library-panel #cl-counts b {font-size:.84rem;color:inherit}
+#conversion-library-panel :is(#cl-status,#cl-ready) {font-size:.81rem;line-height:1.45}
+#conversion-library-panel :is(#cl-status,#cl-ready):empty {display:none}
+#cl-dialog #cl-batch {grid-template-columns:minmax(0,1fr)}
+#cl-dialog #cl-batch label {min-width:0}
+#cl-dialog #cl-batch .cv-fields label {display:grid;align-content:start;font-size:.86rem;color:var(--muted)}
+#cl-dialog #cl-batch .cv-fields :is(input,select) {width:100%;min-height:44px}
+#cl-dialog #cl-batch:not(:has(#pc-choose:not([hidden]))) .cv-fields label:nth-child(3) {grid-column:1/-1}
+#cl-dialog #cl-batch #pc-sharing {font-size:.87rem;border:1px solid var(--line);border-radius:10px;padding:12px}
+#cl-dialog #cl-batch #pc-sharing label {color:var(--text)}
+#cl-dialog #cl-batch .cv-actions button {max-width:100%}
+#conversion-library-panel .cl-pick {min-height:40px;color:var(--text);font-size:.96rem}
+#conversion-library-panel .cl-bulk label {min-height:40px}
+#conversion-library-panel .cl-metadata {font-size:.82rem}
+#conversion-library-panel #cl-report {scroll-margin-top:12px}
+#conversion-library-panel :is(#pc-settings,#cl-rows,#cl-source) {scroll-margin-top:16px}
+#conversion-library-panel .cv-selection {margin-block:0;align-self:start}
+#conversion-library-panel :is(.cl-bulk,.cl-row) button {font-size:.84rem}
+#conversion-library-panel .cl-row:has(.cl-skip) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto auto;
+}
+#workspace #conversion-library-panel .cl-skip {color:var(--muted);background:transparent}
+#workspace #conversion-library-panel .cl-skip:is([aria-expanded=true],:hover) {
+  color:var(--accent);border-color:var(--accent-line);background:var(--accent-bg);
+}
+.cl-skip-options {
+  grid-column:1/-1;
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%, 210px),1fr));
+  gap:10px;
+}
+.cl-skip-options button small {color:var(--muted);min-width:0}
+#conversion-library-panel .cl-row > :is(button,.cl-done) {flex:0 0 auto;max-width:100%}
+#conversion-library-panel .cl-row > .cl-description {flex:1 1 auto}
+#conversion-library-panel .cl-row .cl-pick strong {min-width:0}
+#workspace #conversion-library-panel #cl-rows .cl-subtitles {white-space:nowrap}
+@media(max-width:850px) {
+  #conversion-library-panel #cl-source {gap:10px;grid-template-columns:repeat(2,minmax(0,1fr)) auto}
+  #workspace #conversion-library-panel #cl-counts button {padding:6px 8px;font-size:.81rem}
+}
+@media(min-width:591px) and (max-width:730px) {
+  #conversion-library-panel #cl-counts button {flex-direction:column}
+  #conversion-library-panel .cl-row {gap:12px}
+}
+@media(max-width:590px) {
+  #conversion-library-panel #cl-source {grid-template-columns:minmax(0,1fr) auto}
+  #cl-source button {grid-column:2;grid-row:1;justify-self:end}
+  #cl-source label:nth-child(2) {grid-column:1/-1}
+  #workspace #conversion-library-panel #cl-source label {font-size:.79rem}
+  #conversion-library-panel .cl-tools label {gap:4px}
+  #conversion-library-panel .cl-row {display:flex;flex-wrap:wrap;gap:10px;justify-content:start;padding:12px 0}
+  #conversion-library-panel .cl-row > .cl-description {flex-basis:100%;gap:5px}
+  #conversion-library-panel .cl-row:has(.cl-skip) {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #conversion-library-panel .cl-row .cl-description {grid-column:1/-1}
+  #workspace #conversion-library-panel #cl-rows :is(.cl-subtitles,.cl-skip) {padding-inline:7px}
+  #conversion-library-panel .cl-search {gap:10px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+  #conversion-library-panel #cl-source label:nth-child(2) > span {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  #conversion-library-panel #cl-counts {display:grid;grid-template-columns:1fr 1fr .75fr 1.28fr;gap:7px}
+  #workspace #conversion-library-panel #cl-counts button {flex-direction:column;justify-content:center;gap:3px;padding:5px 2px;font-size:.74rem;line-height:1.3}
+  #workspace #conversion-library-panel #cl-counts b {font-weight:650;font-size:.82rem}
+  #conversion-library-panel .cv-library-tools summary {padding-block:6px}
+  #conversion-library-panel.cl-panel, #conversion-library-panel #cl-report {gap:10px}
+  #conversion-library-panel .cv-library-tools {column-gap:18px;row-gap:4px}
+  #conversion-library-panel .cv-library-tools summary {font-size:.82rem}
+  #conversion-library-panel .cl-search select {padding-inline-start:9px}
+  #conversion-library-panel .cl-metadata {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px}
+  #conversion-library-panel .cl-metadata span::before {display:none}
+}
+@media(max-width:374px) {
+  #conversion-library-panel .cl-search {grid-template-columns:minmax(0,1fr)}
+  #conversion-library-panel #cl-source button {padding-inline:8px;font-size:.79rem}
+  #conversion-library-panel #cl-counts {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #workspace #conversion-library-panel #cl-counts button {flex-direction:row;gap:6px}
+  #conversion-library-panel .cv-library-tools {column-gap:10px}
 }

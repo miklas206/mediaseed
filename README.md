@@ -1,5 +1,24 @@
 # MediaSeed
 
+## 0.1.68 · Konvertering på mobil og pc
+
+Vælg **Find film** for fuldførte downloads eller **Bibliotek** for lokale
+filer. Åbn indstillinger på én film, eller markér flere og gennemgå valget
+før køstart. Størrelser og besparelser er estimater. Følg aktive og ventende
+job i **Kø**. I **Historik** kan du søge, filtrere og klargøre upload.
+Filhandlinger ligger under **Mere** og kræver en særskilt bekræftelse.
+
+Fanerne understøtter piletaster, Home og End. På høje skærme følger de med
+ned gennem listen. Overgange følger dine indstillinger for reduceret bevægelse.
+Opdateringen kræver ingen nye tjenester og ændrer ingen eksisterende job.
+
+Ved installation og opdatering på en mergerfs-vært klargør den eksisterende
+`deploy/install_pool_rename.py` også tomme arbejdsmapper til konvertering og
+upload, når oprettelse af filer kræver en eksisterende sti på disken. Den
+bevarer diskpuljens pladsgrænse, ejere og adgangslister. Eksisterende filer og
+databaser bliver liggende. `--preview --pool <monteringspunkt>` viser planen.
+Hvis jobkøen ikke kan læses, blokeres opdatering med en forklaring.
+
 ## 0.1.67 · Bekræftet start af ekstra kilder
 
 qBittorrent kan kortvarigt vise den gamle pausestatus efter start. MediaSeed

@@ -5,7 +5,9 @@
     page = document.getElementById("conversions");
   const visible = () => !panel.hidden && !page.hidden;
   const mutate = () => typeof appRole !== "undefined" && appRole !== "viewer";
-  const selected = new Set();
+  const selected = new Map();
+  const dialog = $("dialog");
+  const { setText, destinationNotice, feedback } = MediaSeedConversionOptions;
   const service = "conversions/library";
   let view = "remaining",
     index = 1,
@@ -52,31 +54,55 @@
           value / 1000000,
         ) + " Mbit/s"
       : "—";
+  let queueError = "";
   function flash(error) {
-    showNotification(t(error.message));
+    if (dialog.open) {
+      queueError = t(error.message);
+      feedback($("why"), queueError);
+    } else showNotification(t(error.message));
   }
   let sharedSelection = "";
   function select() {
-    const names = JSON.stringify([...selected]);
+    const names = JSON.stringify([...selected.keys()]);
     if (sharedSelection !== names) $("share").checked = false;
     sharedSelection = names;
-    $("batch").hidden = view !== "remaining" || !mutate() || !selected.size;
-    $("clear").hidden = selected.size === 0;
-    $("pick-link").hidden = !selected.size;
-    $("pick-link").textContent = t("Queue settings ({0})", {
-      0: selected.size,
+    const hide = view !== "remaining" || !mutate() || !selected.size;
+    if (hide && dialog.open) dialog.close();
+    $("selection").hidden = hide;
+    $("pick-link").hidden = hide;
+    const label = t(selected.size === 1 ? "1 selected" : "{count} selected", {
+      count: selected.size,
     });
+    setText($("selected"), label);
+    setText($("review-title"), label);
     $("batch").setAttribute("aria-busy", String(queueing));
-    $("enqueue").textContent = queueing
-      ? t("Checking selected files…")
-      : t("Queue selected ({0})", { 0: selected.size });
+    for (const key of ["rate", "tag", "output", "back"]) $(key).disabled = busy;
+    setText(
+      $("enqueue"),
+      queueing
+        ? t("Checking selected files…")
+        : t("Queue selected ({0})", { 0: selected.size }),
+    );
     const pc = $("pc").value;
     $("share").required = Boolean(pc) && selected.size > 0;
     $("pc").disabled = $("share").disabled = busy;
-    $("ready").hidden =
-      view !== "remaining" ||
-      !mutate() ||
-      ((pc || current?.ready) && !!$("output").value);
+    const blocked =
+      destinationNotice($("output")) ||
+      (!pc && !current?.ready
+        ? t(current?.reason || "Conversion worker unavailable")
+        : "");
+    $("ready").hidden = view !== "remaining" || !mutate() || !blocked;
+    setText($("ready"), blocked);
+    setText(
+      $("why"),
+      blocked ||
+        queueError ||
+        (pc && $("pc").selectedOptions[0]?.disabled
+          ? t("PC removed. Choose again.")
+          : pc && !$("share").checked
+            ? t("Allow file transfer to the selected PC to continue.")
+            : ""),
+    );
     $("enqueue").disabled =
       busy ||
       (pc
@@ -87,6 +113,7 @@
       !$("output").value ||
       selected.size > 25;
     $("clear").disabled = !selected.size || busy;
+    $("pick-link").disabled = busy;
     let checked = 0;
     const boxes = $("rows").querySelectorAll("input[type=checkbox]");
     for (const box of boxes) {
@@ -96,13 +123,17 @@
     }
     $("all").checked = !!checked && checked === Math.min(boxes.length, 25);
     $("all").indeterminate = checked > 0 && !$("all").checked;
-    $("all").disabled = !boxes.length || busy;
+    $("all").disabled =
+      !boxes.length || busy || (!checked && selected.size >= 25);
+    for (const tab of $("counts").children) tab.disabled = busy;
   }
   async function write(kind, body, after) {
     if (busy || !mutate()) return;
     const location = local();
     busy = true;
     queueing = kind === "queue";
+    queueError = "";
+    let problem;
     seq++;
     clearTimeout(timer);
     $("scan").disabled = $("location").disabled = true;
@@ -111,12 +142,20 @@
       const out = await api(service + "/" + kind, { location, ...body });
       if (location === local() && visible()) after?.(out);
     } catch (e) {
-      flash(e);
+      problem = e;
     } finally {
       queueing = false;
       busy = false;
       $("location").disabled = false;
-      if (visible()) await refresh();
+      if (visible()) {
+        await refresh();
+        if (problem) flash(problem);
+        if (kind === "queue" && view === "queued") {
+          const tab = $("counts").querySelector('[data-state="queued"]');
+          tab.focus({ preventScroll: true });
+          $("report").scrollIntoView({ block: "start" });
+        }
+      }
     }
   }
   function restore(rule) {
@@ -126,8 +165,13 @@
       ),
     );
   }
+  function showSkips(row, open) {
+    row.querySelector(".cl-skip").setAttribute("aria-expanded", String(open));
+    row.querySelector(".cl-skip-options").hidden = !open;
+  }
   function card(row) {
     const el = element("article", undefined, "cl-row");
+    el.dataset.item = row.id;
     const text = element("div", undefined, "cl-description");
     const title = element("strong", row.name.split("/").pop());
     const info = row.header;
@@ -163,7 +207,9 @@
       checkbox.type = "checkbox";
       checkbox.value = row.id;
       checkbox.onchange = () => {
-        checkbox.checked ? selected.add(row.id) : selected.delete(row.id);
+        checkbox.checked
+          ? selected.set(row.id, row.name)
+          : selected.delete(row.id);
         select();
       };
       label.append(checkbox, title);
@@ -172,9 +218,24 @@
     if (row.folder) text.append(element("small", row.folder, "muted"));
     text.append(meta);
     el.append(text);
+    // Keep the primary row and its focus target stationary when the file actions open.
+    let details;
     if (view === "remaining" && mutate()) {
-      const details = element("details", undefined, "cl-skip");
-      details.append(element("summary", t("Skip…")));
+      details = element("div", undefined, "cl-skip-options");
+      details.id = "cl-skip-" + row.id;
+      details.setAttribute("role", "group");
+      details.setAttribute("aria-label", t("Skip…") + " " + row.name);
+      const toggle = button(t("Skip…"), () => showSkips(el, details.hidden));
+      toggle.setAttribute("aria-controls", details.id);
+      toggle.className = "cl-skip";
+      el.append(toggle);
+      el.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !details.hidden) {
+          event.preventDefault();
+          showSkips(el, false);
+          toggle.focus();
+        }
+      });
       for (const kind of ["file", "series", "folder"]) {
         if (kind !== "file" && !row[kind]) continue;
         const description =
@@ -194,7 +255,6 @@
         skip.append(element("small", description));
         details.append(skip);
       }
-      el.append(details);
     } else if (view === "skipped" && row.rule) {
       text.append(
         element(
@@ -208,7 +268,11 @@
       el.append(
         button(
           t(row.state === "failed" ? "Review failed job" : "View queue"),
-          () => page.querySelector("[data-conversion-view=queue]").click(),
+          () => {
+            if (row.state === "failed")
+              window.dispatchEvent(new Event("conversion-review-failure"));
+            else page.querySelector("[data-conversion-view=queue]").click();
+          },
         ),
       );
     } else if (view === "complete")
@@ -220,11 +284,16 @@
       subtitles.className = "secondary cl-subtitles";
       el.append(subtitles);
     }
+    if (details) {
+      el.append(details);
+      showSkips(el, false);
+    }
     return el;
   }
   function render(data) {
     current = data;
     index = data.page;
+    $("scan").hidden = !mutate();
     $("scan").disabled = busy || data.busy || !mutate();
     $("scan").textContent = t(data.scanning ? "Scanning…" : "Scan library");
     const status = [];
@@ -261,6 +330,9 @@
       status.push(t("This list is incomplete. Scan a smaller subfolder."));
     $("status").textContent = status.join(" · ");
     $("report").hidden = !data.at;
+    $("source").classList.toggle("cl-scanned", Boolean(data.at));
+    $("scan").classList.toggle("primary", !data.at);
+    $("scan").setAttribute("aria-busy", String(Boolean(data.scanning)));
     for (const key of Object.keys(labels)) {
       const control = $("counts").querySelector('[data-state="' + key + '"]');
       control.setAttribute("aria-pressed", String(key === view));
@@ -270,10 +342,9 @@
       );
     }
     panel.querySelector(".cl-bulk").hidden = view !== "remaining" || !mutate();
-    $("ready").textContent = t(
-      data.reason || "Choose a writable output library",
-    );
     const signature = JSON.stringify([
+      locale(),
+      mutate(),
       data.rows,
       data.rules,
       view,
@@ -303,7 +374,28 @@
             "muted",
           ),
         );
+      const focus = document.activeElement;
+      const old = focus?.closest("#cl-rows [data-item]");
+      const open = new Set(
+        [...$("rows").querySelectorAll('.cl-skip[aria-expanded="true"]')].map(
+          (el) => el.parentElement.dataset.item,
+        ),
+      );
       $("rows").replaceChildren(...items);
+      for (const item of items) {
+        const skip = item.querySelector(".cl-skip");
+        if (skip && open.has(item.dataset.item)) showSkips(item, true);
+        if (old && old.dataset.item === item.dataset.item) {
+          const controls = "button, input, summary";
+          const index = [...old.querySelectorAll(controls)].indexOf(focus);
+          const target = item.querySelectorAll(controls)[index];
+          if (
+            target?.tagName === focus.tagName &&
+            target.textContent === focus.textContent
+          )
+            target.focus({ preventScroll: true });
+        }
+      }
       const pages = panel.querySelector(".cl-pages");
       pages.replaceChildren();
       if (data.pages > 1) {
@@ -341,10 +433,11 @@
       if (id !== seq || !visible()) return;
       if (!current && data.folder) $("folder").value = data.folder;
       render(data);
-      if (data.busy || data.counts.queued)
+      if (data.busy || data.counts.queued || (dialog.open && !data.ready))
         timer = setTimeout(refresh, data.busy ? 1800 : 5500);
     } catch (e) {
       if (id === seq) {
+        if (dialog.open) dialog.close();
         $("report").hidden = true;
         $("scan").disabled = !mutate();
         $("status").textContent = t(e.message);
@@ -374,7 +467,10 @@
   async function open() {
     clearTimeout(timer);
     const id = ++seq;
-    if (!visible()) return;
+    if (!visible()) {
+      if (dialog.open) dialog.close();
+      return;
+    }
     if (account !== signedInScope) {
       current = null;
       previous = null;
@@ -383,6 +479,11 @@
       index = 1;
       $("query").value = $("folder").value = "";
       $("location").replaceChildren();
+      $("output").replaceChildren();
+      $("tag").value = "MDTech";
+      $("rate").value = "30";
+      $("share").checked = false;
+      if (dialog.open) dialog.close();
       $("report").hidden = true;
       account = signedInScope;
     }
@@ -406,11 +507,24 @@
         "tv",
         storage.defaultLocation,
       ]);
-      choose($("output"), targets, [
-        dest,
-        "converted-movies",
-        storage.defaultLocation,
-      ]);
+      const output = $("output");
+      const preferred =
+        dest ||
+        (targets.some((row) => row.id === "converted-movies")
+          ? "converted-movies"
+          : storage.defaultLocation);
+      choose(output, targets, [preferred]);
+      if (!preferred || !targets.some((row) => row.id === preferred)) {
+        output.prepend(
+          new Option(
+            t(targets.length ? "Choose a library" : "No writable library"),
+            "",
+            true,
+            true,
+          ),
+        );
+        output.options[0].disabled = true;
+      }
       if (!local())
         throw new Error(
           "No library folder is connected. Check storage in MediaHub.",
@@ -428,6 +542,7 @@
   function reset() {
     previous = current = null;
     selected.clear();
+    select();
     $("folder").value = $("query").value = "";
     view = "remaining";
     index = 1;
@@ -437,9 +552,11 @@
   }
   for (const key of Object.keys(labels)) {
     const control = button("", () => {
+      if (busy || view === key) return;
       view = key;
       index = 1;
       selected.clear();
+      select();
       return refresh();
     });
     control.dataset.state = key;
@@ -452,15 +569,40 @@
       if (visible()) void open();
     });
   $("pick-link").onclick = () => {
-    $("batch").scrollIntoView({ block: "start" });
-    $("output").focus({ preventScroll: true });
+    if (busy || !mutate() || !selected.size || dialog.open || !visible())
+      return;
+    $("review").open = selected.size === 1;
+    $("review-list").replaceChildren(
+      ...Array.from(selected.values(), (name) => element("li", name)),
+    );
+    $("share").checked = false;
+    select();
+    dialog.showModal();
+    dialog.scrollTop = 0;
+    if (!current?.ready) void refresh();
   };
+  $("back").onclick = () => dialog.close();
+  dialog.addEventListener("cancel", (event) => {
+    if (queueing) event.preventDefault();
+  });
+  dialog.addEventListener("close", () => {
+    $("share").checked = false;
+    queueError = "";
+    $("review-list").replaceChildren();
+    select();
+  });
   $("location").onchange = reset;
   $("folder").onfocus = folders;
   $("folder").oninput = () => {
     clearTimeout(pickerTimer);
     pickerTimer = setTimeout(folders, 350);
   };
+  $("batch").addEventListener("input", () => {
+    if (queueError) {
+      queueError = "";
+      select();
+    }
+  });
   $("output").onchange = select;
   $("source").onsubmit = (event) => {
     event.preventDefault();
@@ -480,11 +622,11 @@
   $("share").onchange = select;
   $("batch").onsubmit = (event) => {
     event.preventDefault();
-    if ($("enqueue").disabled) return;
+    if (!dialog.open || !visible() || $("enqueue").disabled) return;
     void write(
       "queue",
       {
-        items: [...selected],
+        items: [...selected.keys()],
         pc: $("pc").value || null,
         destination: $("output").value,
         bitrate: Number($("rate").value),
@@ -493,6 +635,7 @@
       (out) => {
         selected.clear();
         $("share").checked = false;
+        dialog.close();
         view = "queued";
         index = 1;
         $("query").value = "";
@@ -518,13 +661,15 @@
   $("all").onchange = () => {
     for (const row of current.rows) {
       if (!$("all").checked) selected.delete(row.id);
-      else if (selected.size < 25) selected.add(row.id);
+      else if (selected.size < 25) selected.set(row.id, row.name);
     }
     select();
   };
   $("clear").onclick = () => {
+    const focus = $("rows").querySelector("input:checked") || $("all");
     selected.clear();
     select();
+    focus.focus();
   };
   for (const target of [page, panel])
     new MutationObserver(open).observe(target, {

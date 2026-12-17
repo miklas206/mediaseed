@@ -150,8 +150,8 @@
       const storage = await api('storage');
       if (document.querySelector('dialog[open]')) return;
       const dialog = element('dialog', undefined, 'media-conversion-dialog conversion-mux-dialog');
-      dialog.setAttribute('aria-label', t("Combine video and audio"));
-      dialog.append(element('h2', t("Combine video and audio")),
+      const close = MediaSeedConversionOptions.dialogHeader(dialog, 'Combine video and audio');
+      dialog.append(
         element('p', t("Video from {name}", {name:row.video.name}), 'conversion-path'),
         element('p', t("Audio from {name}", {name:row.donor.name}) + ' · ' + row.audio, 'conversion-path'));
       const form = element('form'), location = element('select');
@@ -169,9 +169,7 @@
       status.setAttribute('role', 'status');
       const submit = element('button', t("Create mux copy"), 'primary');
       submit.type = 'submit';
-      const close = button(t("Close"), () => dialog.close());
-      const actions = element('div', undefined, 'mux-controls');
-      actions.append(close, submit);
+      const actions = MediaSeedConversionOptions.footer(submit);
       let sending = false;
       form.append(comparison(row, dialog, delay, confirm, submit),
         field(t("Save the new copy in"), location),
@@ -202,6 +200,7 @@
           window.dispatchEvent(new Event('conversion-refresh'));
           void refresh();
         } catch (error) {
+          close.disabled = false;
           status.textContent = t(error.message);
           form.querySelectorAll('input, select, button').forEach(control => { control.disabled = false; });
         } finally { sending = false; }

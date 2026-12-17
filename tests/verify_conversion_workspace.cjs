@@ -1,0 +1,523 @@
+// Real browser and static assets, fully intercepted synthetic API. No media or external traffic.
+const { chromium, webkit, expect } = require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
+const { openView } = require('./workspace-actions.cjs');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const root = path.resolve(__dirname, '../mediaseed/static');
+const origin = 'https://conversion.invalid';
+const csp =
+  process.env.MEDIASEED_TEST_CSP ||
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'";
+const themes = [
+  'midnight-glass',
+  'soft-orbit',
+  'precision-terminal',
+  'floating-layers',
+  'edge-signal',
+  'classic',
+  'light',
+  'duck-pond',
+];
+const filename = 'Test.' + 'A'.repeat(113) + '.mkv';
+const engine = process.env.BROWSER || 'chromium',
+  language = process.env.LANGUAGE || 'da';
+const G = 2 ** 30;
+function testData() {
+  const files = Array.from({ length: 7 }, (_, i) => ({
+    hash: String(i + 1).repeat(40),
+    index: 0,
+    title: 'Film ' + (i + 1),
+    name: i === 0 ? filename : 'Film ' + (i + 1) + '.mkv',
+    originalBytes: 39 * G,
+    estimatedBytes: 24 * G,
+    savingBytes: 15 * G,
+    savingLowBytes: 14 * G,
+    savingHighBytes: 16 * G,
+    currentMbps: 79,
+    codec: 'hevc',
+    recommended: true,
+  }));
+  const jobs = [
+    'encoding',
+    'queued',
+    'complete',
+    'complete',
+    'error',
+    'cancelled',
+    'complete',
+    'complete',
+  ].map((status, i) => ({
+    id: i + 1,
+    name: 'Film ' + (i + 1),
+    status,
+    bitrate: 30,
+    queuePosition: i === 1 ? 1 : null,
+    fileCount: 1,
+    progress: 0,
+    potentialSavingBytes: 15 * G,
+    destination: '/film/' + filename,
+  }));
+  jobs[0].progress = 31;
+  jobs[0].currentFile = filename;
+  jobs[3].originalRemoval = { status: 'removed' };
+  jobs[7].convertedRemoval = { status: 'removed' };
+  return {
+    files,
+    jobs,
+    writes: [],
+    errors: [],
+    role: 'administrator',
+    ready: true,
+    empty: false,
+    failHash: null,
+    storage: {
+      defaultLocation: 'movies',
+      locations: [
+        { id: 'movies', label: 'Film' },
+        { id: 'converted-movies', label: 'H.265' },
+      ].map((loc) => ({ ...loc, writable: true, available: true })),
+    },
+  };
+}
+async function intercept(page, data) {
+  page.on('pageerror', (e) => data.errors.push(e.message));
+  await page.route('**/*', async (route) => {
+    const request = route.request(),
+      url = new URL(request.url()),
+      q = url.searchParams;
+    if (url.origin !== origin) {
+      data.errors.push('Unexpected request: ' + url.origin);
+      return route.abort();
+    }
+    if (!url.pathname.startsWith('/api/')) {
+      const file = path.resolve(
+        root,
+        url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/static\//, ''),
+      );
+      if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404 });
+      return route.fulfill({ path: file, headers: { 'content-security-policy': csp } });
+    }
+    const key = url.pathname.slice(5);
+    const post = request.method() !== 'GET',
+      body = request.postData() ? request.postDataJSON() : null;
+    if (post) data.writes.push({ key, body });
+    const reply = (json) => route.fulfill({ json });
+    switch (key) {
+      case 'auth/status':
+        return reply({ needsSetup: false });
+      case 'auth/me':
+        return reply({ role: data.role, language, username: 'test', csrf: 'test', viewScope: 'qa' });
+      case 'dashboard':
+        return reply({
+          torrents: [],
+          queue: { active: 0, waiting: 0 },
+          runtime: { ready: false, downloadsEnabled: false },
+        });
+      case 'client':
+        return reply({ name: 'qBittorrent', version: 'test' });
+      case 'activity':
+        return reply({ entries: [] });
+      case 'recovery/settings':
+        return reply({ accounts: [], trackers: [], onlyFree: true, sharePrivate: false });
+      case 'storage':
+        return reply(data.storage);
+      case 'conversions':
+        if (post && body.torrent_hash === data.failHash) {
+          data.failHash = null;
+          return route.fulfill({ status: 409, json: { detail: 'Try again' } });
+        }
+        if (post) return reply({ id: 'added' });
+        return reply({
+          ready: data.ready,
+          reason: data.ready ? '' : 'Offline',
+          jobs: data.jobs,
+          capabilities: ['conversion-options-v1', 'conversion-audio-v2'],
+        });
+      case 'conversions/preferences':
+        return reply({ release_tag: 'Test', bitrate: 30, options: { dolby_vision: false } });
+      case 'conversions/recommendations':
+        return reply({
+          scanned: !data.empty,
+          total: data.files.length,
+          rows: data.empty ? [] : data.files.map((f) => ({ ...f, targetMbps: Number(q.get('bitrate')) })),
+        });
+      case 'conversions/pcs':
+        return reply({ devices: [] });
+      case 'conversions/subtitles':
+        return reply({ drafts: [] });
+      case 'conversions/mux/recommendations':
+        return reply({ ready: true, rows: [] });
+      case 'conversions/library': {
+        const rows = data.files.map((f) => ({
+          id: f.hash,
+          name: f.name,
+          folder: 'Film',
+          bytes: 39 * G,
+          header: { totalBps: 42e6, videoBps: 32e6, codec: 'hevc', height: 2160 },
+        }));
+        const failed = q.get('view') === 'queued';
+        return reply({
+          rows: failed ? [{ ...rows[4], state: 'failed' }] : rows,
+          ready: true,
+          at: 1771111111,
+          rules: [],
+          page: 1,
+          pages: 1,
+          matches: failed ? 1 : rows.length,
+          counts: { failed: 1, skipped: 0, queued: 0, remaining: rows.length, complete: 0 },
+        });
+      }
+      default:
+        if (key.startsWith('conversions/torrents/'))
+          return reply({
+            name: 'Film 1',
+            files: [{ index: 0, name: filename, size: 39 * G }],
+            destinationStorage: { location: 'converted-movies', folder: '' },
+          });
+        if (post) data.errors.push('Unexpected write ' + key);
+        return reply([]);
+    }
+  });
+}
+async function geometry(page, description) {
+  // Wait for finite transitions to end before measuring untransformed bounds.
+  await page.evaluate(async () => {
+    const panel = document.querySelector('dialog[open]') || document.getElementById('conversions');
+    await Promise.allSettled(
+      panel
+        .getAnimations({ subtree: true })
+        .filter((a) => a.playState === 'running' && a.effect.getTiming().iterations === 1)
+        .map((a) => a.finished),
+    );
+  });
+  const errors = await page.evaluate(() => {
+    const errors = [];
+    if (document.documentElement.scrollWidth > innerWidth + 1) errors.push('document overflow');
+    const root = document.querySelector('dialog[open]') || document.getElementById('conversions');
+    if (root.scrollWidth > root.clientWidth + 1) errors.push('panel overflow');
+    for (const node of root.querySelectorAll('button, summary, select, input:not([type=hidden])')) {
+      const r = node.getBoundingClientRect();
+      if (
+        !r.width ||
+        !r.height ||
+        (node.closest('details:not([open])') && !node.matches('details:not([open]) > summary'))
+      )
+        continue;
+      if (r.left < -1 || r.right > innerWidth + 1) errors.push('outside: ' + (node.id || node.tagName));
+      if (node.matches('.cl-subtitles') && r.height > 52) errors.push('subtitle button wrapped');
+      if (node.matches('button, summary') && node.scrollWidth > node.clientWidth + 2)
+        errors.push('clipped: ' + node.textContent.substring(0, 40));
+    }
+    return errors;
+  });
+  assert.deepEqual(errors, [], description + ' ' + errors.join(', '));
+}
+async function onScreen(locator) {
+  await expect
+    .poll(
+      () =>
+        locator.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return Boolean(top && el.contains(top));
+        }),
+      { timeout: 5000 },
+    )
+    .toBe(true);
+}
+async function aligned(page, view) {
+  const selected = page.locator('#conversions [role=tab][aria-selected=true]');
+  await expect(selected).toHaveAttribute('data-conversion-view', view);
+  await expect(selected).toHaveAttribute('tabindex', '0');
+  await expect(page.locator('#conversions [role=tabpanel]:visible')).toHaveCount(1);
+  await expect
+    .poll(() =>
+      selected.evaluate((tab) => {
+        const box = tab.getBoundingClientRect(),
+          pill = tab.parentElement.querySelector('.t-tabs-pill').getBoundingClientRect();
+        return Math.max(
+          Math.abs(box.left - pill.left),
+          Math.abs(box.width - pill.width),
+          Math.abs(box.height - pill.height),
+        );
+      }),
+    )
+    .toBeLessThan(1.6);
+  await onScreen(selected);
+}
+async function scenario(browser, width, nav) {
+  const data = testData();
+  const page = await browser.newPage({
+    viewport: { width, height: width < 760 ? 844 : 940 },
+    hasTouch: width < 760,
+    isMobile: width < 760,
+    locale: language === 'da' ? 'da-DK' : 'en-GB',
+  });
+  const l = (selector) => page.locator(selector),
+    click = (selector) => l(selector).click();
+  const view = async (name) => {
+    await click('#cv-tab-' + name);
+    await aligned(page, name);
+  };
+  const refresh = async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event('conversion-refresh')));
+  };
+  const escape = async () => {
+    await page.keyboard.press('Escape');
+    await expect(l('dialog[open]')).toHaveCount(0);
+  };
+  page.setDefaultTimeout(13000);
+  await page.addInitScript((layout) => {
+    localStorage.setItem('mediaseed.navigation.v1', layout);
+    window.EventSource = class extends EventTarget {
+      close() {}
+    };
+    window.violations = [];
+    document.addEventListener('securitypolicyviolation', (e) =>
+      window.violations.push([e.violatedDirective, e.blockedURI, e.sourceFile, e.lineNumber]),
+    );
+  }, nav);
+  try {
+    await intercept(page, data);
+    await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await openView(page, 'conversions');
+    await l('#conversion-recommendations article').first().waitFor();
+    await expect(l('html')).toHaveAttribute('data-app-navigation', nav);
+    await aligned(page, 'find');
+    await geometry(page, 'find');
+    await expect(l('#cv-selection')).toBeHidden();
+    assert(
+      await l('.conversion-navigation .t-tabs-pill').evaluate((node) =>
+        getComputedStyle(node)
+          .transitionDuration.split(',')
+          .some((t) => parseFloat(t) > 0),
+      ),
+    );
+    const first = l('#conversion-recommendations article').first();
+    const last = l('#conversion-recommendations article').last();
+    await first.locator('input').check();
+    await expect(l('#cv-selection')).toBeVisible();
+    await last.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await onScreen(l('#cv-tab-library'));
+    await onScreen(l('#conversion-queue-selected'));
+    await view('library');
+    await l('#cl-rows article').first().waitFor();
+    await onScreen(l('#cl-scan'));
+    await geometry(page, 'library');
+    const skip = l('#cl-rows .cl-skip').first();
+    const placement = () =>
+      skip.evaluate((el) =>
+        [el, el.nextElementSibling].map((button) => [button.offsetLeft, button.offsetTop]).flat(),
+      );
+    const before = await placement();
+    await skip.click();
+    await expect(skip).toHaveAttribute('aria-expanded', 'true');
+    await expect(l('.cl-skip-options').first()).toBeVisible();
+    await geometry(page, 'skip options');
+    assert.deepEqual(await placement(), before, 'Skip and subtitles stay put');
+    await skip.focus();
+    await page.keyboard.press('Escape');
+    await expect(skip).toBeFocused();
+    await expect(skip).toHaveAttribute('aria-expanded', 'false');
+    await l('#cl-rows input').first().check();
+    await click('#cl-pick-link');
+    await expect(l('#cl-dialog')).toBeVisible();
+    await expect(l('#cl-back')).toBeFocused();
+    await expect(l('#cl-review li')).toHaveCount(1);
+    await expect(l('#cl-review li')).toBeVisible();
+    await expect(l('#cl-review li')).toHaveText(filename);
+    await onScreen(l('#cl-output'));
+    await geometry(page, 'library settings');
+    await click('#cl-back');
+    await expect(l('#cl-dialog')).toBeHidden();
+    await expect(l('#cl-rows input').first()).toBeChecked();
+    await click('#cl-clear');
+    await expect(l('#cl-selection')).toBeHidden();
+    await click('#cl-counts [data-state=queued]');
+    await l('#cl-rows button').first().click();
+    await aligned(page, 'history');
+    await expect(l('#conversion-history-filters')).toHaveValue('issues');
+    await expect(l('#conversion-completed article')).toHaveCount(2);
+    await l('#conversion-history-filters').selectOption('all');
+    const more = l('#conversion-completed .cv-more').first();
+    await more.scrollIntoViewIfNeeded();
+    await more.click();
+    const start = await more.boundingBox();
+    await onScreen(more);
+    await geometry(page, 'file actions');
+    await more.focus();
+    await refresh();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await expect(more).toBeFocused();
+    assert(Math.abs((await more.boundingBox()).x - start.x) < 1.5);
+    await click('#conversion-clear-history');
+    await expect(l('.cv-confirm button').first()).toBeFocused();
+    await escape();
+    await view('queue');
+    const summary = l('#conversion-active summary');
+    await summary.click();
+    await summary.focus();
+    await summary.evaluate((e) => {
+      window.originalSummary = e;
+    });
+    data.jobs[0].progress = 74;
+    await refresh();
+    await expect(l('#conversion-active .cv-percent')).toHaveText('74 %');
+    assert(await summary.evaluate((el) => window.originalSummary === el && el.parentElement.open));
+    await expect(summary).toBeFocused();
+    await geometry(page, 'queue');
+    await click('#conversion-active .cv-cancel');
+    await geometry(page, 'cancel');
+    await escape();
+    await view('find');
+    await expect(first.locator('input')).toBeChecked();
+    const settings = first.locator('button');
+    const y = await settings.evaluate((el) => el.offsetTop);
+    await first.locator('summary').click();
+    await expect(first.locator('.conversion-path')).toBeVisible();
+    await geometry(page, 'details');
+    assert(
+      Math.abs((await settings.evaluate((el) => el.offsetTop)) - y) < 1.5,
+      'Opening details moved the settings button',
+    );
+    await settings.click();
+    const dialog = l('#media-conversion-dialog');
+    await dialog.locator('.conversion-file').waitFor();
+    await geometry(page, 'single');
+    await dialog.locator('.conversion-advanced summary').click();
+    await dialog.locator('[data-option=audio]').selectOption('languages');
+    await dialog.locator('[data-option=audio_languages]').fill('invalid language');
+    await dialog.locator('.conversion-advanced summary').click();
+    await dialog.locator('.cv-actions button').first().click();
+    await expect(dialog.locator('[data-option=audio_languages]')).toBeVisible();
+    await expect(dialog.locator('[data-option=audio_languages]')).toBeFocused();
+    await onScreen(dialog.locator('[data-option=audio_languages]'));
+    await escape();
+    assert.deepEqual(data.writes, []);
+    await l('#cv-tab-find').focus();
+    for (const [key, name] of [
+      ['ArrowRight', 'library'],
+      ['End', 'history'],
+      ['Home', 'find'],
+      ['ArrowLeft', 'history'],
+      ['ArrowRight', 'find'],
+    ]) {
+      await page.keyboard.press(key);
+      await aligned(page, name);
+      await expect(l('#cv-tab-' + name)).toBeFocused();
+    }
+    await l('#conversion-advice-rate').selectOption('20');
+    await expect(l('#cv-selection')).toBeHidden();
+    await expect(first.locator('.cv-estimate')).toContainText('20 Mbit/s');
+    await first.locator('input').check();
+    await l('#conversion-recommendations-pages button').last().click();
+    await expect(first.locator('strong').first()).toHaveText('Film 6');
+    await first.locator('input').check();
+    data.storage.locations.forEach((row) => {
+      row.writable = false;
+    });
+    await click('#conversion-queue-selected');
+    await expect(l('.cv-editor[open] [type=submit]')).toBeDisabled();
+    await expect(l('.cv-editor[open] .cv-notice')).toBeVisible();
+    await escape();
+    data.storage.locations[0].writable = true;
+    data.storage.defaultLocation = 'missing';
+    data.failHash = data.files[5].hash;
+    await click('#conversion-queue-selected');
+    await expect(l('.cv-editor[open] [type=submit]')).toBeDisabled();
+    await l('.cv-editor[open] .cv-fields select').selectOption('movies');
+    await expect(l('.cv-editor[open] [type=submit]')).toBeEnabled();
+    await l('.cv-editor[open] .cv-review summary').click();
+    await expect(l('.cv-editor[open] .cv-review li')).toHaveCount(2);
+    await geometry(page, 'review');
+    assert.deepEqual(data.writes, []);
+    await click('.cv-editor[open] [type=submit]');
+    await expect(l('.cv-editor[open] .cv-review li')).toHaveCount(1);
+    await expect(l('.cv-editor[open] [type=submit]')).toBeEnabled();
+    await click('.cv-editor[open] [type=submit]');
+    await aligned(page, 'queue');
+    assert.deepEqual(
+      data.writes.map((w) => [w.key, w.body.torrent_hash, w.body.bitrate, w.body.location]),
+      [0, 5, 5].map((i) => ['conversions', data.files[i].hash, 20, 'movies']),
+    );
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await view('history');
+    for (const theme of themes) {
+      await page.evaluate((t) => MediaAppTheme.apply(t), theme);
+      await geometry(page, theme);
+      await aligned(page, 'history');
+    }
+    for (const minimal of [false, true]) {
+      if (minimal) {
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.evaluate(() => {
+          document.documentElement.dataset.reducedMotion = 'true';
+        });
+      }
+      await view(minimal ? 'find' : 'queue');
+      assert(
+        await l('.conversion-navigation .t-tabs-pill').evaluate((node) =>
+          getComputedStyle(node)
+            .transitionDuration.split(',')
+            .every((t) => parseFloat(t) === 0),
+        ),
+      );
+    }
+    assert.deepEqual(await page.evaluate(() => window.violations), []);
+    if (width === 390 && nav === 'topbar') {
+      const writeCount = data.writes.length;
+      await view('history');
+      await page.setViewportSize({ width: 844, height: 390 });
+      await aligned(page, 'history');
+      await geometry(page, 'landscape');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await aligned(page, 'history');
+      data.role = 'viewer';
+      data.jobs = [];
+      data.empty = true;
+      data.ready = false;
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await openView(page, 'conversions');
+      await expect(l('#conversion-recommendations .cv-empty')).toBeVisible();
+      await expect(l('#conversion-analyze')).toBeHidden();
+      await expect(l('#conversion-work-count')).toBeHidden();
+      await expect(l('#conversion-page-state')).toHaveAttribute('data-ready', 'false');
+      await view('library');
+      await l('#cl-rows article').first().waitFor();
+      await expect(l('#cl-scan')).toBeHidden();
+      await expect(l('#cl-rows :is(button,input)')).toHaveCount(0);
+      await expect(l('#cl-selection')).toBeHidden();
+      await view('history');
+      await expect(l('#conversion-clear-history')).toBeHidden();
+      assert.equal(writeCount, data.writes.length);
+      assert.deepEqual(await page.evaluate(() => window.violations), []);
+    }
+    assert.deepEqual(data.errors, []);
+    console.log(engine, language, width, nav, 'passed');
+  } catch (error) {
+    console.error(engine, language, width, nav, 'failed');
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+(async () => {
+  const options = {};
+  if (engine === 'chromium' && process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)
+    options.executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+  const browser = await { chromium, webkit }[engine].launch(options);
+  try {
+    for (const width of (process.env.WIDTHS || '390 1440 320 768').split(' ').map(Number)) {
+      const nav = process.env.NAVIGATION || 'topbar';
+      await scenario(browser, width, nav);
+    }
+  } finally {
+    await browser.close();
+  }
+})().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});
