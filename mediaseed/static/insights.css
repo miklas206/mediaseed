@@ -35,10 +35,10 @@
 .insight-chart svg { height:174px; min-height:0; display:block; touch-action:pan-y; border-radius:6px; }
 .insight-chart svg[hidden] { display:none; }
 .insight-chart svg:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-.history-axis line { stroke:var(--line); stroke-dasharray:3 5; }
+.history-axis line { stroke:var(--line); }
 .history-axis text { fill:var(--muted); font-size:10px; }
 .history-series circle { fill:var(--accent); }
-.history-marker line { stroke:var(--muted); stroke-dasharray:3 4; opacity:.65; }
+.history-marker line { stroke:var(--muted); opacity:.65; }
 .history-marker circle { fill:var(--surface); stroke:var(--accent); stroke-width:2; vector-effect:non-scaling-stroke; }
 .history-readout { display:block; min-height:2.5em; margin:8px 0 4px; font-size:.8rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .history-readout[hidden] { display:none; }
@@ -68,7 +68,7 @@
 .history-source-badge { flex-shrink:0; max-width:44%; border:1px solid var(--line); border-radius:99px; padding:4px 8px; color:var(--muted); font-size:.65rem; text-align:center; }
 .insight-chart .history-line { stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
 .insight-chart .history-area { fill:var(--accent); fill-opacity:.055; stroke:none; }
-.history-axis line { stroke-dasharray:2 6; opacity:.65; }
+.history-axis line { opacity:.65; }
 .history-axis text { font-size:10px; }
 .history-range { display:flex; justify-content:space-between; gap:12px; color:var(--muted); margin-top:2px; font-size:.65rem; font-variant-numeric:tabular-nums; }
 .history-range small { font-size:inherit; }
@@ -194,15 +194,14 @@
 .history-movement { display:grid; gap:4px; text-align:right; }
 .history-movement strong { color:var(--history-color); font-weight:650; font-size:1.06rem; }
 #trackers .insight-chart .history-plot svg, #rate-sheet .history-plot svg { height:clamp(174px,15vw,228px); cursor:crosshair; touch-action:pan-y; }
-.history-plot .history-axis line { stroke:var(--muted); stroke-opacity:.43; stroke-dasharray:3 5; }
-.history-plot .history-axis line.history-time-grid { stroke-dasharray:1 5; stroke-opacity:.26; }
+.history-plot .history-axis line { stroke:var(--muted); stroke-opacity:.22; }
+.history-plot .history-axis line.history-time-grid { stroke-opacity:.12; }
 .history-plot .history-axis text { font-size:11.5px; font-weight:480; }
 #trackers .history-plot .history-area,#rate-sheet .history-area { fill-opacity:1; stroke:none; }
 #trackers .history-plot .history-line, #rate-sheet .history-line { stroke:var(--history-color); stroke-width:2.8; }
 #trackers .history-combined .history-line { stroke-width:2.2; }
 .history-plot .history-series circle { fill:var(--history-color); }
-.history-observed { stroke:var(--surface); stroke-width:1.4; }
-.history-plot .history-marker line { stroke:var(--history-color); stroke-width:1.3; opacity:.72; }
+.history-plot .history-marker line { stroke:var(--history-color); stroke-width:1.3; opacity:.52; }
 .history-plot .history-marker circle { stroke:var(--history-color); stroke-width:2.3; }
 #trackers .history-marker .history-halo,#rate-sheet .history-halo { stroke:none; fill:var(--history-color); fill-opacity:.2; }
 .history-plot .history-range { font-size:.75rem; line-height:1.4; margin-top:11px; flex-wrap:wrap; }
@@ -256,15 +255,5 @@
 .history-plot svg[role=slider]:focus:not(:focus-visible) { outline:none; }
 .history-plot svg[role=slider]:focus-visible { outline:2px solid var(--history-color); outline-offset:3px; border-radius:8px; }
 
-.history-plot .history-series :is(.history-link,.history-dots) {
-  fill:none; stroke:var(--history-color); stroke-linecap:round; pointer-events:none;
-}
-.history-plot .history-series .history-link { stroke-width:1.7; stroke-opacity:.52; }
-.history-plot .history-series .history-dots { stroke-width:2.9; stroke-dasharray:.7 5.4; }
 .history-plot .history-source-badge[hidden] { display:none; }
-.history-plot .history-source-badge:not([hidden]) {
-  display:flex; text-align:left; align-items:baseline; gap:9px; color:var(--muted);
-}
-.history-plot .history-source-badge:not([hidden])::before {
-  content:""; flex:none; width:24px; border-top:3px dotted var(--history-color); transform:translateY(-.22em);
-}
+.history-plot .history-source-badge:not([hidden]) { text-align:left; color:var(--muted); }

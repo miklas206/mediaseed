@@ -39,14 +39,20 @@ const assert=require('node:assert/strict');
   const svg=page.locator('#trackers .insight-chart svg'),readout=page.locator('#trackers .history-readout');await svg.waitFor();
   assert.equal(await page.locator('#insight-cycle').getAttribute('aria-checked'),'false');
   assert.equal(await page.locator('#trackers .insight-chart .history-line').count(),1);
-  assert((await page.locator('#trackers .insight-chart .history-line').getAttribute('d')).match(/M/g).length>=3,'Measured curves must exclude missing observations');
-  const connection=page.locator('#trackers .history-link');
+  const connection=page.locator('#trackers .history-line');
+  const assertSolid=async()=>{
+   const result=await svg.evaluate(plot=>({
+    dashed:[...plot.querySelectorAll('path,line')].filter(n=>getComputedStyle(n).strokeDasharray!=='none').length,
+    split:[...plot.querySelectorAll('.history-line')].filter(n=>(n.getAttribute('d').match(/M/g)||[]).length!==1).length,
+    dots:plot.querySelectorAll('.history-series circle').length
+   }));
+   assert.deepEqual(result,{dashed:0,split:0,dots:0});
+  };
+  await assertSolid();
   assert.equal((await connection.getAttribute('d')).match(/L/g).length,2);
-  assert.equal(await connection.getAttribute('d'),await page.locator('#trackers .history-dots').getAttribute('d'));
-  assert.equal(await connection.evaluate(e=>getComputedStyle(e).strokeDasharray),'none');
   assert.equal((await page.locator('#trackers .history-area').getAttribute('d')).match(/Z/g).length,1);
   assert.equal(await page.locator('#trackers .history-movement').isVisible(),false);
-  assert.match(await page.locator('#trackers .history-source-badge').innerText(),/Prikker forbinder/);
+  assert.match(await page.locator('#trackers .history-source-badge').innerText(),/Kurven forbinder/);
   assert.ok(await svg.getAttribute('aria-describedby'));
   await svg.focus();await page.keyboard.press('Home');assert.match(await readout.textContent(),/0×/);
   await page.keyboard.press('ArrowRight');assert.match(await readout.textContent(),/0,1×/);
@@ -55,12 +61,12 @@ const assert=require('node:assert/strict');
   assert.equal(await svg.getAttribute('aria-valuenow'),'7');
   const calls=periods.length;await page.evaluate(()=>MediaSeedIntelligence.refreshIfVisible());assert.equal(periods.length,calls,'Background refresh should pause during inspection');
   const box=await svg.boundingBox();await page.touchscreen.tap(box.x+9,box.y+box.height*.5);assert.match(await readout.textContent(),/0×/);
-  for(const metric of ['ratio','buffer','uploaded','downloaded','seedbonus']){await page.locator('.history-metrics [data-metric='+metric+']').click();assert.equal(await page.locator('#trackers .insight-chart .history-metric-label').textContent(),await page.locator('#insight-metric option:checked').textContent());}
+  for(const metric of ['ratio','buffer','uploaded','downloaded','seedbonus']){await page.locator('.history-metrics [data-metric='+metric+']').click();assert.equal(await page.locator('#trackers .insight-chart .history-metric-label').textContent(),await page.locator('#insight-metric option:checked').textContent());await assertSolid();}
   const ratioButton=page.locator('.history-metrics [data-metric=ratio]');await ratioButton.click();await ratioButton.focus();await page.keyboard.press('ArrowRight');
   assert.equal(await page.locator('#insight-metric').inputValue(),'buffer');
   assert.equal(await page.locator('.history-metrics [data-metric=buffer]').evaluate(e=>document.activeElement===e),true,'Keyboard selection must retain focus');
   await page.locator('.history-metrics [data-metric=uploaded]') .click();assert.match(await readout.textContent(),/B/);
-  assert((await page.locator('#trackers .insight-chart .history-line').getAttribute('d')).match(/M/g).length>=3,'Counter resets must not become a joined slope');
+  await assertSolid();
   assert.equal((await connection.getAttribute('d')).match(/L/g).length,2,'Pause and reset are both connected');
   await page.locator('#trackers .insight-chart details summary').click();assert.equal(await page.locator('#trackers .insight-chart tbody tr').count(),8);
   await page.locator('#trackers .insight-chart details summary').click();
@@ -73,7 +79,7 @@ const assert=require('node:assert/strict');
   await page.locator('#insight-cycle').click();assert.equal(await page.locator('#insight-cycle').getAttribute('aria-checked'),'false');
   await page.locator('.history-metrics [data-metric=seedbonus]') .click();assert.match(await readout.textContent(),/70 Bonuspoint/);
   for(const theme of ['midnight-glass','soft-orbit','precision-terminal','floating-layers','edge-signal','duck-pond','classic','light']){
-   await page.evaluate(value=>MediaAppTheme.apply(value),theme);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,theme+' '+width);
+   await page.evaluate(value=>MediaAppTheme.apply(value),theme);await assertSolid();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,theme+' '+width);
   }
   await page.evaluate(()=>MediaAppTheme.apply('midnight-glass'));await page.locator('.history-metrics [data-metric=ratio]') .click();
   assert.equal(await svg.evaluate(e=>Math.abs(e.viewBox.baseVal.width-e.getBoundingClientRect().width)<1),true,'Axis labels must retain readable sizing on mobile');
@@ -85,7 +91,7 @@ const assert=require('node:assert/strict');
   assert.equal(await page.locator('#trackers .history-series').evaluate(e=>e.getAnimations().length),0);
   await page.locator('.history-metrics [data-metric=all]').click();
   assert.equal(await connection.count(),7);
-  assert.equal(await page.locator('#trackers .history-line[stroke-dasharray]').count(),0);
+  await assertSolid();
   await svg.press('Home');
   for(let n=0;n<3;n++)await svg.press('ArrowRight');
   assert.match(await page.locator('#trackers .history-legend').textContent(),/Ratio—/);
@@ -93,11 +99,11 @@ const assert=require('node:assert/strict');
   fail=true;await page.locator('#tracker-history-refresh').click();await page.locator('#trackers').getByText(/Overblikket kunne ikke hentes|Insights unavailable/).first().waitFor();assert.equal(await svg.isVisible(),true);fail=false;
   empty=true;await page.locator('#tracker-history-refresh').click();await page.waitForFunction(()=>document.querySelector('#trackers .insight-chart svg').hasAttribute('hidden'));
   assert.equal(await svg.isVisible(),false);
-  assert.equal(await connection.count(),0);
+  assert.equal(await connection.getAttribute('d'),'');
   assert.equal(await page.locator('#trackers .history-source-badge').isVisible(),false);
   empty=false;samples.splice(1);await page.locator('#tracker-history-refresh').click();await svg.waitFor();assert.equal(await svg.getAttribute('aria-valuemax'),'0');assert.equal(await page.locator('#trackers .history-series circle').count(),1);
   await page.locator('.history-metrics [data-metric=all]').click();assert.equal(await page.locator('#trackers .history-line').count(),7);await openView(page, 'insights');assert.equal(await page.locator('#insights .insight-chart').count(),0);assert.equal(await page.locator('#insights .history-metrics').count(),0);assert.equal(writes,0);assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({width,metrics:8,keyboard:true,touch:true,gaps:true,connected:true,resets:true,table:true,cyclePauses:true,period:true,themes:8,reducedMotion:true,empty:true,error:true,noWrites:true}));await page.close();
+  console.log(JSON.stringify({width,metrics:8,keyboard:true,touch:true,gaps:true,connected:true,solid:true,resets:true,table:true,cyclePauses:true,period:true,themes:8,reducedMotion:true,empty:true,error:true,noWrites:true}));await page.close();
  }
  await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -27,19 +27,18 @@ globalThis.MediaSeedHistoryChart = (() => {
       if (!segments.length || point.breakBefore) segments.push([]);
       segments.at(-1).push(point);
     }
-    const paths = segments.map(curve);
-    const links = [];
-    for (let i=1;i<segments.length;i++) {
-      const a=segments[i-1].at(-1), b=segments[i][0];
-      links.push('M'+a.x.toFixed(2)+','+a.y.toFixed(2)+' L'+b.x.toFixed(2)+','+b.y.toFixed(2));
-    }
+    // Start the whole stroke once. A straight join spans each interruption
+    // without changing the tangents calculated from measured samples.
+    const path=segments.map((segment,i)=>{
+      const part=curve(segment);
+      return i ? 'L'+part.slice(1) : part;
+    }).join(' ');
     const first=segments[0]?.[0], last=segments.at(-1)?.at(-1);
     let area='';
     if (finite(baseline) && first && last!==first) {
-      const outline=paths.map((path,i)=>i ? 'L'+path.slice(1) : path).join(' ');
-      area=outline+' L'+last.x.toFixed(2)+','+baseline+' L'+first.x.toFixed(2)+','+baseline+' Z';
+      area=path+' L'+last.x.toFixed(2)+','+baseline+' L'+first.x.toFixed(2)+','+baseline+' Z';
     }
-    return {path:paths.join(' '),links:links.join(' '),area};
+    return {path,area,connections:Math.max(0,segments.length-1)};
   }
   function model(samples, key, interval = 900, width = 600, padding = {left:48,right:16}, options = {}) {
     let points = samples.filter(row => finite(row.at) && row.at > 0)
@@ -214,8 +213,8 @@ globalThis.MediaSeedHistoryChart = (() => {
       figure.classList.toggle('history-combined',multiple.length>0);
       figure.style.setProperty('--history-color',options.color||'var(--accent)');
       source.textContent=options.source||t('Tracker account totals · not local transfer speed');
-      const connected=multiple.length ? multiple.some(entry=>entry.data.links) : !!data.links;
-      badge.textContent=t(options.live?'Dots connect readings across a pause.':'Dots connect readings across a pause or counter reset.');
+      const connected=multiple.length ? multiple.some(entry=>entry.data.connections>0) : data.connections>0;
+      badge.textContent=t(options.live?'The curve connects readings across a pause.':'The curve connects readings across a pause or counter reset.');
       badge.hidden=!connected;
       if(connected) svg.setAttribute('aria-describedby',badge.id);
       else svg.removeAttribute('aria-describedby');
@@ -250,23 +249,14 @@ globalThis.MediaSeedHistoryChart = (() => {
         else {
           fill.setAttribute('d',data.area);
           series.append(fill);
-          if(data.known>1 && data.known<=28) {
-            for(const point of data.points) if(point.value!==null && !point.breakBefore)
-              series.append(svgNode('circle',{cx:point.x,cy:point.y,r:2.4,class:'history-observed'}));
-          }
-        }
-        if (entry.data.links) {
-          // A fine unbroken stroke remains visible even on short spans and
-          // small screens. The dotted overlay marks gaps without new samples.
-          for (const name of ['history-link','history-dots']) {
-            const link=svgNode('path',{class:name,d:entry.data.links});
-            if(entry.color) link.style.stroke=entry.color;
-            series.append(link);
-          }
         }
         series.append(path);
-        // Preserve the measured endpoints, including isolated observations.
-        for(const [i,point] of entry.data.points.entries())if(point.value!==null&&(entry.data.points.length===1||point.breakBefore||!entry.data.points[i-1]||entry.data.points[i-1].value===null||!entry.data.points[i+1]||entry.data.points[i+1].value===null||entry.data.points[i+1].breakBefore)){const dot=svgNode('circle',{cx:point.x,cy:point.y,r:entry.data.points.length===1?4:2});if(entry.color)dot.style.fill=entry.color;series.append(dot);}
+        if(entry.data.known===1){
+          const point=entry.data.points.find(p=>p.value!==null);
+          const dot=svgNode('circle',{cx:point.x,cy:point.y,r:3.5});
+          if(entry.color)dot.style.fill=entry.color;
+          series.append(dot);
+        }
       }
       const shortTime=at=>new Date(at*1000).toLocaleString(locale(),options.live?
         {hour:'2-digit',minute:'2-digit',second:'2-digit'}:{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});

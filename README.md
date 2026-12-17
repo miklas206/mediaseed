@@ -1,9 +1,10 @@
 # MediaSeed
 
-## 0.1.65 · Sammenhængende grafer
+## 0.1.66 · Sammenhængende grafer
 
 Hastighed og trackerhistorik viser hele forløbet mellem første og sidste kendte
-punkt. Prikker forbinder punkterne ved manglende målinger og nulstillinger.
+punkt med én fuldt optrukket linje. Gitter og aflæsningsmarkør er også
+optrukne. Teksten under grafen fortæller, hvis der er pauser i målingerne.
 Hold fingeren på grafen, eller brug piletaster, for at aflæse et tidspunkt.
 Når værdien er uændret, viser grafen en vandret linje. Den gemte historik
 og tallene i tabellen kommer fortsat fra de faktiske målinger.
@@ -61,7 +62,7 @@ byte og stoppe en ekstra kilde. Administratoren finder **Ekstra kilder** under
 Tryk på download- eller uploadhastigheden for at se de seneste 24 målinger i fanen.
 Under **Trackere** kan du vælge en måling og en periode. Træk hen over kurven,
 brug mus eller piletaster, eller åbn tabellen. Du kan se både reel trafik og krediteret
-trafik. Grafen markerer pauser og nulstillinger med prikker. En samlet ændring
+trafik. En note under grafen viser, om der er pauser eller nulstillinger. En samlet ændring
 vises kun over en sammenhængende måling.
 
 ## 0.1.62 · Mere plads til downloads på telefonen

@@ -236,14 +236,7 @@
       const maximum=Math.max(1,...line.map(row=>row[key]));
       const span=Math.max(1,last.at-line[0].at);
       const points=line.map(row=>({breakBefore:row.gap,x:1+44*(row.at-line[0].at)/span,y:14-row[key]/maximum*12}));
-      const trace=MediaSeedHistoryChart.trace(points);
-      path.setAttribute('d',trace.path);
-      if(trace.links) {
-        const link=document.createElementNS(ns,'path');
-        link.setAttribute('d',trace.links);
-        link.setAttribute('stroke-opacity','.62');
-        svg.append(link);
-      }
+      path.setAttribute('d',MediaSeedHistoryChart.trace(points).path);
       svg.append(path);spark.append(svg);heading.append(spark);
     }
     node.replaceChildren(heading,quantity(rateText(value)));

@@ -118,13 +118,22 @@ const origin='https://mediaseed.test';
         lastTorrentSample=at;
         MediaSeedList.renderSummary();
       });
-      assert.equal(await loc('.seed-rate-download .rate-spark path').count(),2);
+      assert.equal(await loc('.seed-rate-download .rate-spark path').count(),1);
+      const assertSolidRate=async selector=>{
+        const shapes=await loc(selector).evaluateAll(paths=>paths.map(p=>({
+          moves:(p.getAttribute('d').match(/M/g)||[]).length,joins:(p.getAttribute('d').match(/L/g)||[]).length,
+          dash:getComputedStyle(p).strokeDasharray
+        })));
+        assert.deepEqual(shapes,[{moves:1,joins:1,dash:'none'}]);
+      };
+      await assertSolidRate('.seed-rate-download .rate-spark path');
+      await assertSolidRate('.seed-rate-upload .rate-spark path');
       await tap('.seed-rate-download');
       const chart=loc('#rate-sheet svg[role=slider]');
       await chart.waitFor();
       assert.equal(await chart.getAttribute('aria-valuemax'),'23');
-      assert.equal(await loc('#rate-sheet .history-link').count(),1);
-      assert.equal(await loc('#rate-sheet .history-dots').count(),1);
+      await assertSolidRate('#rate-sheet .history-line');
+      assert(await chart.evaluate(svg=>Array.from(svg.querySelectorAll('path,line')).every(p=>getComputedStyle(p).strokeDasharray==='none')));
       assert.equal((await loc('#rate-sheet .history-area').getAttribute('d')).match(/M/g).length,1);
       await chart.press('Home');
       assert.equal(await chart.getAttribute('aria-valuenow'),'0');
@@ -140,7 +149,7 @@ const origin='https://mediaseed.test';
       await tap('.seed-rate-upload');
       await chart.waitFor();
       assert.match(await chart.getAttribute('aria-label'),/Upload/i);
-      assert.equal(await loc('#rate-sheet .history-link').count(),1);
+      await assertSolidRate('#rate-sheet .history-line');
       await tap('#rate-sheet header button');
       assert.deepEqual(failures,[]);
       console.log(engine,language,width,'passed');
