@@ -14,6 +14,9 @@ from .recovery_proof import (
 from .recovery_search import RecoverySearch
 
 
+QUEUED = {"queuedDL", "checkingDL", "checkingUP", "checkingResumeData"}
+
+
 class RecoveryJobs(RecoverySearch):
     def save(self, record, **changes):
         record.update(changes)
@@ -62,6 +65,30 @@ class RecoveryJobs(RecoverySearch):
                 and row.get("auto_tmm") is False
                 and row.get("download_path") in (job["folder"] + "/.incomplete", "")
                 and job["folder"].split("/")[-1].startswith(HELPER))
+
+    async def confirm_start(self, job, review):
+        """qBittorrent acknowledges start before its torrent list catches up."""
+        for delay in (0, .25, .5, .75, 1, 1.5):
+            if delay:
+                await asyncio.sleep(delay)
+            await self.ready()
+            rows = await self.inventory(job["target"], job["source"])
+            target, source = rows.get(job["target"]), rows.get(job["source"])
+            if not self.owns(job, source):
+                blocked("The source changed. Search again.")
+            if (not active(target) or fingerprint(target) != review["identity"]
+                    or self.protected(target) != review["protected"]
+                    or self.owner_key(target) != review["ownerKey"]):
+                blocked("The original was paused, changed or finished.")
+            self.verify_review(review)
+            state = source.get("state")
+            if state in DOWNLOADING | SEEDING:
+                return "active"
+            if state in QUEUED:
+                return "queued"
+            if state not in STOPPED:
+                break
+        blocked("The extra source could not be started.")
 
     async def start(self, review, choice):
         """Activate only the bound, still valid review. Never raise queue limits."""
@@ -140,11 +167,14 @@ class RecoveryJobs(RecoverySearch):
                     self.verify_review(review)
                     # Mark ownership before the call. If its reply is lost the
                     # worker may stop our source, but will never start it again.
-                    self.save(job, status="starting")
+                    self.save(job, status="starting", startPending=True)
                     result = await self.credit._request("/api/v2/torrents/start", "POST", {"hashes": job["source"]})
                     if not result.is_success:
                         blocked("The extra source could not be started.")
-                self.save(job, status="active")
+                    status = await self.confirm_start(job, review)
+                    self.save(job, status=status, startPending=False)
+                else:
+                    self.save(job, status="active")
             except BaseException:
                 if job["status"] == "starting":
                     self.save(job, status="stopping", reason="interrupted")
@@ -162,13 +192,21 @@ class RecoveryJobs(RecoverySearch):
             if (source.get("progress") == 1 or source.get("state") in SEEDING) and job["sourcePrivate"]:
                 self.save(job, active=False, status=reason, seeding=True)
                 return
-            if source.get("state") in DOWNLOADING | SEEDING | {"queuedDL", "checkingDL", "checkingResumeData"}:
+            # Even a STOPPED snapshot can predate an accepted start. If the
+            # acknowledgement was lost, explicitly cancel the pending start
+            # on our verified helper before releasing the slot.
+            if (source.get("state") in DOWNLOADING | SEEDING | QUEUED
+                    or job.get("startPending") and source.get("state") in STOPPED):
                 self.save(job, status="stopping", reason=reason)
                 result = await self.qbit("/api/v2/torrents/stop", "POST", {"hashes": job["source"]})
                 if not result.is_success:
                     blocked("The extra source could not be stopped.")
                 # qBittorrent can accept stop before the seeding state changes.
                 # Never report success or admit another helper on that reply.
+                # A pending start and stop can both be acknowledged while
+                # the list still shows the state from before either command.
+                if job.get("startPending"):
+                    await asyncio.sleep(1.5)
                 for delay in (.15, .35, .6, 1):
                     await asyncio.sleep(delay)
                     observed = (await self.inventory(job["source"])).get(job["source"])

@@ -562,3 +562,84 @@ def test_require_partial_exchange_capability_before_search(lab):
         assert "Update MediaVPN" in error.value.detail
         assert not lab.calls
     run(scenario)
+
+
+@pytest.mark.parametrize("final_state", ["stalledDL", "checkingDL", "queuedDL", "checkingResumeData"])
+def test_accept_start_once_then_wait_out_old_stopped_snapshot(lab, monkeypatch, final_state):
+    async def scenario():
+        lab.public_match()
+        pauses = []
+
+        async def change_state(delay):
+            pauses.append(delay)
+            if len(pauses) == 3:
+                lab.listing[PUBLIC]["state"] = final_state
+
+        async def slow_start(path, *args, **kwargs):
+            result = await lab.client(path, *args, **kwargs)
+            if path.endswith("/start"):
+                lab.listing[PUBLIC]["state"] = "stoppedDL"
+            return result
+
+        lab.credit._request = slow_start
+        monkeypatch.setattr("mediaseed.recovery_jobs.asyncio.sleep", change_state)
+        await lab.stalled()
+        assert len(pauses) == 3 and sum(pauses) >= 1
+        assert lab.worker.running["status"] == ("active" if final_state == "stalledDL" else "queued")
+        assert lab.mutations() == ["add", "start"]
+        if final_state != "stalledDL":
+            await lab.worker.tick()
+            assert lab.mutations() == ["add", "start"]
+        lab.listing[PUBLIC]["state"] = "stalledDL"
+        await lab.worker.tick()
+        assert lab.worker.running["confirmed"] == 32768
+        lab.listing[PUBLIC]["state"] = "stoppedDL"
+        await lab.worker.tick()
+        assert not lab.worker.running and lab.worker.jobs[TARGET]["status"] == "paused"
+        assert lab.mutations() == ["add", "start", "exchange", "exchange"]
+    run(scenario)
+
+
+@pytest.mark.parametrize("change", ["timeout", "replace", "vpn", "reply", "user_pause"])
+def test_start_never_repeats_or_touches_a_replaced_torrent(lab, monkeypatch, change):
+    async def scenario():
+        lab.public_match()
+        original = lab.listing[TARGET].copy()
+
+        async def delayed(path, *args, **kwargs):
+            response = await lab.client(path, *args, **kwargs)
+            if path.endswith("/start"):
+                lab.listing[PUBLIC]["state"] = "stoppedDL"
+                if change == "reply":
+                    raise TimeoutError
+            return response
+
+        async def transition(_):
+            if "stop" in lab.mutations():
+                return
+            if change == "replace":
+                lab.listing[PUBLIC].update(tags="Other", added_on=23, state="downloading")
+            if change == "vpn":
+                lab.valid = False
+            if change == "user_pause":
+                lab.listing[TARGET]["state"] = "stoppedDL"
+                lab.listing[PUBLIC]["state"] = "downloading"
+
+        lab.credit._request = delayed
+        monkeypatch.setattr("mediaseed.recovery_jobs.asyncio.sleep", transition)
+        await lab.stalled()
+        assert lab.mutations() == ["add", "start"]
+        assert lab.worker.running["status"] == "stopping"
+        lab.valid = True
+        other = Recovery(lab.app, *lab.args)
+        await other.tick()
+        assert not other.running
+        if change == "replace":
+            assert lab.mutations() == ["add", "start"]
+            assert other.jobs[TARGET]["status"] == "changed"
+        else:
+            assert lab.mutations() == ["add", "start", "stop"]
+        if change == "user_pause":
+            original["state"] = "stoppedDL"
+        assert lab.listing[TARGET] == original
+    run(scenario)

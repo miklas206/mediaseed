@@ -1,5 +1,11 @@
 # MediaSeed
 
+## 0.1.67 · Bekræftet start af ekstra kilder
+
+qBittorrent kan kortvarigt vise den gamle pausestatus efter start. MediaSeed
+afventer nu, at den valgte ekstra kilde faktisk kommer i kø eller går i gang.
+Start sendes kun én gang. En manuel pause efter start bliver respekteret.
+
 ## 0.1.66 · Sammenhængende grafer
 
 Hastighed og trackerhistorik viser hele forløbet mellem første og sidste kendte
