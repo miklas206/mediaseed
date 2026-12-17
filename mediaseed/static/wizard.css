@@ -31,3 +31,37 @@ form.guided-form .wizard-footer { display:flex; flex-wrap:wrap; justify-content:
 .guided-dialog .workspace-card > h2 { padding-inline-end:6.25rem; }
 
 @media(max-width:650px) { .wizard-step { grid-template-columns:minmax(0,1fr); } .wizard-body { padding:16px; } .guided-dialog > .heading { padding:16px!important; } }
+/* Size the form from the actual heading and footer, including wrapped translations. */
+#add-torrent.guided-dialog[open] {
+  display:flex;
+  flex-direction:column;
+  overflow:auto;
+  scroll-padding-block:12px;
+}
+#add-torrent > .heading,
+#add-torrent-form > .wizard-footer { flex:none; }
+#add-torrent.guided-dialog > .heading {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px 18px;
+}
+#add-torrent .wizard-progress { padding:0; border:0; }
+#add-torrent #close-add { margin-inline-start:auto; min-width:44px; min-height:44px; }
+#add-torrent-form.guided-form { margin:0; max-height:none; }
+#add-torrent-form .wizard-body { min-height:96px; }
+@media (max-width:529px) {
+  #add-torrent .wizard-progress { order:1; flex-basis:100%; text-align:start; }
+}
+@media (max-height:500px) {
+  #add-torrent.guided-dialog > .heading { padding:8px 18px !important; }
+  #add-torrent-form .wizard-body { padding:10px 18px; }
+  #add-torrent-form .input-mode { padding:0 0 8px; }
+  #add-torrent-form .input-mode legend { margin-bottom:4px; }
+  #add-torrent-form #magnet-field { gap:6px; }
+  #add-torrent-form .download-location { padding-block-start:8px; }
+  #add-torrent-form .download-location > label { row-gap:6px; }
+  #add-torrent-form .input-mode label { min-height:44px; }
+  #add-torrent-form #add-magnet { min-height:44px; }
+  #add-torrent-form .wizard-footer { padding:10px 18px !important; gap:8px; }
+}

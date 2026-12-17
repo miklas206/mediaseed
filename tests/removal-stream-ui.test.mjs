@@ -7,7 +7,13 @@ test('removal choice survives early-seeding confirmation and streams regenerate 
   const nodes = new Map();
   const create = () => ({value: '', dataset: {}, style: {setProperty() {}}, children: [], listeners: {}, contains(){return false;}, querySelector(){return null;},
     classList: {contains: () => false}, addEventListener(type, callback) {this.listeners[type] = callback;},
-    append(...items) {this.children.push(...items);}, replaceChildren() {this.children = [];},
+    append(...items) {for (const item of items) if(typeof item==='object'&&item)item.parent=this;this.children.push(...items);}, replaceChildren() {this.children = [];},
+    replaceWith(item) {item.parent=this.parent;this.parent.children[this.parent.children.indexOf(this)]=item;},
+    insertBefore(item,before) {
+      this.children=this.children.filter(child=>child!==item);
+      this.children.splice(this.children.indexOf(before),0,item);
+    },
+    get lastElementChild() {return {remove:()=>this.children.pop()};},
     showModal() {this.open = true;}, close() {this.open = false;}, focus() {this.focused = true;}, setAttribute() {}, querySelectorAll() {return [];},
     reset() {find('#remove-files').checked = false;},
   });

@@ -33,6 +33,7 @@
     if(step===0 && form.elements.namedItem('mode').value==='file' && !torrentFiles.some(item=>item.state!=='added')) {notify(new Error(t('Choose a torrent file')));return false;}
     return true;
   }});
+  modal.querySelector('#add-title').after(form.querySelector('.wizard-progress'));
   const feed=document.querySelector('#feed-form'), feedDialog=document.querySelector('#feeds-editor');
   const feedRatioInput=feed.elements.namedItem('ratio');feedRatioInput.disabled=true;
   const feedRatio=feedRatioInput.closest('label');feedRatio.hidden=true;

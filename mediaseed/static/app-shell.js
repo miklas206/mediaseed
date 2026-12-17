@@ -33,7 +33,8 @@
   const placeholder = document.createComment('app navigation'); nav.before(placeholder);
   const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'app-navigation-toggle';
   nav.id = 'app-navigation';
-  const narrow = matchMedia('(max-width: 760px)');
+  const narrow = matchMedia('(max-width: 760px), (max-width: 1039px) and (max-height: 500px)');
+  const landscapeRow = matchMedia('(min-width: 700px) and (max-width: 1039px) and (max-height: 500px)');
   const pages = Array.from(nav.querySelectorAll('button[data-view]'));
   const secondary = pages.filter(button => !['downloads','torrent-search','feeds','vpn'].includes(button.dataset.view));
   const panel = document.createElement('div');
@@ -101,13 +102,14 @@
   function placeNavigation() {
     const top = root.dataset.appNavigation === 'topbar';
     const parent = top ? header : placeholder.parentNode;
-    const before = top ? (secondRow.matches ? null : header.querySelector('[data-hub-return]')) : placeholder.nextSibling;
+    const before = top ? (secondRow.matches && !landscapeRow.matches ? null : header.querySelector('[data-hub-return]')) : placeholder.nextSibling;
     if (nav === before || (nav.parentNode === parent && nav.nextSibling === before)) return;
     const focused = nav.contains(document.activeElement) ? document.activeElement : null;
     parent.insertBefore(nav, before);
     focused?.focus({preventScroll:true});
   }
   secondRow.addEventListener('change', placeNavigation);
+  landscapeRow.addEventListener('change', placeNavigation);
   function apply() {
     const override = identity?.managed ? identity.navigationOverride : local;
     const value = valid(override) ? override : valid(identity?.appearance?.navigation) ? identity.appearance.navigation : 'topbar';

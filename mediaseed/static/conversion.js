@@ -238,7 +238,9 @@
     }
   }
   const list = document.querySelector('#torrents');
-  if (list) new MutationObserver(decorate).observe(list, { childList: true });
+  if (list) new MutationObserver(records => {
+    if (records.some(({target}) => target === list || target.matches('.torrent'))) decorate();
+  }).observe(list, { childList: true, subtree: true });
   setInterval(decorate, 2000);
   decorate();
 })();

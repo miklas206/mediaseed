@@ -87,10 +87,21 @@
  .seed-inline-footer{flex-wrap:wrap}
  .seed-inline-folder{flex-basis:100%}
 }
-@container(max-width:460px){
- .seed-inline-facts{grid-template-columns:minmax(0,1fr);gap:16px}
- .seed-inline-facts section+section{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:16px}
- .seed-inline-tabs{gap:12px}
+@container(max-width:520px) {
+  .seed-inline-tabs { gap:8px; padding:8px; }
+  #workspace .seed-inline-tabs button { padding:9px 8px; min-width:44px; }
+  .seed-inline-content { padding-block:14px; }
+  .seed-inline-facts { gap:14px; }
+  .seed-inline-facts section+section { padding-left:0; border-left:0; }
+  .seed-inline-facts section:nth-child(n+3) { border-top:1px solid var(--line); padding-top:12px; }
+  .seed-inline-facts dl { gap:7px; }
+  .seed-inline-facts dl>div { flex-wrap:wrap; gap:3px 8px; }
+  .seed-inline-facts :is(dd,dt) { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+  #workspace .seed-inline-footer button { min-height:44px; }
+}
+@container(max-width:320px) {
+  .seed-inline-facts { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .seed-inline-facts section+section { border-top:1px solid var(--line); padding-top:12px; }
 }
 @media(prefers-reduced-motion:reduce){.seed-expand-toggle svg,#workspace .seed-rich-row{transition:none}}
 
@@ -103,6 +114,10 @@
 #workspace .seed-inline-facts h4{font-size:.78rem;line-height:1.4;margin:0 0 12px;padding:0;min-height:0}
 #workspace .seed-inline-facts :is(dt,dd){margin:0;padding:0;min-height:0;line-height:1.5}
 #workspace .seed-inline-facts dl{align-content:start}
+@container(max-width:520px) {
+  #workspace .seed-inline-facts dd { margin-left:auto; }
+  #workspace .seed-inline-facts h4 { margin-bottom:9px; }
+}
 #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready .seed-list-speeds .seed-list-metric{font-size:.74rem}
 .seed-list-speeds .seed-metric-value{min-width:0;overflow:hidden;text-overflow:ellipsis}
 
@@ -110,3 +125,25 @@
 #workspace.torrent-accordion-ready[data-torrent-layout=list] #downloads.torrent-actions-ready #torrents .seed-progress-track progress{height:100%;min-height:0;max-height:100%;margin:0}
 
 .seed-peer-summary .seed-peer-info{vertical-align:middle;margin-left:8px}
+
+/* Announce loading without inserting another line above an open table. Errors
+   and the retry button remain visible and keyboard accessible. */
+.seed-inline-status:not(:empty):not(:has(button)) {
+  position:absolute;
+  width:1px;
+  height:1px;
+  padding:0;
+  overflow:hidden;
+  clip-path:inset(50%);
+}
+.seed-inline-tabs [role=tab] { position:relative; }
+.seed-inline-details:has([aria-busy="true"]) [role=tab][aria-selected=true]::after {
+  content:"";
+  position:absolute;
+  top:5px;
+  right:1px;
+  width:6px;
+  height:6px;
+  background:currentColor;
+  border-radius:50%;
+}

@@ -215,7 +215,7 @@ function seedSwarmView(row) {
   view.append(summary, panel);
   return view;
 }
-function seedTorrent(row, index) {
+function seedTorrent(row, index, previous) {
   const item = element('article', undefined, 'torrent seed-rich-row'); item.dataset.state = state(row); item.dataset.tone = seedProgressTone(row); item.dataset.hash = row.hash;
   const identity = element('div', undefined, 'seed-identity');
   const heading = command(row.name, () => showDetails(row)); heading.className = 'torrent-name'; heading.title = row.name;
@@ -278,8 +278,7 @@ function seedTorrent(row, index) {
   if (appRole !== 'viewer') { const stopped = state(row) === 'stopped'; const toggle = command('', () => torrentAction(row, stopped ? 'start' : 'stop')); toggle.className = 'torrent-toggle'; toggle.innerHTML = stopped ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg>' : '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'; toggle.title = stopped ? t('Start') : t('Stop'); toggle.setAttribute('aria-label', toggle.title + ': ' + row.name); toggle.disabled = stopped && !downloadsEnabled; actions.append(toggle); }
   actions.append(torrentActionMenu(row));
   item.append(seedPoster(row), identity, transfer, activity, actions);
-  globalThis.MediaSeedList?.decorate(item, row);
-  return item;
+  return globalThis.MediaSeedList?.decorate(item, row, previous) || item;
 }
 document.addEventListener('click', event => {
   for (const view of document.querySelectorAll('.seed-swarm[open], .seed-status[open]')) if (!view.contains(event.target)) view.open = false;

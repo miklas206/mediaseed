@@ -19,7 +19,7 @@
   }
 
   const decorate = list.decorate;
-  list.decorate = (item, row) => {
+  list.decorate = (item, row, previous) => {
     decorate(item, row);
     const meter = item.querySelector('progress');
     if (meter && !meter.dataset.follows) item.querySelector('.seed-list-percent').textContent = meter.getAttribute('aria-valuetext');
@@ -32,6 +32,8 @@
     item.append(speeds);
     item.querySelector('.seed-list-time').remove();
     item.querySelector('.seed-list-added').remove();
+
+    if (previous?.refreshSummary) return previous.refreshSummary(item, row);
 
     const files = command(t('Show files'), () => {
       if (workspace.dataset.torrentLayout !== 'list') return richDetails(row, 'files');
@@ -52,7 +54,13 @@
         if (expanded.size >= 100) expanded.delete(expanded.keys().next().value);
         expanded.set(row.hash, {tab: 'overview'});
       }
-      update(); if (!panel.hidden) void load();
+      update();
+      if (!panel.hidden) {
+        loaded = false;
+        content.scrollTop = 0;
+        paint();
+        void load();
+      }
     });
     toggle.className = 'seed-expand-toggle';
     toggle.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
@@ -67,7 +75,7 @@
     const content = element('div', undefined, 'seed-inline-content');
     content.id = panel.id + '-content'; content.setAttribute('role', 'tabpanel');
     const names = [['overview', t('Overview')], ['files', t('Files')], ['connections', t('Trackers')]];
-    let cycle = 0, details = {}, loaded = false, overviewLoaded = false;
+    let cycle = 0, details = {}, loaded = false, overviewLoaded = false, lastResult;
     const currentTab = () => expanded.get(row.hash)?.tab || 'overview';
     for (const [index, [key, label]] of names.entries()) {
       const button = command(label, () => select(key));
@@ -90,6 +98,25 @@
     panel.addEventListener('keydown', event => {
       if (event.key === 'Escape') {event.preventDefault(); expanded.delete(row.hash); update(); toggle.focus();}
     });
+    // Transfer rates change continuously. Keep the mounted detail panel,
+    // keyboard focus, scrollable tables and any in-flight request alive.
+    item.refreshSummary = (summary, next) => {
+      row = next;
+      item.dataset.state = summary.dataset.state;
+      item.dataset.tone = summary.dataset.tone;
+      const identity = summary.querySelector('.seed-identity');
+      const old = [...item.children].filter(child => child !== panel && child !== toggle && !child.matches('.torrent-move-select'));
+      identity.append(files);
+      panel.before(...summary.children);
+      for (const child of old) child.remove();
+      panel.setAttribute('aria-label', t('Torrent details') + ': ' + row.name);
+      update();
+      if (!panel.hidden) {
+        if (currentTab() === 'overview') paint();
+        if (!reload.disabled && !status.childElementCount) void load();
+      }
+      return item;
+    };
     function update() {
       panel.hidden = !expanded.has(row.hash);
       item.classList.toggle('seed-is-expanded', !panel.hidden);
@@ -108,6 +135,8 @@
     }
     function select(key) {
       if (!expanded.has(row.hash)) return;
+      content.scrollTop = 0;
+      content.scrollLeft = 0;
       expanded.get(row.hash).tab = key; loaded = false;
       update(); paint(); void load();
     }
@@ -118,8 +147,10 @@
       return section;
     }
     function paint() {
+      const wasTop = content.scrollTop, wasLeft = content.scrollLeft;
       content.dataset.tab = currentTab();
-      content.replaceChildren();
+      const offsets = [...content.querySelectorAll('.table-wrap')].map(node => node.scrollLeft);
+      const nodes = document.createDocumentFragment();
       const props = details.properties || {}, unknown = '—';
       folder.textContent = t('Download folder') + ': ' + (details.downloadFolder ? details.downloadFolder.path : overviewLoaded ? t('Download folder is outside approved storage or unavailable') : unknown);
       if (currentTab() === 'overview') {
@@ -135,31 +166,48 @@
           group(t('Source'), [[t('Tracker'), seedTracker(row)], [t('Added'), date], [t('Source'), seedSource(row)]]),
           group(t('Seeding'), [[t('Active seeding'), time], [t('Ratio'), trackerNumber(seedCreditRatio({...row, ...details.credit}))], [text('Seeding goal', 'Seedmål'), goal || t('No cleanup goal')]])
         );
-        content.append(facts, seedBadges(row));
+        nodes.append(facts, seedBadges(row));
       } else if (currentTab() === 'files') {
-        if (loaded && appRole !== 'viewer') content.append(command(t('Check files'), () => chooseRecheck(row)));
+        if (loaded && appRole !== 'viewer') nodes.append(command(t('Check files'), () => chooseRecheck(row)));
         if (loaded && !details.files?.length)
-          content.append(element('p', text('Waiting for file information. Refresh when metadata arrives.', 'Afventer filoplysninger. Opdatér, når klienten har fået metadata.'), 'muted'));
-        if (loaded && details.files?.length) content.append(detailTable(t('Files'), [['name', t('Name')], ['displaySize', t('Size')], ['displayProgress', t('Progress')]], (details.files || []).map(file => ({...file, displaySize: trackerBytes(file.size), displayProgress: typeof file.progress === 'number' ? `${Math.round(file.progress * 100)}%` : unknown}))));
+          nodes.append(element('p', text('Waiting for file information. Refresh when metadata arrives.', 'Afventer filoplysninger. Opdatér, når klienten har fået metadata.'), 'muted'));
+        if (loaded && details.files?.length) nodes.append(detailTable(t('Files'), [['name', t('Name')], ['displaySize', t('Size')], ['displayProgress', t('Progress')]], (details.files || []).map(file => ({...file, displaySize: trackerBytes(file.size), displayProgress: typeof file.progress === 'number' ? `${Math.round(file.progress * 100)}%` : unknown}))));
       } else if (loaded) {
-        content.append(detailTable(t('Trackers'), [['host', t('Tracker')], ['status', t('Status')], ['num_peers', t('Peers')]], details.trackers || []), detailTable(t('Peers'), [['ip', 'IP'], ['client', t('Client')], ['progress', t('Progress')]], details.peers || []));
+        nodes.append(detailTable(t('Trackers'), [['host', t('Tracker')], ['status', t('Status')], ['num_peers', t('Peers')]], details.trackers || []), detailTable(t('Peers'), [['ip', 'IP'], ['client', t('Client')], ['progress', t('Progress')]], details.peers || []));
+      }
+      content.replaceChildren(nodes);
+      if (wasTop) content.scrollTop = wasTop;
+      if (wasLeft) content.scrollLeft = wasLeft;
+      for (const [i, node] of content.querySelectorAll('.table-wrap').entries()) {
+        if (offsets[i]) node.scrollLeft = offsets[i];
       }
     }
     async function load(force = false) {
       const tab = currentTab(), request = ++cycle;
-      status.textContent = t('Fetching details…'); reload.disabled = true;
+      if (!loaded || force) status.textContent = t('Fetching details…');
+      content.setAttribute('aria-busy', 'true');
+      reload.disabled = true;
       try {
         const data = await cachedDetail(row.hash, tab, force);
         if (request !== cycle || panel.hidden || !panel.isConnected || tab !== currentTab()) return;
-        details = {...details, ...data}; loaded = true; if (tab === 'overview') overviewLoaded = true; paint();
+        const changed = !loaded || data !== lastResult;
+        lastResult = data;
+        details = {...details, ...data}; loaded = true; if (tab === 'overview') overviewLoaded = true;
+        if (changed) paint();
         status.textContent = '';
       } catch (error) {
         if (request === cycle && panel.isConnected && !panel.hidden) {
           status.replaceChildren(element('span', t(error.message)), command(text('Retry', 'Prøv igen'), () => load(true)));
         }
-      } finally {if (request === cycle) reload.disabled = false;}
+      } finally {
+        if (request === cycle) {
+          content.removeAttribute('aria-busy');
+          reload.disabled = false;
+        }
+      }
     }
-    update(); paint();
+    update();
+    if (!panel.hidden) paint();
     // Rows are connected by renderTorrents immediately after decoration.
     if (!panel.hidden) queueMicrotask(() => {if (panel.isConnected) void load();});
   };

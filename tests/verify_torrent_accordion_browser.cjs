@@ -40,6 +40,16 @@ const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15392';
   await row().locator('.seed-inline-folder').getByText(/\/media\/tv/).waitFor();
   assert.equal(await row().locator('.seed-expand-toggle').getAttribute('aria-expanded'),'true');
   assert.equal(await row().locator('.seed-inline-facts section').count(),4);
+  if(width===390||width===320){
+   const compact=await row().locator('.seed-inline-facts').evaluate(grid=>{
+    const areas=[...grid.children].map(node=>node.getBoundingClientRect());
+    return {paired:areas[0].top===areas[1].top,gap:areas[1].left-areas[0].right,
+      overflow:[...grid.querySelectorAll('dt,dd,section')].some(node=>node.scrollWidth>node.clientWidth+1)};
+   });
+   assert.equal(compact.paired,width===390);
+   if(compact.paired)assert.ok(compact.gap>=12);
+   assert.equal(compact.overflow,false);
+  }
   const tabs=()=>row().locator('.seed-inline-tabs [role=tab]');
   await tabs().nth(1).click();await row().locator('.seed-inline-content').getByText('Synthetic episode.mkv',{exact:true}).waitFor();
   await tabs().nth(2).click();await row().locator('.seed-inline-content').getByText('synthetic.invalid',{exact:true}).waitFor();

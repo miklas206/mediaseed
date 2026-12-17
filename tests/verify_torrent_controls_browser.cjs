@@ -76,6 +76,26 @@ const assert = require('node:assert/strict');
         bounds.left - container.left, container.right - bounds.right) - outline;
     });
     assert.ok(clearance >= 3, 'Focused action touches the scroll area at ' + width + ': ' + clearance);
+    if (width === 390) {
+      for (const [w, h] of [[844,390], [740,360], [568,320]]) {
+        await page.setViewportSize({width:w,height:h});
+        await first.locator('summary').evaluate(async node => {
+          node.scrollIntoView({block:'center',behavior:'instant'});
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          window.dispatchEvent(new Event('resize'));
+        });
+        const side = await panel.boundingBox();
+        const button = await first.locator('summary').boundingBox();
+        const header = await page.locator('.topbar').boundingBox();
+        assert.ok(side.x >= 10 && side.x + side.width + 10 <= button.x, 'Actions clear the trigger at ' + w);
+        assert.ok(side.y >= header.y + header.height + 10 && side.y + side.height <= h - 10, 'Actions fit at ' + w);
+        assert.ok(side.height >= 115, 'Room to scroll through the actions at ' + w);
+      }
+      await page.setViewportSize({width,height:1000});
+      await first.locator('summary').evaluate(node => node.scrollIntoView({block:'center',behavior:'instant'}));
+      await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+      assert.equal(await panel.evaluate(node=>node.style.top), '', 'Restore normal placement in portrait');
+    }
     await page.screenshot({path:`/tmp/torrent-menu-${width}.png`,fullPage:true});
     await page.keyboard.press('Escape');assert.equal(await first.evaluate(e=>e.open),false);
     await first.locator('summary').click();

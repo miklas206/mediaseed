@@ -79,10 +79,14 @@ const torrent = (name = 'Sintel.torrent', size = 100) => ({name, size});
 test('pagination limits rendered rows, clamps after filtering, and sorts missing values last', () => {
   const {find, context} = setup();
   const rows = Array.from({length: 26}, (_,i) => ({hash:String(i).padStart(40,'0'),name:'Torrent '+i,size:i,progress:.5,category:''}));
-  context.seedTorrent = row => ({name:row.name});
+  context.seedTorrent = row => ({...find('.fixture'), name:row.name, dataset:{hash:row.hash},
+    replaceWith(item){rendered[rendered.indexOf(this)]=item;}});
   const rendered=[];
-  find('#torrents').replaceChildren = () => {rendered.length=0;};
-  find('#torrents').append = item => rendered.push(item);
+  const list=find('#torrents');
+  list.children=rendered;
+  list.append=item=>rendered.push(item);
+  list.insertBefore=(item,before)=>rendered.splice(rendered.indexOf(before),0,item);
+  Object.defineProperty(list,'lastElementChild',{get:()=>({remove:()=>rendered.pop()})});
   find('#page-size').value='10';find('#filter').value='all';find('#source-filter').value='all';find('#sort').value='name';find('#sort-direction').value='asc';
   vm.runInContext(`torrents=${JSON.stringify(rows)}`,context);
   context.renderTorrents();assert.equal(rendered.length,10);assert.equal(rendered[0].name,'Torrent 0');

@@ -191,3 +191,30 @@ body > footer.hub-frame-footer {
   .extension-topbar [data-hub-return] .return-name { display:none; }
   :root:is([data-app-navigation=launcher],[data-app-navigation=sidebar]) .topbar [data-hub-return] .return-name {display:none;}
 }
+/* Use horizontal space when the phone is rotated. Keep the buttons in DOM order. */
+@media (min-width: 700px) and (max-width: 1039px) and (max-height: 500px) {
+  :root[data-app-navigation="topbar"] body > header.topbar {
+    flex-wrap:nowrap;
+    padding:8px 10px !important;
+    gap:8px;
+  }
+  :root[data-app-navigation="topbar"] .topbar #app-navigation.compact-navigation {
+    order:0;
+    flex:1 1 auto;
+    min-width:0;
+    border:0;
+    padding:0;
+  }
+  :root[data-app-navigation="topbar"] .topbar #app-navigation.compact-navigation > button {
+    flex-basis:0;
+    padding:5px 2px !important;
+  }
+  :root[data-app-kind="seed"] .topbar > :is(button,[data-hub-return]):not([hidden]) {
+    min-height:44px;
+    min-width:44px;
+    padding-inline:8px !important;
+    justify-content:center;
+  }
+  :root[data-app-navigation="topbar"] .topbar :is(.return-label,.return-name,.app-settings-button > span,#logout > span) {display:none;}
+  :root[data-app-navigation="topbar"] .topbar > #logout > svg {display:block;}
+}

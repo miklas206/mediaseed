@@ -175,9 +175,13 @@ function placeTorrentActions(menu) {
   const label = panel.querySelector('.torrent-menu-label');
   label.textContent = t('Torrent actions');
   panel.style.maxHeight = '';
-  const upward = below < panel.offsetHeight && above > below;
+  panel.style.top = '';
+  // On a short screen the widest clear space is often beside the trigger.
+  const side = Math.max(above, below) < 200 && box.left >= panel.offsetWidth + 2 * gap;
+  const upward = !side && below < panel.offsetHeight && above > below;
   menu.dataset.upward = String(upward);
-  const limit = Math.max(96, Math.floor(upward ? above : below));
+  const room = side ? bottom - top - 2 * gap : (upward ? above : below);
+  const limit = Math.max(96, Math.floor(room));
   panel.style.maxHeight = limit + 'px';
   if (panel.scrollHeight > panel.clientHeight) {
     label.textContent = t('Torrent actions · scroll for more');
@@ -194,7 +198,14 @@ function placeTorrentActions(menu) {
     panel.scrollTop = scroll;
   }
   // The parent sits inside a padded list. Clamp both edges to the visible window.
-  const right = menu.getBoundingClientRect().right;
+  const {right, top: origin} = menu.getBoundingClientRect();
+  if (side) {
+    const centered = box.top + (box.height - panel.offsetHeight) / 2;
+    const y = Math.max(top + gap, Math.min(centered, bottom - gap - panel.offsetHeight));
+    panel.style.top = (y - origin) + 'px';
+    panel.style.right = (right - box.left + gap) + 'px';
+    return;
+  }
   const target = Math.min(document.documentElement.clientWidth - gap, Math.max(right, gap + panel.offsetWidth));
   panel.style.right = (right - target) + 'px';
 }

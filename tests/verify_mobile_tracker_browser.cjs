@@ -80,6 +80,26 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
    await page.locator('.tracker-search-result .result-file-list').getByText('Test/Clip.mkv').waitFor();
    assert.equal(writes.length,0);
    await download.click();await page.locator('#add-torrent').waitFor({state:'visible'});
+   async function checkWizardAfterRotation() {
+    if(width!==390)return;
+    for(const [w,h] of [[844,390],[740,360],[568,320],[390,844]]){
+     await page.setViewportSize({width:w,height:h});
+     const bounds=await page.locator('#add-torrent').evaluate(async dialog=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const footer=dialog.querySelector('.wizard-footer');
+      const buttons=[...footer.querySelectorAll('button')].filter(el=>el.offsetHeight);
+      const box=dialog.getBoundingClientRect();
+      return {
+       bottomGap:box.bottom-Math.max(...buttons.map(el=>el.getBoundingClientRect().bottom)),
+       innerHeight:dialog.querySelector('.wizard-body').clientHeight,
+       fits:box.top>=0&&box.bottom<=window.innerHeight&&dialog.scrollWidth<=dialog.clientWidth
+      };
+     });
+     assert.ok(bounds.fits&&bounds.bottomGap>=8&&bounds.innerHeight>=96,'Wizard at '+w+'×'+h+' '+JSON.stringify(bounds));
+    }
+    await page.setViewportSize({width,height:1000});
+   }
+   await checkWizardAfterRotation();
    assert.equal(await page.locator('#file-name').innerText(),'Synthetic.legal.release.torrent');
    assert.equal(writes.length,0,'opening Download only prepares the file');
    await page.locator('#cancel-add').click();assert.equal(writes.length,0,'cancel never adds');
@@ -88,6 +108,7 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
    await page.locator('#add-folder').selectOption('Genre');
    await page.waitForFunction(()=>document.querySelector('#add-folder-path').textContent==='/Genre');
    await page.locator('#add-torrent .wizard-next').click();
+   await checkWizardAfterRotation();
    await page.locator('#add-cleanup-mode').selectOption('time');await page.locator('#add-cleanup-hours').fill('60');
    assert(await page.locator('#add-start').isDisabled(),'VPN must still gate Start');
    assert.equal(writes.length,0);

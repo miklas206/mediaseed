@@ -1,5 +1,11 @@
 # MediaSeed
 
+## 0.1.72 · Behold din plads i torrentlisten
+
+En åben torrent og dens filliste bliver på plads, når MediaSeed opdaterer hastigheder og status. Det gælder også, hvis rækkefølgen ændres på samme side under sortering efter hastighed. På telefonen står oplysningerne i to kolonner, når der er plads.
+
+Når du vender telefonen, kan menuen dele én række med logoet. En torrents handlinger åbner ved siden af knappen, hvis der er for lidt plads over og under den. I “Tilføj torrent” kan du rulle mellem felterne, mens knapperne nederst har plads til en synlig fokusramme.
+
 ## 0.1.71 · Stabile knapper
 
 Menuknapperne bliver på plads, når du rører ved kanten. Knapperne i en torrents handlingsmenu er mindst 44 px høje. “Find flere kilder” er også med, når listen indlæses hurtigere end menuen. Når den ældste måling udløber, bliver markøren i den ende af grafen, du undersøger.
