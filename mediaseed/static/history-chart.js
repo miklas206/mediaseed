@@ -1,4 +1,4 @@
-/* Measured cumulative totals; tracker credit and physical traffic keep separate scopes. Missing observations and counter resets are never interpolated. */
+/* Only the drawing connects interrupted segments. Readouts, totals and recorded samples stay independent of these guides. */
 globalThis.MediaSeedHistoryChart = (() => {
   const finite = value => typeof value === 'number' && Number.isFinite(value);
   function curve(points) {
@@ -18,17 +18,42 @@ globalThis.MediaSeedHistoryChart = (() => {
     }
     return path;
   }
+  // Keep the measured curves separate so their slopes never depend on an
+  // observation across a gap. Join only their endpoints in the drawing.
+  function trace(points, baseline) {
+    const segments = [];
+    for (const point of points) {
+      if (!finite(point.y)) continue;
+      if (!segments.length || point.breakBefore) segments.push([]);
+      segments.at(-1).push(point);
+    }
+    const paths = segments.map(curve);
+    const links = [];
+    for (let i=1;i<segments.length;i++) {
+      const a=segments[i-1].at(-1), b=segments[i][0];
+      links.push('M'+a.x.toFixed(2)+','+a.y.toFixed(2)+' L'+b.x.toFixed(2)+','+b.y.toFixed(2));
+    }
+    const first=segments[0]?.[0], last=segments.at(-1)?.at(-1);
+    let area='';
+    if (finite(baseline) && first && last!==first) {
+      const outline=paths.map((path,i)=>i ? 'L'+path.slice(1) : path).join(' ');
+      area=outline+' L'+last.x.toFixed(2)+','+baseline+' L'+first.x.toFixed(2)+','+baseline+' Z';
+    }
+    return {path:paths.join(' '),links:links.join(' '),area};
+  }
   function model(samples, key, interval = 900, width = 600, padding = {left:48,right:16}, options = {}) {
     let points = samples.filter(row => finite(row.at) && row.at > 0)
       .map(row => ({at:row.at, value:finite(row.stats?.[key]) ? row.stats[key] : null, gap:row.gapBefore === true || row.gapMetrics?.includes(key)}))
       .sort((a,b) => a.at-b.at);
     if(options.changes){
-      let previous=null;
-      const changes=points.filter(point=>{
-        const interrupted=previous && point.at-previous.at>Math.max(1,interval)*1.5;
-        point.gap=point.gap||interrupted;
-        const keep=!previous||point.value!==previous.value||point.gap;
-        previous=point;return keep;
+      const changes=points.filter((point,i)=>{
+        const previous=points[i-1], next=points[i+1];
+        const maxDelay=Math.max(1,interval)*1.5;
+        if(previous && point.at-previous.at>maxDelay) point.gap=true;
+        // A flat series still spans time. Preserve its last recorded value,
+        // including the last real measurement immediately before a pause.
+        return !previous || point.value!==previous.value || point.gap ||
+          (point.value!==null && (!next || next.value===null || next.gap || next.at-point.at>maxDelay));
       }).slice(-60);
       // A repeated measurement can coincide with a change in a second
       // series. Keep the actual sample at that time, never fill a missing one.
@@ -39,7 +64,7 @@ globalThis.MediaSeedHistoryChart = (() => {
     const height=options.height||174, baseline=height-26, extent=baseline-24;
     const pad=high===low?Math.max(1,Math.abs(high)*.05):(high-low)*.08;
     const first=options.domain?.[0]??points[0]?.at??0, span=Math.max(1,(options.domain?.[1]??points.at(-1)?.at??first)-first);
-    let previous=null, gaps=0;const segments=[];
+    let previous=null, gaps=0;
     for(const point of points){
       point.x=points.length===1&&!options.domain?width/2:padding.left+(point.at-first)/span*(width-padding.left-padding.right);
       point.y=point.value===null?null:baseline-(point.value-low+pad)/(high-low+2*pad)*extent;
@@ -47,14 +72,9 @@ globalThis.MediaSeedHistoryChart = (() => {
         (['uploaded','downloaded','real_uploaded','real_downloaded'].includes(key) && point.value!==null && point.value<previous.value);
       point.breakBefore=broken;
       if(previous && (broken || point.value===null))gaps++;
-      if(point.value!==null){
-        if(broken)segments.push([]);segments.at(-1).push(point);
-      }
       previous=point;
     }
-    const path=segments.map(curve).join(' ');
-    const area=segments.filter(segment=>segment.length>1).map(segment=>`${curve(segment)} L${segment.at(-1).x.toFixed(2)},${baseline} L${segment[0].x.toFixed(2)},${baseline} Z`).join(' ');
-    return {points,path,area,width,height,low,high,yLow:baseline-pad/(high-low+2*pad)*extent,yHigh:baseline-(high-low+pad)/(high-low+2*pad)*extent,gaps,known:values.length};
+    return {points,...trace(points,baseline),width,height,low,high,yLow:baseline-pad/(high-low+2*pad)*extent,yHigh:baseline-(high-low+pad)/(high-low+2*pad)*extent,gaps,known:values.length};
   }
   function movement(series) {
     if (series.gaps || series.known < 2) return null;
@@ -89,6 +109,7 @@ globalThis.MediaSeedHistoryChart = (() => {
     marker.append(guide,halo,dot);svg.append(defs,axis,series,marker);
     const readout=element('output',undefined,'history-readout'),range=element('div',undefined,'history-range'),startLabel=element('small'),endLabel=element('small');range.append(startLabel,endLabel);
     const gapNote=element('p',undefined,'muted history-gap-note');
+    badge.id='history-note-'+serial;
     const details=element('details'),summary=element('summary');details.append(summary);
     const plot=element('div',undefined,'history-plot');
     plot.append(headline,empty,svg,range,readout,badge);
@@ -176,7 +197,9 @@ globalThis.MediaSeedHistoryChart = (() => {
         next.points=[...union.values()].sort((a,b)=>a.at-b.at);
         next.known=Math.max(...multiple.map(entry=>entry.data.known));next.gaps=Math.max(...multiple.map(entry=>entry.data.gaps));
       }
-      const nextIdentity=options.identity+':'+metric,changed=signature!==JSON.stringify([samples,options.series?.map(entry=>[entry.key,entry.samples]),metric,options.identity,locale(),width,height]);
+      const nextIdentity=options.identity+':'+metric;
+      const nextSignature=JSON.stringify([samples,options.series?.map(entry=>[entry.key,entry.samples,entry.interval]),metric,options.identity,locale(),width,height,options.interval,options.changes]);
+      const changed=signature!==nextSignature;
       const wasSame=identity===nextIdentity;identity=nextIdentity;key=metric;data=next;format=options.format;exact=options.exact;when=options.when;
       const delta=movement(data);
       change.hidden=multiple.length>0 || delta===null || !Number.isFinite(delta) || options.live===true;
@@ -191,11 +214,13 @@ globalThis.MediaSeedHistoryChart = (() => {
       figure.classList.toggle('history-combined',multiple.length>0);
       figure.style.setProperty('--history-color',options.color||'var(--accent)');
       source.textContent=options.source||t('Tracker account totals · not local transfer speed');
-      badge.textContent=t('Gaps indicate missing measurements or counter resets');
-      badge.hidden=!data.gaps;
-      badge.title=t(data.gaps?'Gaps indicate missing measurements or counter resets':'Tracker account totals · not local transfer speed');
+      const connected=multiple.length ? multiple.some(entry=>entry.data.links) : !!data.links;
+      badge.textContent=t(options.live?'Dots connect readings across a pause.':'Dots connect readings across a pause or counter reset.');
+      badge.hidden=!connected;
+      if(connected) svg.setAttribute('aria-describedby',badge.id);
+      else svg.removeAttribute('aria-describedby');
       value.textContent=data.points.length?value.textContent:t('Unknown');
-      gapNote.textContent=t('Gaps indicate missing measurements or counter resets');gapNote.hidden=!data.gaps;
+      gapNote.textContent=t('The table contains recorded values only.');gapNote.hidden=!connected;
       empty.hidden=data.known>1;
       empty.textContent=options.live?t('More samples needed'):options.changes&&data.known===1&&samples.filter(row=>finite(row.stats?.[metric])).length>1?t('The value is unchanged in this period.'):!data.points.length?t('History starts collecting now. Earlier account totals cannot be reconstructed.'):!data.known?t('No measurements for this metric.'):t('One sample saved. The chart appears as history grows.');
       svg.toggleAttribute('hidden',!data.known);readout.hidden=!data.known;range.hidden=!data.known;details.hidden=!data.points.length;
@@ -203,7 +228,7 @@ globalThis.MediaSeedHistoryChart = (() => {
       svg.setAttribute('aria-valuemin',0);svg.setAttribute('aria-valuemax',Math.max(0,data.points.length-1));
       svg.setAttribute('aria-disabled',String(!data.points.length));svg.setAttribute('tabindex',data.points.length?'0':'-1');
       if(!changed)return;
-      signature=JSON.stringify([samples,options.series?.map(entry=>[entry.key,entry.samples]),metric,options.identity,locale(),width,height]);axis.replaceChildren();series.replaceChildren();
+      signature=nextSignature;axis.replaceChildren();series.replaceChildren();
       const extent=data.width-padding.left-padding.right;
       const divisions=extent>520?6:extent>300?4:3;
       for(let i=1;i<divisions;i++){
@@ -218,10 +243,10 @@ globalThis.MediaSeedHistoryChart = (() => {
           text.setAttribute('lengthAdjust','spacingAndGlyphs');
         }
       }
-      for(const [number,entry] of (multiple.length?multiple:[{data,color:options.color}]).entries()){
+      for(const entry of (multiple.length?multiple:[{data,color:options.color}])){
         const path=svgNode('path',{d:entry.data.path.trim(),class:'history-line'});
         if(entry.color)path.style.stroke=entry.color;
-        if(multiple.length){path.setAttribute('stroke-dasharray',['','8 4','3 3','10 3 2 3','5 3'][number%5]);const title=svgNode('title');title.textContent=entry.label;path.append(title);}
+        if(multiple.length){const title=svgNode('title');title.textContent=entry.label;path.append(title);}
         else {
           fill.setAttribute('d',data.area);
           series.append(fill);
@@ -230,8 +255,17 @@ globalThis.MediaSeedHistoryChart = (() => {
               series.append(svgNode('circle',{cx:point.x,cy:point.y,r:2.4,class:'history-observed'}));
           }
         }
+        if (entry.data.links) {
+          // A fine unbroken stroke remains visible even on short spans and
+          // small screens. The dotted overlay marks gaps without new samples.
+          for (const name of ['history-link','history-dots']) {
+            const link=svgNode('path',{class:name,d:entry.data.links});
+            if(entry.color) link.style.stroke=entry.color;
+            series.append(link);
+          }
+        }
         series.append(path);
-      // Dots preserve isolated observations on either side of gaps.
+        // Preserve the measured endpoints, including isolated observations.
         for(const [i,point] of entry.data.points.entries())if(point.value!==null&&(entry.data.points.length===1||point.breakBefore||!entry.data.points[i-1]||entry.data.points[i-1].value===null||!entry.data.points[i+1]||entry.data.points[i+1].value===null||entry.data.points[i+1].breakBefore)){const dot=svgNode('circle',{cx:point.x,cy:point.y,r:entry.data.points.length===1?4:2});if(entry.color)dot.style.fill=entry.color;series.append(dot);}
       }
       const shortTime=at=>new Date(at*1000).toLocaleString(locale(),options.live?
@@ -254,5 +288,5 @@ globalThis.MediaSeedHistoryChart = (() => {
     if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>{if(lastArgs)view.update(...lastArgs);}).observe(svg);
     return view;
   }
-  return {model,mount,curve,movement};
+  return {model,mount,curve,trace,movement};
 })();

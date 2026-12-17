@@ -14,7 +14,7 @@ test('history preserves real zero, negative buffer, unknown values and single po
  assert.equal(model([sample(900,NaN),sample(1800,Infinity),sample(2700,'3')],'ratio').known,0);
  assert.equal(model([],'ratio').path,'');
 });
-test('history breaks time gaps, marked downsampling gaps and cumulative resets',()=>{
+test('history distinguishes measurements from guides across gaps and resets',()=>{
  for(const rows of [[sample(900,1),sample(3600,2)],[sample(900,1),sample(1800,2,{gapBefore:true})],[sample(900,1),sample(1800,2,{gapMetrics:['ratio']})]]){
   assert.equal((model(rows,'ratio').path.match(/M/g)||[]).length,2);
  }
@@ -24,13 +24,14 @@ test('history breaks time gaps, marked downsampling gaps and cumulative resets',
  assert.equal((model([sample(900,1),sample(4500,2)],'ratio',3600).path.match(/M/g)||[]).length,1);
 });
 
-test('area shading follows each continuous segment and preserves isolated observations',()=>{
+test('area shading connects every measured segment including isolated observations',()=>{
  const rows=[sample(900,1),sample(1800,2),sample(5400,3),sample(6300,4),sample(9000,5)];
  const data=model(rows,'ratio');
  assert.equal((data.path.match(/M/g)||[]).length,3);
- assert.equal((data.area.match(/M/g)||[]).length,2);
+ assert.equal((data.area.match(/M/g)||[]).length,1);
+ assert.equal((data.links.match(/L/g)||[]).length,2);
  assert.equal(data.points.at(-1).breakBefore,true);
- assert.equal((data.area.match(/Z/g)||[]).length,2);
+ assert.equal((data.area.match(/Z/g)||[]).length,1);
 });
 
 
@@ -50,12 +51,12 @@ test('smooth curves preserve observations, extrema and a readable right axis',()
  }
 });
 
-test('changed observations remove stair steps without joining missing periods or resets',()=>{
+test('changes keep the last reading and mark interruptions independently of smoothing',()=>{
  const rows=[1,1,1,2,2,3,3].map((value,i)=>sample(900+i*900,value));
  const data=model(rows,'ratio',900,600,{left:8,right:100},{changes:true});
- assert.deepEqual(Array.from(data.points,p=>p.at),[900,3600,5400]);
+ assert.deepEqual(Array.from(data.points,p=>p.at),[900,3600,5400,6300]);
  assert.equal((data.path.match(/M/g)||[]).length,1);
- assert.equal((data.path.match(/C/g)||[]).length,2);
+ assert.equal((data.path.match(/C/g)||[]).length,3);
  const gap=model([sample(900,1),sample(1800,1),sample(5400,2)],'ratio',900,600,{left:8,right:100},{changes:true});
  assert.equal((gap.path.match(/M/g)||[]).length,2);
  for(const key of ['real_uploaded','real_downloaded']){
@@ -76,7 +77,7 @@ test('the chart reports net movement only across a continuous observation window
   assert.equal(movement(model(rows,'uploaded')),null);
  }
  const series=model([sample(900,1),sample(1800,2),sample(3600,3),sample(4500,4)],'uploaded');
- assert.equal((series.area.match(/Z/g)||[]).length,2);
+ assert.equal((series.area.match(/Z/g)||[]).length,1);
  assert.equal((series.path.match(/M/g)||[]).length,2);
 });
 
@@ -87,4 +88,57 @@ test('multi-series readouts retain exact observations at a common time, never in
  assert.equal(both.height,216);
  assert.ok(both.area.endsWith(',190 Z'));
  assert.equal(context.MediaSeedHistoryChart.movement(both),null);
+});
+
+test('guides span the known endpoints exactly, including several missing readings in a row',()=>{
+ const rows=[sample(900,null),sample(1800,0),sample(2700,null),sample(3600,null),sample(4500,4),sample(5400,null)];
+ const data=model(rows,'ratio',900,500,{left:0,right:0});
+ assert.equal(data.known,2);
+ assert.equal(data.links,'M100.00,139.45 L400.00,32.55');
+ assert.equal(data.area,'M100.00,139.45 L400.00,32.55 L400.00,148 L100.00,148 Z');
+ assert.equal(context.MediaSeedHistoryChart.movement(data),null);
+ assert.deepEqual(Array.from(data.points,p=>p.value),[null,0,null,null,4,null]);
+ for(const rows of [[],[sample(900,null)],[sample(900,null),sample(1800,1),sample(2700,null)]]){
+   const sparse=model(rows,'ratio');
+   assert.equal(sparse.links,'');
+   assert.equal(sparse.area,'');
+ }
+});
+
+test('one continuous drawing joins a time gap, a null, a metric flag and a reset',()=>{
+ const rows=[sample(900,1),sample(1800,2),sample(4500,3),sample(5400,null),
+   sample(6300,4),sample(7200,5,{gapMetrics:['uploaded']}),sample(8100,1),sample(9000,2)];
+ for(const changes of [true,false]){
+   const data=model(rows,'uploaded',900,800,{left:10,right:10},{changes});
+   assert.equal((data.links.match(/L/g)||[]).length,4);
+   assert.equal((data.path.match(/C/g)||[]).length,2);
+   assert.equal((data.area.match(/M/g)||[]).length,1);
+   assert.equal(context.MediaSeedHistoryChart.movement(data),null);
+   assert(!/NaN|undefined|Infinity/.test(data.links+data.area+data.path));
+   assert.equal((model(rows,'ratio',900,800,{left:10,right:10},{changes}).links.match(/L/g)||[]).length,2);
+ }
+});
+
+test('a series with constant readings stays visible over its full duration, even at zero',()=>{
+ for(const level of [0,5,-2]){
+   const rows=Array.from({length:90},(_,i)=>sample(900+i*900,level));
+   const flat=model(rows,'ratio',900,400,{left:8,right:12},{changes:true});
+   assert.deepEqual(Array.from(flat.points,p=>p.at),[900,81000]);
+   assert.equal(flat.points[0].y,flat.points[1].y);
+   assert.ok(flat.path.includes('C'));
+   assert.equal(flat.links,'');
+   assert.equal(context.MediaSeedHistoryChart.movement(flat),0);
+   rows[40].gapBefore=true;
+   const paused=model(rows,'ratio',900,400,{left:8,right:12},{changes:true});
+   assert.deepEqual(Array.from(paused.points,p=>p.at),[900,36000,36900,81000]);
+   assert.ok(paused.links.includes('L'));
+   assert.equal(context.MediaSeedHistoryChart.movement(paused),null);
+ }
+});
+
+test('short speed graph uses the same endpoints as the detail view',()=>{
+ const data=context.MediaSeedHistoryChart.trace([{x:2,y:13},{x:12,y:8,breakBefore:true},{x:34,y:4}]);
+ assert.equal(data.links,'M2.00,13.00 L12.00,8.00');
+ assert.equal(data.area,'');
+ assert.ok(data.path.includes('C'));
 });

@@ -255,3 +255,16 @@
 
 .history-plot svg[role=slider]:focus:not(:focus-visible) { outline:none; }
 .history-plot svg[role=slider]:focus-visible { outline:2px solid var(--history-color); outline-offset:3px; border-radius:8px; }
+
+.history-plot .history-series :is(.history-link,.history-dots) {
+  fill:none; stroke:var(--history-color); stroke-linecap:round; pointer-events:none;
+}
+.history-plot .history-series .history-link { stroke-width:1.7; stroke-opacity:.52; }
+.history-plot .history-series .history-dots { stroke-width:2.9; stroke-dasharray:.7 5.4; }
+.history-plot .history-source-badge[hidden] { display:none; }
+.history-plot .history-source-badge:not([hidden]) {
+  display:flex; text-align:left; align-items:baseline; gap:9px; color:var(--muted);
+}
+.history-plot .history-source-badge:not([hidden])::before {
+  content:""; flex:none; width:24px; border-top:3px dotted var(--history-color); transform:translateY(-.22em);
+}

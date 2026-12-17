@@ -228,16 +228,22 @@
     node.title=t(help);
     const heading=element('small',t(label));
     const last=transferHistory.at(-1);
-    const start=transferHistory.findLastIndex(p=>p.gap || last.at-p.at>120000);
-    const line=transferHistory.slice(Math.max(start,0));
+    const line=transferHistory.filter(row=>last.at-row.at<=120000);
     if (value!=null && line.length>1) {
       const spark=element('span',undefined,'rate-spark');
       const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
       svg.setAttribute('viewBox','0 0 46 16');svg.setAttribute('aria-hidden','true');
       const maximum=Math.max(1,...line.map(row=>row[key]));
       const span=Math.max(1,last.at-line[0].at);
-      const points=line.map(row=>({x:1+44*(row.at-line[0].at)/span,y:14-row[key]/maximum*12}));
-      path.setAttribute('d',MediaSeedHistoryChart.curve(points));
+      const points=line.map(row=>({breakBefore:row.gap,x:1+44*(row.at-line[0].at)/span,y:14-row[key]/maximum*12}));
+      const trace=MediaSeedHistoryChart.trace(points);
+      path.setAttribute('d',trace.path);
+      if(trace.links) {
+        const link=document.createElementNS(ns,'path');
+        link.setAttribute('d',trace.links);
+        link.setAttribute('stroke-opacity','.62');
+        svg.append(link);
+      }
       svg.append(path);spark.append(svg);heading.append(spark);
     }
     node.replaceChildren(heading,quantity(rateText(value)));
