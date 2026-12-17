@@ -1,3 +1,4 @@
+const {openFilters} = require('./workspace-actions.cjs');
 // Test only the existing torrent workspace. All APIs and cover images are synthetic.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'@playwright/test');
 const assert=require('node:assert/strict');
@@ -40,8 +41,8 @@ const assert=require('node:assert/strict');
   await page.keyboard.press('Escape');assert.equal(await item(1).locator('.seed-status').evaluate(e=>e.open),false);
   assert.equal(await item(0).locator('.seed-poster img').count(),0,'Failed cover needs a stable fallback');
   await item(1).locator('.seed-poster img').evaluate(image=>image.decode());
-  const poster=await item(1).locator('.seed-poster').boundingBox();assert(poster.width<50);
-  const heading=await item(0).locator('.torrent-name').evaluate(e=>({height:e.getBoundingClientRect().height,line:parseFloat(getComputedStyle(e).lineHeight)}));assert(heading.height<=heading.line*2+1);
+  const poster=await item(1).locator('.seed-poster').boundingBox();assert.equal(poster.width,width<=760?44:54);
+  const heading=await item(0).locator('.torrent-name').evaluate(e=>({height:e.getBoundingClientRect().height,line:parseFloat(getComputedStyle(e).lineHeight)}));assert(heading.height<=Math.max(width<=760?40:0,heading.line*2)+1);
   await page.evaluate(()=>{lastTorrentSample=Date.now()-31000;expireConnection();});
   assert.equal(await page.locator('#torrents').getAttribute('data-fresh'),'false');
   assert.equal(await item(0).locator('.seed-progress-track').evaluate(e=>getComputedStyle(e,'::after').display),'none');
@@ -54,6 +55,7 @@ const assert=require('node:assert/strict');
   }
   await page.evaluate(()=>MediaAppTheme.apply('midnight-glass'));await page.locator('#torrents').screenshot({path:`/tmp/mediaseed-step2-cards-${width}.png`});
   await page.locator('#search').fill('does-not-exist');assert.equal(await page.locator('#torrents .torrent').count(),0);await page.locator('#search').fill('');
+  await openFilters(page);
   await page.locator('#filter').selectOption('checking');assert.equal(await page.locator('#torrents .torrent').count(),1);await page.locator('#filter').selectOption('all');
   await item(0).locator('.torrent-menu>summary').click();assert.equal(await item(0).locator('.torrent-menu').evaluate(e=>e.open),true);rows[0].dlspeed=2048;await page.evaluate(()=>refresh());assert.equal(await item(0).locator('.torrent-menu').evaluate(e=>e.open),true);
   assert.equal(writes,0);assert.deepEqual(errors,[]);

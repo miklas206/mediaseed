@@ -17,9 +17,6 @@
 #workspace .seed-poster img,#workspace .seed-poster a{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #workspace .seed-poster a .poster-attribution{position:absolute;bottom:0;left:0;right:0;background:#08101be6;color:white;font-size:7px;line-height:1.2;text-align:center;z-index:1}
 @media(max-width:760px){
- #workspace>nav[aria-label=App]{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:9px!important;padding:10px!important;overflow:visible!important;width:100%;box-sizing:border-box}
- #workspace>nav[aria-label=App]>button{min-width:0!important;width:100%;padding:9px 8px!important;font-size:11px!important;line-height:1.3;white-space:normal;overflow-wrap:anywhere;gap:6px!important}
- #workspace>nav[aria-label=App]>button svg{width:20px;height:20px;flex:none}
  .topbar{gap:8px;padding:10px!important;flex-wrap:wrap}
  .topbar .brand{font-size:1rem;min-width:0}
  .topbar button,.topbar a{min-width:36px;padding:8px!important}
@@ -34,15 +31,6 @@
  #public-search-form{grid-template-columns:minmax(0,1fr)}
  .public-search-result{align-items:stretch;flex-direction:column}
  .public-search-result button{align-self:flex-start}
- #workspace .seed-page-heading h1{font-size:1.7rem}
- #workspace .seed-page-heading p{font-size:.85rem;line-height:1.5}
-}
-@media(max-width:760px){
- :root:is([data-app-navigation=topbar],[data-app-navigation=dock-top],[data-app-navigation=dock-bottom]) #app-navigation{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:9px!important;padding:9px!important;overflow:visible!important;box-sizing:border-box;max-width:100vw}
- :root:is([data-app-navigation=topbar],[data-app-navigation=dock-top],[data-app-navigation=dock-bottom]) #app-navigation button{display:flex;flex-direction:column!important;min-width:0!important;min-height:52px!important;padding:8px 7px!important;font-size:11px!important;gap:5px!important;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
- :root[data-app-navigation=dock-top] #workspace{padding-top:176px}
- :root[data-app-navigation=dock-bottom] .app-main{padding-bottom:200px}
- #app-navigation .app-nav-label{min-width:0}
 }
 .native-search-plugin{display:flex;align-items:center;gap:10px;padding:8px 0}
 .native-search-plugin input[type=checkbox]{width:20px;height:20px;flex:none}
@@ -138,33 +126,120 @@
   :is(.seed-inline-content,.seed-detail-content) .seed-file-table :is(td,th):nth-child(3) { width:29%; text-align:right; }
 }
 
-/* The floating navigation stays above keyboard targets during scrolling. */
-:root[data-app-navigation] { scroll-padding-block: calc(var(--app-header-height) + 18px) 24px; }
-:root[data-app-navigation="dock-top"] { scroll-padding-top: 180px; }
-:root[data-app-navigation="dock-bottom"] { scroll-padding-bottom: calc(172px + env(safe-area-inset-bottom)); }
-@media (max-width: 1439px) {
-  :root[data-app-navigation="topbar"] { scroll-padding-top: 158px; }
+/* Search keeps the query, source and consent for measurements within thumb reach. */
+#native-filter-fields, #tracker-query-filters {display:contents}
+#native-filter-help {grid-row:2;grid-column:1/-1}
+#native-result-filters .auto-probe {grid-row:1;grid-column:-2/-1}
+#torrent-search #native-filter-help {margin:0 0 6px}
+#torrent-search #public-search-status {margin:12px 0;font-size:.88rem}
+#torrent-search .public-search-result {border-top:1px solid var(--line);border-bottom:0}
+#torrent-search .result-information > strong {font-size:.94rem; line-height:1.45}
+#torrent-search .public-search-result p {margin-top:5px;font-size:.815rem}
+#torrent-search .search-measurement {margin-top:8px;font-size:.84rem;gap:4px 10px}
+#torrent-search .search-measurement > span {color:var(--muted)}
+#torrent-search .search-commands button {min-height:44px;font-size:.86rem}
+#torrent-search .search-commands [data-search-add]:enabled {
+  background:var(--accent-bg);border-color:var(--accent-line);color:var(--accent);
 }
-@media (max-width: 760px) {
-  :root[data-app-navigation="topbar"],
-  :root[data-app-navigation="dock-top"] { scroll-padding-top: 266px; }
-  :root[data-app-navigation="dock-bottom"] { scroll-padding-bottom: calc(254px + env(safe-area-inset-bottom)); }
-  :root[data-app-navigation^="dock-"] #app-navigation { align-items: stretch; }
+#torrent-search .search-commands [data-probe] {color:var(--text)}
+#public-search-results + .actions:has(#native-search-previous:disabled):has(#native-search-next:disabled) {display:none}
+#torrent-search .native-search > details {padding-top:12px;border-top:1px solid var(--line)}
+#torrent-search .native-search > details > summary {min-height:44px}
+#workspace #plugin-search-title {
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip-path:inset(50%);
 }
-@media (max-width: 389px) {
-  /* Let long names use the space alongside the short RSS and VPN labels. */
-  :root:is([data-app-navigation=topbar],[data-app-navigation=dock-top],[data-app-navigation=dock-bottom]) #app-navigation {
-    grid-template-columns: 1.16fr 1.30fr .84fr .98fr !important;
-    padding-inline: 8px !important;
-    gap: 8px !important;
-  }
-  :root[data-app-navigation^="dock-"] #app-navigation {
-    width: calc(100vw - 16px);
-  }
-  :root:is([data-app-navigation=topbar],[data-app-navigation=dock-top],[data-app-navigation=dock-bottom]) #app-navigation button {
-    padding-inline: 5px !important;
-  }
+@media (max-width:950px) {
+  #native-filter-help {grid-row:3}
+  #native-result-filters .auto-probe {grid-row:2;grid-column:2}
 }
-@media (max-width: 360px) {
-  :root[data-app-navigation="dock-top"] #workspace { padding-top: 198px; }
+@media (max-width:760px) {
+  #torrent-search .workspace-card {padding:14px;margin-bottom:14px}
+  #torrent-search #tracker-search {
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:12px;
+  }
+  #tracker-search > label, #tracker-query-filters {grid-column:1/-1}
+  #tracker-search .actions {grid-column:2;grid-row:3;align-self:stretch}
+  #tracker-search-submit {min-height:46px;height:100%;padding-inline:20px}
+  #tracker-query-filters {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:12px;
+    padding-top:12px;
+    border-top:1px solid var(--line);
+  }
+  #tracker-search :is(label,input,select) {min-width:0;width:100%}
+  #tracker-search label {font-size:.86rem;overflow-wrap:anywhere;align-self:end}
+  #tracker-search :is(select,input) {min-height:46px}
+  #torrent-search #tracker-filter-help {font-size:.8rem;margin-block:12px}
+  #torrent-search #public-search-form {grid-template-columns:minmax(0,1fr) auto;gap:12px}
+  #public-search-form label {min-width:0}
+  #public-search-form label > span {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+  }
+  #public-search-form label:has(select) {grid-column:1/-1;grid-row:2}
+  #public-search-form button {grid-column:2;grid-row:1;min-height:46px;padding-inline:16px}
+  #public-search-form :is(select,input) {min-height:46px}
+  #torrent-search #native-result-filters {
+    grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);
+    gap:12px;
+    align-items:center;
+    margin:12px 0;
+  }
+  #native-filter-fields {
+    display:grid;
+    grid-column:1/-1;
+    grid-row:2;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:12px;
+    padding:12px 0;
+    border-block:1px solid var(--line);
+  }
+  #native-filter-fields label:has(#native-search-min) {grid-column:1;grid-row:2}
+  #torrent-search #native-filter-help {grid-column:2;grid-row:2;margin:0;font-size:.76rem;align-self:center}
+  #torrent-search #native-result-filters label {font-size:.86rem}
+  #native-result-filters .auto-probe {grid-column:2;grid-row:1;gap:9px}
+  #native-result-filters .auto-probe input {width:22px;height:22px;accent-color:var(--accent)}
+  #torrent-search :is(#native-filter-toggle,#tracker-filter-toggle) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:3px 6px;
+    align-items:center;
+    min-height:48px;
+    padding:7px 10px;
+    font-size:.84rem;
+    line-height:1.4;
+    text-align:left;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+  :is(#native-filter-toggle,#tracker-filter-toggle)[aria-expanded=true] {border-color:var(--accent-line);background:var(--accent-bg)}
+  :is(#native-filter-toggle,#tracker-filter-toggle) small {font-size:.72rem;font-weight:450;color:var(--muted);grid-row:2}
+  :is(#native-filter-toggle,#tracker-filter-toggle)::after {
+    content:'';
+    grid-row:1/3;
+    grid-column:2;
+    width:6px;
+    height:6px;
+    border:solid currentColor;
+    border-width:0 1.5px 1.5px 0;
+    transform:rotate(45deg);
+  }
+  :is(#native-filter-toggle,#tracker-filter-toggle)[aria-expanded=true]::after {transform:rotate(225deg)}
+  #torrent-search .search-probe-help {font-size:.78rem;line-height:1.45}
+  #torrent-search .public-search-result {gap:10px;padding-block:16px}
+  #torrent-search .search-commands button {flex:1 1 0;white-space:normal;line-height:1.35;padding:9px}
+}
+@media (max-width:355px) {
+  #torrent-search .workspace-card {padding-inline:11px}
+  #torrent-search :is(#native-filter-toggle,#tracker-filter-toggle) {padding:7px 8px;column-gap:4px}
+  #torrent-search #native-result-filters {grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
 }

@@ -61,10 +61,25 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
    const download=page.locator('#tracker-results').getByRole('button',{name:'Download',exact:true});await download.waitFor();
    assert.equal(await page.locator('#tracker-search [name=ratio]').count(),0);
    assert.equal(await page.locator('#tracker-results article').count(),1);
+   const filterButton=page.locator('#tracker-filter-toggle');
+   const compact=await filterButton.isVisible();
+   if(compact){
+    assert.equal(await page.locator('#tracker-search-min').isVisible(),false);
+    assert.match(await filterButton.textContent(), /Min. 1/);
+    await filterButton.click();
+   }
    await page.locator('#tracker-search-min').fill('0');
    await page.locator('#tracker-search-sort').selectOption('size');
    assert.equal(await page.locator('#tracker-results article h2').first().textContent(),'Archive');
+   if(compact){
+    assert.match(await filterButton.textContent(), /Filstørrelse ↓ · Min. 0/);
+    await page.locator('#tracker-search-min').press('Escape');
+    assert.equal(await filterButton.getAttribute('aria-expanded'),'false');
+    assert.ok(await filterButton.evaluate(n=>document.activeElement===n));
+    await filterButton.click();
+   }
    await page.locator('#tracker-search-min').fill('1');
+   if(compact)await filterButton.click();
    await page.locator('#tracker-results summary').click();
    await page.locator('#tracker-results .result-file-list').getByText('Test/Clip.mkv').waitFor();
    assert.equal(writes.length,0);

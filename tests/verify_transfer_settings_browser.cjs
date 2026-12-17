@@ -1,7 +1,9 @@
-const {chromium}=require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
+const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
 const assert=require('node:assert/strict');
 (async()=>{
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+ const browser=process.env.BROWSER==='webkit'?await webkit.launch():
+   await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || '/usr/bin/chromium',args:['--no-sandbox']});
+ try {
  const origin=process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15391';
  for(const [width,role] of [[1440,'administrator'],[390,'administrator'],[320,'viewer']]){
   const page=await browser.newPage({viewport:{width,height:900}}),errors=[],writes=[];
@@ -32,6 +34,20 @@ const assert=require('node:assert/strict');
   const form=page.locator('#transfer-settings-form'), button=page.locator('#save-transfer-settings');
   await page.waitForFunction(()=>document.querySelector('#transfer-maxUploadSlotsPerTorrent').value==='4');
   assert.equal(await form.locator('[data-transfer-field]').count(),6);
+  const close=page.locator('.app-settings-close');
+  await page.locator('#app-settings').evaluate(e=>Promise.all(e.getAnimations().map(a=>a.finished)));
+  const top=await close.boundingBox();
+  assert.ok(top.height>=44 && top.width>=44,JSON.stringify({width,top}));
+  const body=page.locator('#app-settings .app-settings-body');
+  await body.evaluate(e=>{e.scrollTop=e.scrollHeight;});
+  assert.ok(await body.evaluate(e=>e.scrollTop>0 && e.scrollWidth<=e.clientWidth+1));
+  assert.deepEqual(await close.boundingBox(),top);
+  await form.locator('p.muted').last().evaluate(e=>e.scrollIntoView({block:'center'}));
+  const help=await form.locator('p.muted').last().boundingBox(), area=await body.boundingBox();
+  assert.ok(help.y>=area.y+8 && help.y+help.height<=area.y+area.height-8);
+  await close.click();
+  await page.locator('.app-settings-button').click();
+  assert.equal(await body.evaluate(e=>e.scrollTop),0);
   assert.equal(await form.locator('[data-transfer-field="maxActiveUploads"] [type="checkbox"]').isChecked(),true);
   assert.equal(await page.locator('#transfer-maxActiveUploads').isDisabled(),true);
   if(role==='administrator'){
@@ -54,5 +70,6 @@ const assert=require('node:assert/strict');
   assert.equal(await button.isDisabled(),true);assert.equal(errors.length,0,errors.join('\n'));
   await page.close();
  }
- await browser.close();console.log('Transfer settings: desktop/mobile, save/reopen, unlimited, viewer, old MediaVPN and overflow passed');
+ } finally { await browser.close(); }
+ console.log('Transfer settings: desktop/mobile, save/reopen, unlimited, viewer, old MediaVPN and overflow passed');
 })().catch(error=>{console.error(error);process.exitCode=1;});

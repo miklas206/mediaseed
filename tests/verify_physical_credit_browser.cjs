@@ -1,3 +1,4 @@
+const {openView} = require('./workspace-actions.cjs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
 (async()=>{const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
 const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15392';
@@ -32,7 +33,7 @@ for(const width of [1440,390]){
  Object.assign(stats,data.history[0].samples.at(-1).stats);accounts[1].events=[{type:'global_freeleech',title:null,endsAt:'2027-01-01T12:00:00Z'},{type:'special',title:'Sneakers',endsAt:'2027-01-02T12:00:00Z'},{type:'other',title:'null',endsAt:'2027-01-03T12:00:00Z'}];
  const uploads=[713,713,714,718,718,725,735,741,746,747.11];
  data.history[0].samples.forEach((row,i)=>row.stats.uploaded=uploads[i]*2**30);
- await page.locator('[data-view=trackers]').click();await page.locator('.history-line').waitFor();
+ await openView(page, 'trackers');await page.locator('.history-line').waitFor();
  assert.match(await page.locator('.tracker-account-summary').textContent(),/Global freeleech/);assert.match(await page.locator('.tracker-account-summary').textContent(),/Sneakers/);assert.equal((await page.locator('.tracker-account-summary').textContent()).includes('null'),false);
  for(const [key,label] of [['uploaded','Krediteret upload'],['real_uploaded','Reel upload'],['downloaded','Krediteret download'],['real_downloaded','Reel download']]){
   const button=page.locator('[data-metric='+key+']');assert.match(await button.textContent(),new RegExp(label));await button.click();

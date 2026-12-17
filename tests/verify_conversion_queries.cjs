@@ -1,3 +1,4 @@
+const {openView} = require('./workspace-actions.cjs');
 // Real API query parsing and rendering; all media and credentials are synthetic.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE);
 const assert=require('node:assert/strict');
@@ -27,11 +28,15 @@ const assert=require('node:assert/strict');
   await route.fulfill({json:data});
  });
  await page.goto(base+'/');await page.locator('#workspace').waitFor({state:'visible'});
- await page.locator('[data-view=conversions]').click();
+ await openView(page, 'conversions');
  await page.locator('#conversion-recommendations').getByText('Synthetic recommendation',{exact:true}).waitFor();
  for(const value of ['20','30','40']){
   await page.locator('#conversion-advice-rate').selectOption(value);
-  await page.locator('#conversion-recommendations').getByText(new RegExp('→ '+value+' Mbit/s video')).waitFor();
+  const estimate = page.locator('#conversion-recommendations').getByText(new RegExp('→ '+value+' Mbit/s video'));
+  await estimate.waitFor({state:'attached'});
+  const details = estimate.locator('..');
+  if (!await details.evaluate(e=>e.open)) await details.locator('summary').click();
+  await estimate.waitFor({state:'visible'});
  }
  assert(!responses.includes(422),'Real URL query parameters must be accepted');
  broken=true;await page.locator('#conversion-refresh').click();

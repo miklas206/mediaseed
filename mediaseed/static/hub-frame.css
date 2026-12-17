@@ -70,14 +70,22 @@ body > footer.hub-frame-footer {
 }
 .hub-frame-footer .footer-version { margin: 0; }
 :root[data-app-navigation="sidebar"] #app-navigation {
-  top: var(--app-header-height);
+  top: var(--measured-header, var(--app-header-height));
   flex-wrap: nowrap;
   overflow-y: auto;
 }
 /* Keep all actions visible without a horizontally clipped focus ring. */
+@media (min-width: 1040px) and (max-width: 1759px) {
+  :root[data-app-navigation="topbar"] .topbar #app-navigation button {
+    padding-inline: 8px !important;
+    gap:6px;
+  }
+}
 @media (min-width: 1440px) and (max-width: 1599px) {
   :root[data-app-navigation="topbar"] .topbar [data-hub-return] .return-label { display: none; }
-  :root[data-app-navigation="topbar"] .topbar #app-navigation button { padding-inline: 10px !important; }
+}
+@media (min-width: 1440px) and (max-width: 1499px) {
+  :root[data-app-navigation="topbar"] .topbar > .app-settings-button > span {display:none}
 }
 @media (max-width: 1439px) {
   :root[data-app-navigation="topbar"] body > header.topbar { flex-wrap: wrap; }
@@ -97,7 +105,7 @@ body > footer.hub-frame-footer {
   }
 }
 @media (max-width: 900px) {
-  /* The search layout forces a grid on workspace navigation, even when closed. */
+  /* Sidebar and launcher keep their menu on narrow screens. */
   :root:is([data-app-navigation="sidebar"], [data-app-navigation="launcher"]) #workspace > #app-navigation {
     display: none !important;
   }
@@ -118,7 +126,7 @@ body > footer.hub-frame-footer {
   .topbar [data-hub-return] .return-label { display: none; }
 }
 
-:root[data-app-navigation="dock-bottom"] .hub-frame-footer { padding-bottom: 84px; }
+:root[data-app-navigation="dock-bottom"] .hub-frame-footer { padding-bottom: calc(var(--measured-nav, 64px) + 24px + env(safe-area-inset-bottom)); }
 
 @media (max-width: 410px) {
   .topbar [data-hub-return] {
@@ -135,4 +143,46 @@ body > footer.hub-frame-footer {
   body > header.topbar:has(.app-navigation-toggle:not([hidden])) > .brand .brand-mark { display: none; }
   body > header.topbar { padding-inline: 10px !important; gap: 9px; }
   .topbar .app-hub-back { line-height: 1; }
+}
+
+/* Keep the phone's account actions on one line with full-sized tap targets. */
+@media (max-width:760px) {
+  :root[data-app-kind="seed"] { --app-header-height:56px; }
+  :root[data-app-kind="seed"] body > header.topbar {
+    padding:8px 10px !important;
+    row-gap:8px;
+  }
+  :root[data-app-kind="seed"] .topbar > :is(button,[data-hub-return]):not([hidden]) {
+    min-height:44px;
+    min-width:44px;
+    justify-content:center;
+  }
+  :root[data-app-kind="seed"] .topbar > .brand {
+    flex-shrink:1;
+    gap:6px;
+  }
+  :root[data-app-kind="seed"] body > header.topbar > .brand strong {
+    font-size:1rem;
+    white-space:nowrap;
+  }
+  :root[data-app-kind="seed"] body > header.topbar > .app-settings-button > span {display:none;}
+  :root[data-app-kind="seed"] .topbar [data-hub-return] .return-name {display:none;}
+  :root[data-app-kind="seed"] .topbar [data-hub-return] {font-size:1.2rem;}
+}
+@media (max-width:355px) {
+  :root[data-app-kind="seed"] body > header.topbar {column-gap:8px;}
+  :root[data-app-kind="seed"] body > header.topbar > .brand {gap:0;}
+}
+
+.topbar > #logout > svg {display:none}
+@media (max-width:400px) {
+  :root:is([data-app-navigation=launcher],[data-app-navigation=sidebar]) .topbar {--logout-text:none;--logout-icon:block}
+}
+@media (max-width:355px) {
+  .topbar {--logout-text:none;--logout-icon:block}
+}
+@media (max-width:400px) {
+  .topbar > #logout {min-width:44px;padding-inline:8px}
+  .topbar > #logout > svg {display:var(--logout-icon,none)}
+  .topbar > #logout > span {display:var(--logout-text,inline)}
 }

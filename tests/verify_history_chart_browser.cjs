@@ -1,3 +1,4 @@
+const {openView} = require('./workspace-actions.cjs');
 // All account history and routes are synthetic. Never writes tracker or torrent state.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'@playwright/test');
 const assert=require('node:assert/strict');
@@ -34,7 +35,7 @@ const assert=require('node:assert/strict');
    await route.fulfill({json:response});
   });
   await page.goto(origin+'/static/index.html');await page.locator('#workspace').waitFor({state:'visible'});
-  await page.locator('[data-view=trackers]').click();
+  await openView(page, 'trackers');
   const svg=page.locator('.insight-chart svg'),readout=page.locator('.history-readout');await svg.waitFor();
   assert.equal(await page.locator('#insight-cycle').getAttribute('aria-checked'),'false');
   assert.equal(await page.locator('.insight-chart .history-line').count(),1);
@@ -75,7 +76,7 @@ const assert=require('node:assert/strict');
   empty=true;await page.locator('#tracker-history-refresh').click();await page.waitForFunction(()=>document.querySelector('.insight-chart svg').hasAttribute('hidden'));
   assert.equal(await svg.isVisible(),false);
   empty=false;samples.splice(1);await page.locator('#tracker-history-refresh').click();await svg.waitFor();assert.equal(await svg.getAttribute('aria-valuemax'),'0');assert.equal(await page.locator('.history-series circle').count(),1);
-  await page.locator('.history-metrics [data-metric=all]').click();assert.equal(await page.locator('.history-line').count(),7);await page.locator('[data-view=insights]').click();assert.equal(await page.locator('#insights .insight-chart').count(),0);assert.equal(await page.locator('#insights .history-metrics').count(),0);assert.equal(writes,0);assert.deepEqual(errors,[]);
+  await page.locator('.history-metrics [data-metric=all]').click();assert.equal(await page.locator('.history-line').count(),7);await openView(page, 'insights');assert.equal(await page.locator('#insights .insight-chart').count(),0);assert.equal(await page.locator('#insights .history-metrics').count(),0);assert.equal(writes,0);assert.deepEqual(errors,[]);
   console.log(JSON.stringify({width,metrics:8,keyboard:true,touch:true,gaps:true,resets:true,table:true,cyclePauses:true,period:true,themes:8,reducedMotion:true,empty:true,error:true,noWrites:true}));await page.close();
  }
  await browser.close();

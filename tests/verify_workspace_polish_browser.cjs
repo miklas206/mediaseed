@@ -1,3 +1,4 @@
+const {openView} = require('./workspace-actions.cjs');
 // Serve mediaseed/ over HTTP and run with MEDIASEED_TEST_ORIGIN; all APIs are synthetic.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'@playwright/test');
 const assert=require('node:assert/strict');
@@ -36,7 +37,7 @@ const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15392';
   assert.equal(await page.locator('#torrents .torrent progress').count(),1);
   assert.equal(await page.locator('.torrent-titlebar #new-torrent').isVisible(),true);
   const views=['downloads','torrent-search','feeds','trackers','insights','conversions','uploader','vpn'];
-  for(const view of views){await page.locator(`[data-view="${view}"]`).click();await page.locator('#'+view).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'overflow: '+view+' '+width);}
+  for(const view of views){await openView(page, view);await page.locator('#'+view).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'overflow: '+view+' '+width);}
   await page.locator('[data-view=feeds]').click();await page.locator('.feed-card').first().waitFor();
   assert.equal(await page.locator('.seed-stats').isVisible(),false);
   const toggle=()=>page.locator('.feed-card').first().getByRole('switch');

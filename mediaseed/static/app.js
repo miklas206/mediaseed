@@ -434,13 +434,13 @@ function renderConnection(state) {
   if (clientProfile) lastClientProfile = clientProfile;
   if (!state.provider && !state.unavailable) lastClientProfile = "";
   if (!state.unavailable && !vpnConnecting) activeProfileId = state.profileId || null;
-  globalThis.MediaSeedList?.renderClientProof();
   const checked = Number(state.checkedAt);
   const fresh = Number.isFinite(checked) && Math.abs(Date.now() - checked * 1000) < 90000;
   const active = !vpnConnecting && state.provider === 'mediavpn' && state.ready === true && state.downloadsEnabled === true && fresh;
   const unavailable = state.unavailable || (state.ready && !fresh);
   const status = vpnConnecting ? 'connecting' : active ? 'active' : unavailable ? 'unknown' : state.provider || state.disconnectPending ? 'blocked' : 'disconnected';
   document.querySelector('#connection-flow').dataset.state = status;
+  globalThis.MediaSeedList?.renderClientProof();
   document.querySelector('#connection-status').textContent = vpnConnecting ? t("Connecting · downloads blocked") : active ? t("Connected · VPN verified") : unavailable ? t("Status cannot be verified") : state.disconnectPending ? t("Disconnection pending") : state.provider ? t("Connection blocked") : t("No VPN selected");
   document.querySelector('#connection-country').textContent = active ? countryLabel(state.country) : t("Waiting for connection");
   const flag = active ? countryFlag(state.country) : null;
@@ -454,7 +454,8 @@ function renderConnection(state) {
   document.querySelector('#vpn-ip').textContent = active ? state.publicIp || t("Unverified") : t("Unverified");
   document.querySelector('#vpn-port').textContent = active ? state.forwardedPort || t("Unverified") : t("Unverified");
   document.querySelector('#vpn-reason').textContent = status === 'unknown' ? t("Waiting for a fresh VPN check. Downloads remain blocked.") : t(state.reason || '');
-  vpnFreshUntil = active ? Date.now() + 30000 : 0;
+  // A response near the 90-second limit cannot renew the shield for another 30 seconds.
+  vpnFreshUntil = active ? Math.min(Date.now() + 30000, checked * 1000 + 90000) : 0;
   if (!active) renderTraffic();
   globalThis.MediaSeedWorkspace?.render();
 }

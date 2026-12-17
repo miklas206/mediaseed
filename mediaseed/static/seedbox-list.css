@@ -1,38 +1,186 @@
 /* Reference-inspired seedbox, using the account's existing theme tokens. */
 #workspace[data-current-view=downloads]>.seed-stats{display:none}
-#workspace .download-flow{grid-template-columns:minmax(0,1fr);gap:0;padding:0;margin:8px 0 14px;min-height:0;overflow:clip}
-#workspace .download-flow-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 24px;border-bottom:1px solid var(--line);min-width:0}
-#workspace .download-flow-eyebrow{font-size:1.15rem;font-weight:650;color:var(--text);letter-spacing:0;text-transform:none}
-#workspace #download-flow-status{font-size:.76rem;line-height:1.6;font-weight:500;color:var(--muted)}
-#workspace #download-flow-status::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor;margin-right:9px}
-#workspace .download-flow[data-active=true] #download-flow-status{color:var(--healthy)}
-#workspace .download-route{grid-row:3;gap:12px;margin:0;align-items:start;padding:12px 24px 14px;min-width:0}
-#workspace .download-route-node{min-width:64px;font-size:.7rem;gap:7px}
-#workspace .download-route-node .route-icon{width:32px;height:32px;border:0;border-radius:0;padding:0;background:var(--surface);color:var(--accent)}
-#workspace .download-route-node .route-icon svg{width:26px;height:26px}
-#workspace .download-route-link:nth-child(2){flex:2}
-#workspace .download-route-link:nth-child(4){flex:1.25}
-#workspace .download-route-link:nth-child(6){flex:.5}
-#workspace .route-vpn .route-icon{position:relative;color:var(--healthy);box-shadow:none}
-#workspace .route-vpn .route-icon::after{content:'';position:absolute;top:-6px;left:calc(50% - 4px);width:8px;height:8px;border-radius:50%;background:var(--muted);border:2px solid var(--surface)}
-#workspace .download-flow[data-active=true] .route-vpn .route-icon::after{background:var(--healthy);box-shadow:0 0 10px color-mix(in srgb,var(--healthy) 55%,transparent)}
-#workspace .route-packets{height:16px}
-#workspace .route-packets::before{background:color-mix(in srgb,var(--accent) 65%,transparent)}
-#workspace .route-packets::after{background:color-mix(in srgb,var(--healthy) 60%,transparent)}
-:root:not([data-look=duck-pond]) .traffic-packet{height:3px;box-shadow:0 0 8px var(--accent)}
-:root:not([data-look=duck-pond]) .packet-lane-upload .traffic-packet{box-shadow:0 0 8px var(--healthy)}
-.seed-flow-metrics{grid-row:2;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;column-gap:12px;padding:14px 24px 8px;min-width:0}
-#workspace .seed-flow-metric{display:grid;gap:6px;align-content:center;justify-content:center;text-align:left;padding:0 20px;background:transparent;border:0;border-radius:0;min-width:0;position:relative}
-#workspace .seed-flow-metric+*{border-left:1px solid var(--line)}
-.seed-flow-metric small{font-size:.76rem;color:var(--text);font-weight:400}
-.seed-flow-metric strong{font-size:1.55rem;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:650}
-.seed-flow-metric .seed-metric-unit{font-size:.65em;font-weight:400}
-.seed-rate-download::before,.seed-rate-upload::before{content:'';position:absolute;left:12%;top:4px;width:10px;height:10px;border-radius:50%;background:var(--accent)}
-.seed-rate-upload::before{background:var(--healthy)}
-#workspace[data-current-view=downloads] .workspace-eyebrow{display:none}
-#workspace[data-current-view=downloads] .seed-page-heading{padding-block:0;margin-bottom:12px}
-#workspace[data-current-view=downloads] .seed-page-heading h1{font-size:1.9rem}
-#workspace[data-current-view=downloads] .seed-page-heading p{margin-top:5px}
+/* Group the verified route and current measurements in one working header. */
+#workspace .download-flow {
+  display:grid;
+  grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);
+  column-gap:20px;
+  row-gap:0;
+  align-items:center;
+  padding:0;
+  margin:0 0 16px;
+  min-height:0;
+  overflow:clip;
+  container:signal / inline-size;
+}
+#workspace .download-flow-heading {
+  grid-column:1;
+  grid-row:1;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:8px 14px 0 20px;
+  min-width:0;
+}
+#workspace #download-flow-status {
+  min-width:0;
+  font-size:.875rem;
+  font-weight:600;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+  color:var(--muted);
+}
+#workspace #download-flow-status::before {
+  content:'';
+  display:inline-block;
+  vertical-align:.1em;
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:currentColor;
+  margin:0 10px 0 2px;
+  box-shadow:0 0 0 4px color-mix(in srgb,currentColor 10%,transparent);
+}
+#workspace .download-flow[data-active=true] #download-flow-status {color:var(--healthy)}
+#workspace .download-flow[data-state=blocked] #download-flow-status {color:var(--theme-danger,var(--text))}
+#workspace .download-flow .flow-details {
+  min-height:40px;
+  font-size:.8rem;
+  font-weight:500;
+  padding:6px 9px;
+  gap:8px;
+  color:var(--muted);
+  background:none;
+  border:0;
+  box-shadow:none;
+  flex:none;
+}
+#workspace .download-flow .flow-details::after {
+  content:'';
+  width:6px;
+  height:6px;
+  border:solid currentColor;
+  border-width:1.5px 1.5px 0 0;
+  transform:rotate(45deg);
+}
+#workspace .download-flow .flow-details:is(:hover,:focus-visible) {color:var(--accent); background:var(--accent-bg)}
+#workspace .download-route {
+  grid-column:1;
+  grid-row:2;
+  display:flex;
+  align-items:start;
+  justify-content:space-between;
+  min-width:0;
+  gap:0;
+  margin:0;
+  padding:10px 14px 13px;
+}
+#workspace .download-route-node {
+  font-size:.73rem;
+  line-height:1.35;
+  flex:0 1 74px;
+  min-width:0;
+  gap:7px;
+  color:var(--muted);
+}
+#workspace .download-route-node > strong {font-weight:500}
+#workspace .download-route-node .route-icon {
+  display:grid;
+  place-items:center;
+  width:38px;
+  height:38px;
+  border-radius:50%;
+  border:1px solid var(--line);
+  padding:0;
+  background:var(--surface);
+  color:var(--muted);
+}
+#workspace .download-route-node .route-icon svg {width:21px;height:21px}
+#workspace .download-route-link {flex:1 1 0}
+#workspace .seed-flow-metrics {
+  grid-column:2;
+  grid-row:1/3;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:stretch;
+  gap:8px 10px;
+  padding:10px 14px 10px 0;
+  min-width:0;
+}
+#workspace .seed-flow-metric {
+  display:grid;
+  align-content:center;
+  justify-content:start;
+  gap:4px;
+  min-width:0;
+  padding:5px 14px;
+  border:0;
+  border-left:1px solid var(--line);
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  text-align:left;
+  color:var(--text);
+  font-variant-numeric:tabular-nums;
+}
+#workspace .seed-flow-metric small {font-size:.77rem; color:var(--muted); font-weight:500}
+#workspace .seed-flow-metric strong {font-size:1.2rem;line-height:1.22;overflow-wrap:anywhere;font-weight:650}
+#workspace .seed-flow-metric .seed-metric-unit {font-size:.76em; font-weight:450}
+#workspace button.seed-flow-metric {min-height:44px}
+#workspace button.seed-flow-metric:enabled:is(:hover,:focus-visible) {background:var(--accent-bg)}
+.seed-rate-download small::before,.seed-rate-upload small::before {
+  display:inline-block;
+  content:'↓';
+  color:var(--accent);
+  margin-right:6px;
+  font-size:1.1em;
+  font-weight:700;
+  line-height:1;
+}
+.seed-rate-upload small::before {content:'↑';color:var(--healthy)}
+@media (max-width:970px) {
+  #workspace .download-flow {grid-template-columns:minmax(0,1fr); column-gap:0}
+  #workspace .seed-flow-metrics {
+    grid-column:1;grid-row:3;grid-template-columns:repeat(4,minmax(0,1fr));
+    border-top:1px solid var(--line);
+    padding:10px 12px;
+  }
+  #workspace .seed-flow-metric:first-child {border-left:0}
+}
+@container signal (max-width:600px) {
+  #workspace .download-flow-heading {padding:8px 10px 0 13px;gap:8px}
+  #workspace #download-flow-status {font-size:.81rem}
+  #workspace .download-flow .flow-details {font-size:.75rem;min-height:44px}
+  #workspace .download-route {padding:7px 4px 10px}
+  #workspace .download-route-node {font-size:.68rem;gap:8px;flex-basis:68px}
+  #workspace .download-route-node .route-icon {width:33px;height:33px}
+  #workspace .download-route-node .route-icon svg {width:19px;height:19px}
+  #workspace .seed-flow-metrics {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;padding:8px 10px}
+  #workspace .seed-flow-metric {justify-content:start;padding:2px 5px 2px 12px;gap:3px}
+  #workspace .seed-flow-metric:nth-child(odd) {border-left:0;padding-left:4px}
+  #workspace .seed-flow-metric small {font-size:.73rem}
+  #workspace .seed-flow-metric strong {font-size:1rem}
+  #workspace button.seed-flow-metric {
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:2px 8px;
+  }
+  #workspace button.seed-flow-metric strong {font-size:.84rem}
+  #workspace button.seed-flow-metric .seed-metric-unit {font-size:.86em}
+}
+@container signal (max-width:310px) {
+  #workspace .download-route-node {font-size:.64rem;flex-basis:64px}
+  #workspace .download-route-node .route-icon {width:30px;height:30px}
+  #workspace button.seed-flow-metric {display:grid}
+  #workspace #download-flow-status {font-size:.77rem}
+}
+
+#workspace[data-current-view=downloads] .seed-page-heading {margin:0;padding:0}
+#workspace[data-current-view=downloads] .workspace-intro {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+}
 .seed-overview-details{margin:14px 0 16px;padding-bottom:10px;border-bottom:1px solid var(--line);font-size:.76rem;color:var(--muted)}
 .seed-overview-details>summary{cursor:pointer;padding:8px;width:fit-content}
 #workspace .seed-overview-details .download-status-cards{margin-block:12px 16px}
@@ -138,19 +286,6 @@
  #workspace[data-torrent-layout=list] #torrents .actions{grid-column:7!important}
 }
 @media(max-width:760px){
- #workspace .download-flow-heading{padding:12px 14px;gap:8px;flex-wrap:wrap}
- #workspace .download-flow-eyebrow{font-size:.95rem}
- #workspace #download-flow-status{font-size:.65rem}
- .seed-flow-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 10px;padding:14px 12px}
- #workspace .seed-flow-metric{padding:0 8px;justify-content:start;gap:5px}
- #workspace .seed-flow-metric:nth-child(3){border-left:0}
- .seed-flow-metric small{font-size:.67rem}
- .seed-flow-metric strong{font-size:1.05rem}
- .seed-rate-download::before,.seed-rate-upload::before{display:none}
- #workspace .download-route{padding:14px 8px 12px;gap:3px}
- #workspace .download-route-node{min-width:48px;font-size:.57rem;gap:8px}
- #workspace .download-route-node .route-icon{width:28px;height:28px}
- #workspace .download-route-node .route-icon svg{width:22px;height:22px}
  #workspace .downloads-heading{gap:16px;padding:16px 12px;flex-direction:row;justify-content:space-between}
  #workspace .downloads-heading h2{font-size:1.05rem}
  #workspace .downloads-heading .download-filters{order:3;flex-basis:100%;flex-wrap:wrap}
@@ -208,4 +343,125 @@
   flex-wrap:wrap;
   gap:.25rem;
   max-width:100%;
+}
+
+/* The ribbon paths follow the live icon positions. Packets use their exact curves. */
+#workspace .connection-route {position:relative; isolation:isolate}
+.connection-route .connection-node {position:relative; z-index:1}
+#workspace .connection-route .connection-link {border:0; background:none}
+.connection-route .connection-link::after {display:none}
+.connection-route .binary-lane {opacity:.45}
+.connection-route .binary-lane b {font-size:10px}
+#workspace .route-tunnel {
+  position:absolute;
+  z-index:0;
+  display:block;
+  pointer-events:none;
+  height:1px;
+  overflow:visible;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:1;
+  stroke-linecap:round;
+  color:var(--muted);
+}
+.route-tunnel .tunnel-glow {stroke-width:6;opacity:.065}
+.route-tunnel .tunnel-outer {opacity:.25}
+.route-tunnel .tunnel-inner {opacity:.22}
+.route-tunnel .tunnel-rail {opacity:.69;stroke-width:1.35}
+.route-tunnel .tunnel-signal {display:none;stroke-width:2.5;stroke-dasharray:3 47}
+#workspace :is(.download-flow,.connection-flow)[data-state=active] .tunnel-download {color:var(--accent)}
+#workspace :is(.download-flow,.connection-flow)[data-state=active] .tunnel-upload {color:var(--healthy)}
+#workspace :is(.download-flow,.connection-flow):not([data-state=active]) .route-tunnel {
+  opacity:.48;
+  stroke-dasharray:1.8 1.8;
+}
+#workspace :is(.download-flow,.connection-flow):not([data-state=active]) .route-tunnel path:not(.tunnel-rail) {display:none}
+#workspace .connection-flow[data-state=active][data-download=true] .tunnel-download .tunnel-signal,
+#workspace .connection-flow[data-state=active][data-upload=true] .tunnel-upload .tunnel-signal {
+  display:block;
+  animation:vpn-transit 3.2s linear infinite;
+}
+#workspace .connection-flow[data-state=active][data-download=true] .tunnel-download .tunnel-signal {animation-direction:reverse}
+@keyframes vpn-transit {to {stroke-dashoffset:-100}}
+#workspace .download-flow[data-state=active] .download-route-node .route-icon {
+  color:var(--accent);
+  border-color:var(--accent-line);
+  background:color-mix(in srgb,var(--surface) 96%,var(--accent));
+}
+#workspace .download-flow .route-vpn .route-icon,
+#workspace .connection-flow .connection-vpn .connection-icon {
+  border-radius:50%;
+  color:var(--muted);
+  background:var(--surface);
+}
+#workspace .download-flow[data-state=active] .route-vpn .route-icon,
+#workspace .connection-flow[data-state=active] .connection-vpn .connection-icon {
+  color:var(--healthy);
+  background:color-mix(in srgb,var(--surface) 92%,var(--healthy));
+  border-color:color-mix(in srgb,var(--healthy) 60%,var(--surface));
+  box-shadow:0 0 22px color-mix(in srgb,var(--healthy) 28%,transparent);
+}
+#workspace .download-flow[data-state=blocked] .route-vpn .route-icon,
+#workspace .connection-flow[data-state=blocked] .connection-vpn .connection-icon {
+  color:var(--theme-danger,var(--text));
+}
+#workspace .download-flow[data-state=active] .route-vpn .route-icon::after,
+#workspace .connection-flow[data-state=active] .connection-vpn .connection-icon::after {
+  content:'';
+  position:absolute;
+  inset:-5px;
+  border:2px solid currentColor;
+  border-inline-color:transparent;
+  border-radius:50%;
+  pointer-events:none;
+  transform:rotate(36deg);
+}
+@keyframes vpn-orbit {from {transform:rotate(36deg)} to {transform:rotate(396deg)}}
+@keyframes vpn-packet {from {offset-distance:0%} to {offset-distance:100%}}
+:root[data-look=duck-pond] .download-route .route-tunnel {display:none}
+#workspace .download-route .download-route-node {z-index:2}
+@supports (offset-path: path("M0 0 L1 0")) {
+  :root:not([data-look=duck-pond]) .download-route .route-packets {
+    z-index:1;
+    clip-path:none;
+    height:0;
+  }
+  :root:not([data-look=duck-pond]) .download-route .route-packets::before,
+  :root:not([data-look=duck-pond]) .download-route .route-packets::after {display:none}
+  :root:not([data-look=duck-pond]) .download-route .traffic-packet {
+    --signal:var(--accent);
+    --heading:90deg;
+    offset-path:var(--download-path);
+    offset-distance:var(--packet-rest);
+    height:3px;
+    left:0;
+    translate:none;
+    animation-name:vpn-packet;
+    background:linear-gradient(var(--heading),transparent 0%, var(--signal) 62%, #fff);
+    box-shadow:0 0 7px color-mix(in srgb,var(--signal) 62%,transparent);
+  }
+  :root:not([data-look=duck-pond]) .download-route .packet-lane-upload .traffic-packet {
+    --signal:var(--healthy);
+    --heading:270deg;
+    offset-path:var(--upload-path);
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-reduced-motion=true]) #workspace :is(.download-flow,.connection-flow)[data-state=active]:is([data-download=true],[data-upload=true]) :is(.route-vpn .route-icon,.connection-vpn .connection-icon)::after {
+    animation:vpn-orbit 8s linear infinite;
+  }
+}
+:root[data-reduced-motion=true] #workspace :is(.traffic-packet,.tunnel-signal) {animation:none!important}
+@media (prefers-reduced-motion:reduce) {
+  #workspace :is(.traffic-packet,.tunnel-signal) {animation:none!important}
+}
+:root[data-page-hidden=true] #workspace :is(.download-flow,.connection-flow) *::after,
+#workspace [data-offscreen=true] *,
+#workspace [data-offscreen=true] *::before,
+#workspace [data-offscreen=true] *::after {animation-play-state:paused!important}
+@media(max-width:760px) {
+  .connection-route .binary-lane {display:none}
+  #workspace .connection-route {grid-template-columns: minmax(0,1fr) .45fr minmax(0,1.3fr) .45fr minmax(0,1fr);gap:0}
+  #workspace .connection-route .connection-node > span {overflow-wrap:anywhere}
 }

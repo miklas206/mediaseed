@@ -28,7 +28,11 @@ const assert = require('node:assert/strict');
     const bar=item.locator('progress');
     assert.match(await item.locator('.seed-progress-cell strong').textContent(),/Ratio 1,3 \/ 3/);
     assert.ok(Math.abs(await bar.evaluate(e=>e.value)-1.3/3)<1e-9);
-    assert((await bar.boundingBox()).height>=16);
+    // The compact list has a 9px track. The measured bar must fill it without clipping.
+    const track = await item.locator('.seed-progress-track').boundingBox();
+    const meter = await bar.boundingBox();
+    assert.ok(track.height >= 9 && meter.height === track.height && meter.y === track.y,
+      JSON.stringify({width,track,meter}));
     assert.match(await item.locator('.seed-upload-credit').textContent(),/117/);
     await item.locator('.torrent-name').click();
     await page.locator('#torrent-details .seed-detail-tabs [role=tab]').nth(1).click();
@@ -36,6 +40,7 @@ const assert = require('node:assert/strict');
     await detail.waitFor();
     assert.match(await detail.textContent(),/Ratio 1,3 \/ 3/);
     assert.match(await detail.textContent(),/Oprydningsmål/);
+    assert.match(await detail.innerText(),/117/);
     await page.keyboard.press('Escape');
     const checks=await page.evaluate(()=>{
       const cases=[

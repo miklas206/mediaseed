@@ -156,7 +156,11 @@
     document.body.prepend(scene);
     button=document.createElement('button');button.type='button';button.className='pond-motion';
     button.addEventListener('click',()=>{paused=!paused;try{localStorage.setItem(storageKey,String(paused));}catch{}sync();});
-    document.body.append(button);mountPlay();
+    // Keep the theme control out of the way of list actions and the bottom dock.
+    const appearance = document.querySelector('#app-settings .app-settings-panel .theme-switch');
+    if (appearance) appearance.after(button);
+    else document.body.append(button);
+    mountPlay();
   }
   function sync(){
     if(root.dataset.look!=='duck-pond'){

@@ -1,3 +1,4 @@
+const {openSelection} = require('./workspace-actions.cjs');
 // Synthetic API only: no live torrents or file deletion.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
 const assert=require('node:assert/strict');
@@ -35,6 +36,7 @@ const assert=require('node:assert/strict');
   await page.locator('#torrents .torrent-move-select input').first().waitFor();
   for(const deleteFiles of [false,true]) {
     await page.getByRole('button',{name:'Vælg viste',exact:true}).click();
+    await openSelection(page);
     await panel.getByRole('button',{name:'Fjern / slet',exact:true}).click();
     const choice=deleteFiles?'Slet torrents og filer…':'Fjern torrents · behold filer';
     await panel.getByRole('button',{name:choice,exact:true}).click();

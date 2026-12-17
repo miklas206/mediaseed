@@ -1,3 +1,4 @@
+const {openView} = require('./workspace-actions.cjs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
 (async()=>{const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
 const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15392';
@@ -21,29 +22,37 @@ for(const width of [390,1440]){
  else if(path==='/api/client')result={name:'qBittorrent',version:'v5.2.4'};
  else if(path.endsWith('/details'))result={properties:{total_downloaded:2**30,total_uploaded:2**31},credit:{},cleanup:{mode:'never'},files:[],trackers:[],peers:[]};
  else if(path.endsWith('/media'))result={metadata:{name:'Synthetic release',category:'TV',resolution:'1080p',genres:'Drama',release_year:'2026',seeders:4,leechers:2,times_completed:100,checkedAt:now,description:'Safe plain text',media_info:'Video: H.264',labels:[{name:'Danish'}],screenshots:[{url:'https://example.org/screenshot.png'}],files:[{name:'test.mkv',size:2**30}],imdb_id:123}};
- else if(path.includes('/search')){if(url.searchParams.get('free')!=='100'||url.searchParams.get('double')!=='true')throw Error('Search filters missing');result={results:[{id:'1',name:'Test search release',size:2**30,seeders:5,leechers:4,category:'TV',resolution:'1080p',freeleech:100,double_upload:true}]};}
+ else if(path==='/api/trackers/good/search'){if(url.searchParams.get('free')!=='100'||url.searchParams.get('double')!=='true')throw Error('Search filters missing');result={results:[{id:'1',name:'Test search release',size:2**30,seeders:5,leechers:4,category:'TV',resolution:'1080p',freeleech:100,double_upload:true}]};}
  else if(path==='/api/ratio-scout')result={settings:{enabled:false,automatic:false},candidates:[],scanMinutes:10,resultLimit:10,dailyUsed:0};
  await route.fulfill({json:result});
  });
  await page.goto(origin+'/static/index.html');await page.locator('#workspace').waitFor({state:'visible'});
  data.keepSeeding=Array.from({length:10},(_,i)=>({...data.keepSeeding[0],name:'Synthetic long torrent name '.repeat(4)+i}));
- await page.locator('[data-view=trackers]').click();await page.locator('#insight-account').selectOption('good');await page.locator('.history-line').waitFor();
+ await openView(page, 'trackers');await page.locator('#insight-account').selectOption('good');await page.locator('.history-line').waitFor();
  if(await page.locator('#insight-account').inputValue()!=='good')throw Error('Bad default account');
  if(await page.locator('.insight-chart .history-line').count()!==1)throw Error('Missing chart');
- // Alert indicator must not change MediaHub's 58px dock buttons.
- await page.evaluate(()=>{document.documentElement.dataset.appNavigation='dock-top';document.querySelector('.insight-indicator').hidden=false;});
- const geometry=await page.evaluate(()=>{const nav=document.querySelector('#app-navigation');return {height:nav.getBoundingClientRect().height,buttons:[...nav.querySelectorAll('button')].map(b=>b.getBoundingClientRect().height)};});
- if(geometry.height>76||geometry.buttons.some(h=>Math.abs(h-58)>2))throw Error('Dock height changed: '+JSON.stringify(geometry));
+ // Alert indicators must preserve the size and position of all visible dock controls.
+ await page.evaluate(()=>{document.documentElement.dataset.appNavigation='dock-top';document.querySelector('.insight-indicator').hidden=true;});
+ const dockGeometry=()=>page.locator('#app-navigation').evaluate(nav=>({
+   height:nav.getBoundingClientRect().height,
+   buttons:[...nav.querySelectorAll('button')].filter(b=>b.offsetHeight).map(b=>b.getBoundingClientRect().height)
+ }));
+ const beforeAlert=await dockGeometry();
+ await page.evaluate(()=>document.querySelector('.insight-indicator').hidden=false);
+ const geometry=await dockGeometry();
+ if(JSON.stringify(geometry)!==JSON.stringify(beforeAlert)||geometry.height>78||
+    geometry.buttons.length!==(width<=760?5:8)||geometry.buttons.some(h=>h<44||h>60))
+   throw Error('Dock height changed: '+JSON.stringify(geometry));
  if(await page.locator('.insight-facts').first().locator('dt').count()!==6)throw Error('Account summary is not compact');
  await page.getByText('Kontodetaljer',{exact:true}).click();
  if(!await page.locator('.tracker-account-summary details').first().evaluate(el=>el.open))throw Error('Account details inaccessible');
  await page.getByText('Kontodetaljer',{exact:true}).click();
- await page.locator('[data-view=insights]').click();
+ await openView(page, 'insights');
  if(await page.locator('.insight-torrent:visible').count()!==4)throw Error('Suggestions not compact');
  await page.getByText('Flere forslag',{exact:true}).click();
  if(await page.locator('.insight-torrent:visible').count()!==11)throw Error('Additional suggestions inaccessible');
  await page.getByText('Flere forslag',{exact:true}).click();
- await page.locator('[data-view=trackers]').click();
+ await openView(page, 'trackers');
  await page.locator('.history-periods [data-period="30"]') .click();await page.waitForTimeout(100);
  await page.locator('.history-metrics [data-metric=buffer]') .click();
  await page.getByText('Vis gemte målinger',{exact:true}).click();
@@ -63,8 +72,10 @@ for(const width of [390,1440]){
  await page.getByRole('tab',{name:'Medieoplysninger',exact:true}).click();await page.getByText('Safe plain text',{exact:true}).waitFor({state:'attached'});
  if(await page.getByRole('link',{name:'Screenshot 1',exact:true}).getAttribute('rel')!=='noopener noreferrer')throw Error('Unsafe link');
  await page.locator('#close-details').click();
- await page.locator('[data-view=trackers]').click();await page.locator('summary').filter({hasText:'Søg efter udgivelser'}).click();await page.locator('#tracker-account').selectOption('good');
+ await openView(page, 'torrent-search');await page.locator('#tracker-account').selectOption('good');
+ if (width <= 760) await page.locator('#tracker-filter-toggle').click();
  await page.locator('#tracker-search [name=free]').selectOption('100');await page.locator('#tracker-search [name=double]').selectOption('true');await page.locator('#tracker-search-submit').click();await page.getByText('Test search release',{exact:true}).waitFor();
+ await openView(page, 'trackers');
  await page.getByRole('button',{name:'Tilføj tracker',exact:true}).click();
  const trackerForm=page.locator('#tracker-form');
  await trackerForm.locator('[name=name]').fill('Sagmire');await trackerForm.locator('[name=provider]').selectOption('unit3d');

@@ -41,6 +41,18 @@ const assert = require('node:assert/strict');
     await page.waitForFunction(() => document.querySelector('.torrent-menu[open] .torrent-menu-content')?.style.maxHeight);
     const opened = await panel.boundingBox();
     assert.ok(opened.x >= 10 && opened.x + opened.width <= width - 10, 'Initial menu placement');
+    const initial = await panel.evaluate(node => {
+      const bottom = node.getBoundingClientRect().bottom;
+      const visible = [...node.querySelectorAll('button')].map(b=>b.getBoundingClientRect())
+        .filter(rect=>rect.height && rect.top < bottom-1);
+      return {
+        gap:bottom-Math.max(...visible.map(rect=>rect.bottom)),
+        scrollable:node.scrollHeight>node.clientHeight,
+        hint:node.querySelector('.torrent-menu-label').textContent
+      };
+    });
+    assert.ok(initial.gap >= 8, 'Initial menu must end between actions at ' + width);
+    assert.equal(initial.hint.includes('rul for flere'), initial.scrollable);
     await first.locator('summary').evaluate(node => node.scrollIntoView({block:'center'}));
     await page.evaluate(() => window.dispatchEvent(new Event('resize')));
     const menuBox = await panel.boundingBox();

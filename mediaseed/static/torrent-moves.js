@@ -5,8 +5,41 @@
   const text = (en, da) => locale().startsWith('da') ? da : en;
   const phase = value => text(...(phases[value] || phases.queued));
   const button = (en, da, action) => {const node=command(text(en,da), action);node.type='button';return node;};
-  let toolbar, selectButton, activity, latest, dialog, polling=false, nextPoll=0;
+  let toolbar, selectButton, selectLabel, activity, latest, dialog, polling=false, nextPoll=0;
+  function compactAction(button, path) {
+    const label = element('span', button.textContent, 'torrent-action-label');
+    const icon = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    icon.setAttribute('viewBox','0 0 24 24');
+    icon.setAttribute('aria-hidden','true');
+    const line = document.createElementNS(icon.namespaceURI,'path');
+    line.setAttribute('d',path);
+    icon.append(line);
+    button.replaceChildren(icon,label);
+    return label;
+  }
   let panel, panelBody, panelSignature='', panelMode='move', jobView=null, removing=false;
+  const stacked = matchMedia('(max-width:1100px)');
+  let expanded = false;
+  function setExpanded(showActions) {
+    expanded = showActions;
+    const collapsed = stacked.matches && !showActions;
+    panel.classList.toggle('selection-collapsed', collapsed);
+    const toggle = panel.querySelector('.selection-toggle');
+    toggle.hidden = !stacked.matches;
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    setText(toggle, collapsed ? text('Actions','Handlinger') : text('Hide','Skjul'));
+    const summary = panel.querySelector('.selection-count');
+    if (summary.dataset.total) setText(summary, collapsed ? selectionCount() : summary.dataset.total);
+    panelBody.hidden = collapsed;
+    // Load folders only when requested. A multi-selection can change many times.
+    if (!collapsed && panelBody.dataset.pending === 'true') {
+      delete panelBody.dataset.pending;
+      void openMoveForm(chosen(), panelBody);
+    }
+  }
+  stacked.addEventListener('change', () => {
+    if (panel && !panel.hidden) setExpanded(expanded || panelBody.contains(document.activeElement));
+  });
   const downloads=document.querySelector('#downloads');
   const setText=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
 
@@ -36,8 +69,14 @@
   function rowFor(hash) {return torrents.find(row=>row.hash===hash);}
   function eligible(row) {return row?.progress===1 && ['uploading','stalledUP','forcedUP','stoppedUP','pausedUP','queuedUP'].includes(row.state);}
   function chosen() {return [...selected].map(rowFor).filter(Boolean);}
-  function clearSelection() {if(removing)return;selected.clear();jobView=null;panelSignature='';sync();}
-  function choose(rows) {if(removing)return;selected.clear();for(const row of rows)selected.add(row.hash);panelMode='move';jobView=null;panelSignature='';sync();}
+  function clearSelection() {
+    if (removing) return;
+    const restore = panel.contains(document.activeElement);
+    const first = downloads.querySelector('.torrent-move-select input:checked');
+    selected.clear();jobView=null;panelSignature='';sync();
+    if (restore) (first || selectButton).focus({preventScroll:true});
+  }
+  function choose(rows) {if(removing)return;selected.clear();for(const row of rows)selected.add(row.hash);panelMode='move';jobView=null;panelSignature='';expanded=true;sync();}
   function sync() {
     const heading=downloads?.querySelector('.downloads-heading .actions');
     if (!heading || typeof appRole==='undefined') return;
@@ -47,6 +86,17 @@
       const grid=downloads.querySelector('.seed-download-grid');
       panel=element('aside',undefined,'torrent-action-panel');panel.id='torrent-action-panel';panel.hidden=true;
       panel.setAttribute('aria-label',text('Selected torrents','Valgte torrents'));grid.append(panel);
+      // Keep selection controls from covering the next row reached with Tab.
+      grid.addEventListener('focusin', event => {
+        if (stacked.matches && expanded && !panel.hidden && !panel.contains(event.target)) setExpanded(false);
+      });
+      panel.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && stacked.matches && expanded) {
+          event.preventDefault();
+          setExpanded(false);
+          panel.querySelector('.selection-toggle').focus({preventScroll:true});
+        }
+      });
       // Keep title/add above the panel; search/view above a separate filter row.
       const titlebar=element('div',undefined,'torrent-titlebar');
       const title=downloads.querySelector('.downloads-heading h2'),add=document.querySelector('#new-torrent');
@@ -62,24 +112,28 @@
         if(removing)return;
         const rows=[...document.querySelectorAll('#torrents [data-hash]')].map(node=>rowFor(node.dataset.hash)).filter(Boolean);
         const clear=rows.every(row=>selected.has(row.hash));for(const row of rows)clear?selected.delete(row.hash):selected.add(row.hash);
-        jobView=null;sync();
+        jobView=null;expanded=false;sync();
       });
       activity=button('Move history','Flyttehistorik',()=>latest?show(latest):null);activity.className='torrent-move-history';
       activity.title=text('Move history','Flyttehistorik');activity.hidden=true;
+      compactAction(activity,'M3 11a9 9 0 1 1 2.5 7.3M3 5v6h6M12 7v5l3 2');
+      selectLabel=compactAction(selectButton,'M3 6l1.5 1.5L8 4M3 13l1.5 1.5L8 11M3 20l1.5 1.5L8 18M12 6h9M12 13h9M12 20h9');
       toolbar.append(activity,selectButton);heading.append(toolbar);
     }
     toolbar.hidden=appRole==='viewer';
     for(const hash of selected)if(!rowFor(hash) || pendingRemovals.has(hash))selected.delete(hash);
     const visible=[...document.querySelectorAll('#torrents [data-hash]')];
     const all=visible.length>0 && visible.every(item=>selected.has(item.dataset.hash));
-    setText(selectButton,all?text('Clear visible','Fravælg viste'):text('Select visible','Vælg viste'));
+    setText(selectLabel,all?text('Clear visible','Fravælg viste'):text('Select visible','Vælg viste'));
+    selectButton.title=selectLabel.textContent;
+    selectButton.dataset.selected=String(all);
     selectButton.disabled=removing || !visible.length;
     for(const item of visible) {
       const row=rowFor(item.dataset.hash);if(!row)continue;
       let box=item.querySelector('.torrent-move-select input');
       if(!box) {
         const label=element('label',undefined,'torrent-move-select');box=element('input');box.type='checkbox';
-        box.addEventListener('change',()=>{box.checked?selected.add(row.hash):selected.delete(row.hash);jobView=null;sync();});
+        box.addEventListener('change',()=>{box.checked?selected.add(row.hash):selected.delete(row.hash);jobView=null;expanded=false;sync();});
         label.append(box);item.append(label);
       }
       box.checked=selected.has(row.hash);box.disabled=removing;box.closest('label').hidden=appRole==='viewer';
@@ -95,35 +149,60 @@
     syncPanel();
   }
 
+  const selectionCount = () => text(selected.size + ' selected', selected.size + (selected.size === 1 ? ' valgt' : ' valgte'));
   function panelShell(title) {
     if(panelBody)panelBody.open=false;
     panel.replaceChildren();panel.hidden=false;downloads.classList.add('torrent-panel-open');
     const header=element('div',undefined,'torrent-action-heading'),heading=element('h3',title);
-    header.append(heading,button('Close','Luk',clearSelection));panel.append(header);
-    panelBody=element('div',undefined,'torrent-action-body');panelBody.open=true;panel.append(panelBody);return panelBody;
+    const caption = element('span', title, 'selection-title');
+    const summary = element('span', jobView || removing ? title : selectionCount(), 'selection-count');
+    summary.setAttribute('role','status');
+    heading.replaceChildren(caption,summary);
+    const toggle = element('button');
+    toggle.type='button';
+    toggle.onclick=() => setExpanded(!expanded);
+    toggle.className='selection-toggle';
+    toggle.setAttribute('aria-controls','torrent-action-fields');
+    const close = button('Close','Luk',clearSelection);
+    close.disabled = removing;
+    if (!jobView) close.title = text('Clear selection','Ryd valg');
+    header.append(heading,toggle,close);panel.append(header);
+    panelBody=element('div',undefined,'torrent-action-body');
+    panelBody.id='torrent-action-fields';
+    panelBody.open=true;
+    panel.append(panelBody);
+    setExpanded(expanded);
+    return panelBody;
   }
   function syncPanel() {
     if(!panel || removing)return;
     if(appRole==='viewer' || (!selected.size && !jobView)) {
       if(panelBody)panelBody.open=false;
-      panel.hidden=true;downloads.classList.remove('torrent-panel-open');panelSignature='';return;
+      expanded=false;panel.hidden=true;downloads.classList.remove('torrent-panel-open');panelSignature='';return;
     }
     const rows=chosen(),signature=JSON.stringify([rows.map(row=>[row.hash,row.name,eligible(row)]),panelMode,locale(),jobView?.id]);
     if(panelSignature===signature || removing)return;
     panelSignature=signature;
     if(jobView){const node=panelShell(text('File move','Filflytning'));node.dataset.job=jobView.id;paint(node,jobView);return;}
     const node=panelShell(text('Selected torrents','Valgte torrents'));
-    const summary=element('p',text(`${rows.length} selected · ${bytes(rows.reduce((sum,row)=>sum+Number(row.size||0),0))}`,`${rows.length} valgte · ${bytes(rows.reduce((sum,row)=>sum+Number(row.size||0),0))}`),'torrent-selection-summary');
+    const summary = element('p', selectionCount() + ' · ' + bytes(rows.reduce((sum,row)=>sum+Number(row.size||0),0)), 'torrent-selection-summary');
     const names=element('ul',undefined,'torrent-move-names');for(const row of rows){const item=element('li'),name=element('span',row.name);name.title=row.name;item.append(name);names.append(item);}
+    panel.querySelector('.selection-count').dataset.total = summary.textContent;
     node.append(summary,names);
+    setExpanded(expanded);
     const tabs=element('div',undefined,'torrent-action-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label',text('Action for selected torrents','Handling for valgte torrents'));
     for(const [mode,en,da] of [['move','Move','Flyt'],['remove','Remove / delete','Fjern / slet']]) {
-      const tab=button(en,da,()=>{panelMode=mode;syncPanel();});tab.setAttribute('aria-pressed',String(panelMode===mode));tabs.append(tab);
+      const tab=button(en,da,()=>{
+        if (panelMode===mode) return;
+        panelMode=mode;syncPanel();
+        panel.querySelector('.torrent-action-tabs [aria-pressed=true]').focus({preventScroll:true});
+      });tab.setAttribute('aria-pressed',String(panelMode===mode));tabs.append(tab);
     }
     node.append(tabs);
     if(panelMode==='move') {
       if(rows.some(row=>!eligible(row)))node.append(element('p',text('Moving requires completed torrents. You can still remove or delete this selection.','Flytning kræver færdige torrents. Du kan stadig fjerne eller slette de valgte.'),'muted'));
-      else void open(rows,node);
+      else if (node.hidden) node.dataset.pending='true';
+      else void openMoveForm(rows,node);
     }else removalChoices(node,rows);
   }
 
@@ -192,7 +271,7 @@
     document.body.append(node);node.showModal();return node;
   }
 
-  async function open(rows, node) {
+  async function openMoveForm(rows, node) {
     if(appRole==='viewer' || !rows.length || rows.some(row=>!eligible(row)))return;
     node.append(element('p',text('Files are moved and their contents verified. Seeding and pause status are preserved. Existing destination files are never overwritten.','Filerne flyttes, og indholdet kontrolleres bagefter. Seeding og pausestatus bevares. Eksisterende filer i målmappen overskrives aldrig.'),'muted'));
     const status=element('p',text('Loading folders…','Henter mapper…'),'muted');status.setAttribute('role','status');node.append(status);
@@ -242,7 +321,7 @@
     if(job.error){target.append(element('p',text('The move needs review. Files have been preserved.','Flytningen kræver kontrol. Filerne er bevaret.'),'muted'),element('p',job.error));target.append(button('Try again','Prøv igen',async()=>{try{latest=await api(`torrent-moves/${job.id}/retry`,{},'POST');nextPoll=0;moveNotice(latest);paint(node,latest);void poll();}catch(error){notify(error);}}));}
     if(job.status!=='complete')target.append(element('p',text('You can close the panel. The job continues in the background.','Du kan lukke panelet. Arbejdet fortsætter i baggrunden.'),'muted'));
   }
-  function show(job) {jobView=job;panelSignature='';syncPanel();}
+  function show(job) {jobView=job;panelSignature='';expanded=true;syncPanel();}
   async function poll() {
     if(polling || !csrf || Date.now()<nextPoll)return;
     polling=true;

@@ -91,6 +91,8 @@ def verify(tmp):
                 search = page.locator("#search")
                 queue = page.locator("#torrents .torrent")
                 queue.first.wait_for()
+                if page.locator("#show-torrent-filters").is_visible():
+                    page.locator("#show-torrent-filters").click()
                 page.locator(".seed-list-options summary").click()
                 page.locator("#page-size").select_option("10")
                 page.locator(".seed-list-options summary").click()

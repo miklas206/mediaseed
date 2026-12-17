@@ -1,3 +1,4 @@
+const {openFilters} = require('./workspace-actions.cjs');
 // Synthetic API observations only: exercise the actual list and its existing actions.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
 const assert = require('node:assert/strict');
@@ -84,6 +85,7 @@ const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15392';
   failure=true;await row().locator('.seed-expand-toggle').click();await row().locator('.seed-inline-footer').getByRole('button',{name:'Opdater',exact:true}).click();
   await row().locator('.seed-inline-status').getByRole('button',{name:'Prøv igen'}).waitFor();failure=false;
   await row().locator('.seed-inline-status').getByRole('button',{name:'Prøv igen'}).click();await row().locator('.seed-inline-folder').getByText(/\/media\/tv/).waitFor();
+  await openFilters(page);
   await page.locator('#tracker-filter').selectOption('LinuxTracker');assert.equal(await page.locator('#torrents>.torrent').count(),1);await page.locator('#tracker-filter').selectOption('');
   await page.locator('#search').fill('No such title');assert.equal(await page.locator('#torrents>.torrent').count(),0);await page.locator('#search').fill('');
   assert.equal(await page.locator('[data-layout],.seed-layout-buttons').count(),0);

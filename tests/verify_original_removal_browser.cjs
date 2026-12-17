@@ -1,3 +1,4 @@
+const {openView} = require('./workspace-actions.cjs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict');
 (async()=>{
@@ -14,13 +15,14 @@ const assert=require('node:assert/strict');
    else if(path==='/api/conversions')result={ready:true,jobs:[{...job,originalRemoval:removed?{status:'pending',message:'Fjernelse bestilt. Venter på bekræftelse fra torrentklienten.'}:{}}]};
    else if(path==='/api/conversions/recommendations')result={scanned:true,rows:[]};
    else if(path.endsWith('/original/remove')){const body=route.request().postDataJSON();assert.equal(body.confirmed,true);assert.equal(body.confirmation,'b'.repeat(64));writes++;removed=true;status=202;result={status:'pending',message:'Fjernelse bestilt. Venter på bekræftelse fra torrentklienten.'};}
+   else if(path.endsWith('/original')&&removed)result={status:'pending',message:'Fjernelse bestilt. Venter på bekræftelse fra torrentklienten.'};
    else if(path.endsWith('/original')){status=blocked?409:200;result=blocked?{detail:'Start seeding af den konverterede pakke først.'}:{status:'ready',confirmation:'b'.repeat(64),name:job.name,sourceFolder:'/downloads/media/movies/'+job.name,convertedFolder:job.destination,fileCount:2,deleteBytes:65*2**30,files:[job.name+'/'+job.name+'.mkv',job.name+'/Original.nfo']};}
    else if(path==='/api/client')result={name:'qBittorrent',version:'synthetic'};
    else if(path==='/api/storage')result={locations:[],defaultLocation:null};
    else if(path==='/api/ratio-scout')result={settings:{enabled:false},candidates:[]};
    await route.fulfill({status,json:result});
   });
-  await page.goto('http://127.0.0.1:15412/static/index.html');await page.locator('[data-view=conversions]').click();await page.locator('#conversion-completed').evaluate(e=>e.closest('details').open=true);
+  await page.goto('http://127.0.0.1:15412/static/index.html');await openView(page, 'conversions');await page.locator('[data-conversion-view=history]').click();
   const remove=page.getByRole('button',{name:'Fjern original',exact:true});await remove.waitFor();
   blocked=true;await remove.click();let dialog=page.getByRole('dialog',{name:'Fjern original'});await dialog.getByText('Start seeding af den konverterede pakke først.').waitFor();assert.equal(writes,0);await dialog.getByRole('button',{name:'Luk',exact:true}).click();
   blocked=false;await remove.click();dialog=page.getByRole('dialog',{name:'Fjern original'});
@@ -31,7 +33,7 @@ const assert=require('node:assert/strict');
   }
   if(width===1440||width===390)await page.screenshot({path:'/tmp/mediaseed-original-removal-'+width+'.png',fullPage:true});
   await submit.click();await dialog.getByText('Fjernelse bestilt. Venter på bekræftelse fra torrentklienten.').waitFor();assert.equal(writes,1);assert.equal(await dialog.getByRole('button',{name:'Fjern original og filer'}).count(),0);await dialog.getByRole('button',{name:'Luk',exact:true}).click();assert.equal(await remove.count(),0);
-  role='viewer';removed=false;await page.reload();await page.locator('[data-view=conversions]').click();await page.locator('#conversion-completed').evaluate(e=>e.closest('details').open=true);await page.locator('.conversion-job').waitFor();assert.equal(await remove.count(),0);assert.equal(writes,1);assert.deepEqual(errors,[]);
+  role='viewer';removed=false;await page.reload();await openView(page, 'conversions');await page.locator('[data-conversion-view=history]').click();await page.locator('.conversion-job').waitFor();assert.equal(await remove.count(),0);assert.equal(writes,1);assert.deepEqual(errors,[]);
   console.log(JSON.stringify({width,blocked:true,confirmationRequired:true,oneSyntheticWrite:writes,viewerProtected:true,themes:8,errors}));await page.close();
  }
  await browser.close();

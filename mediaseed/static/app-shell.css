@@ -27,8 +27,8 @@ body { font-size: 1rem; }
 :root[data-app-navigation="sidebar"] .app-main { margin-left: var(--app-sidebar-width); }
 :root[data-app-navigation="sidebar"] #storage { margin-inline: auto; width: min(calc(100% - 32px), 1440px); }
 :root[data-app-navigation^="dock-"] #app-navigation { position: fixed; z-index: 22; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 24px); overflow-x: auto; flex-wrap: nowrap; padding: 8px; margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 24px #0003; }
-:root[data-app-navigation="dock-top"] #app-navigation { top: 68px; }:root[data-app-navigation="dock-top"] #workspace { padding-top: 90px; }
-:root[data-app-navigation="dock-bottom"] #app-navigation { bottom: 16px; }:root[data-app-navigation="dock-bottom"] footer { padding-bottom: 84px; }
+:root[data-app-navigation="dock-top"] #app-navigation { top: calc(var(--measured-header, var(--app-header-height)) + 8px); }:root[data-app-navigation="dock-top"] #workspace { padding-top: calc(var(--measured-nav, 64px) + 22px); }
+:root[data-app-navigation="dock-bottom"] #app-navigation { bottom: calc(10px + env(safe-area-inset-bottom)); }:root[data-app-navigation="dock-bottom"] footer { padding-bottom: calc(var(--measured-nav, 64px) + 24px + env(safe-area-inset-bottom)); }
 :root[data-app-navigation="launcher"] .app-navigation-toggle { display: inline-flex; }
 :root[data-app-navigation="launcher"] #app-navigation { display: none; position: fixed; top: 64px; left: 16px; padding: 12px; flex-direction: column; align-items: stretch; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; z-index: 24; }
 :root[data-app-navigation="launcher"][data-navigation-open="true"] #app-navigation { display: flex; }
@@ -62,12 +62,9 @@ body { font-size: 1rem; }
 .app-nav-icon { display:inline-flex; align-items:center; justify-content:center; flex:none; width:20px; height:20px; }
 .app-nav-icon svg { display:block; flex:none; width:19px; height:19px; }
 :root[data-look] #app-navigation button { display:flex; align-items:center; justify-content:center; gap:8px; min-width:0; white-space:nowrap; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--muted); font-weight:400; box-shadow:none; transition:color .15s,background .15s,border-color .15s; }
-:root[data-app-navigation^="dock-"] #app-navigation { width:min(800px,calc(100vw - 24px)); border-color:var(--accent-line); border-radius:10px; padding:10px; gap:10px; background:color-mix(in srgb,var(--surface) 94%,transparent); backdrop-filter:blur(20px); }
+:root[data-app-navigation^="dock-"] #app-navigation { width:min(980px,calc(100vw - 24px)); border-color:var(--accent-line); border-radius:10px; padding:8px; gap:8px; background:var(--surface); }
 :root[data-app-kind="vpn"][data-app-navigation^="dock-"] #app-navigation { width:min(420px,calc(100vw - 24px)); }
-:root[data-app-navigation^="dock-"] #app-navigation button { flex:1 0 auto; flex-direction:column; gap:6px; min-height:58px !important; padding:8px !important; font-size:12px !important; }
-:root[data-app-navigation="dock-top"] #app-navigation { top:78px; }
-:root[data-app-navigation="dock-top"] #workspace { padding-top:112px; }
-:root[data-app-navigation="dock-bottom"] #app-navigation { bottom:calc(64px + env(safe-area-inset-bottom)); }
+:root[data-app-navigation^="dock-"] #app-navigation button { flex:1 0 auto; gap:6px; min-height:44px !important; padding:7px !important; font-size:13px !important; }
 :root[data-app-navigation="topbar"] #app-navigation button:is([aria-pressed="true"],[aria-selected="true"]) { box-shadow:inset 0 -2px var(--accent); border-color:transparent; background:transparent; }
 :root[data-look="precision-terminal"] #app-navigation, :root[data-look="precision-terminal"] #app-navigation button { border-radius:0; box-shadow:none; }
 :root[data-look="soft-orbit"] #app-navigation, :root[data-look="soft-orbit"] #app-navigation button { border-radius:8px; }
@@ -83,8 +80,6 @@ body { font-size: 1rem; }
 :root[data-app-kind="vpn"] #profiles > article { width:100%; margin:0; min-width:0; }
 @media(max-width:760px) {
  #workspace { padding-inline:16px; }
- :root[data-app-navigation="dock-top"] #app-navigation { top:72px; }
- :root[data-app-navigation="dock-top"] #workspace { padding-top:104px; }
  .topbar { gap:6px; padding-inline:12px; }
  .app-hub-back { padding:8px; } .app-hub-back > span:last-child { display:none; }
  .topbar .brand strong { font-size:17px; }
@@ -114,4 +109,171 @@ body { font-size: 1rem; }
 @media (prefers-reduced-motion: no-preference) {
   #workspace .view:not([hidden]) { animation: seed-view-enter 140ms ease-out; }
   @keyframes seed-view-enter { from { opacity: .8; } to { opacity: 1; } }
+}
+
+/* Transitions.dev · Icon swap */
+:root {
+  --icon-swap-dur: 250ms;
+  --icon-swap-blur: 2px;
+  --icon-swap-start-scale: 0.25;
+  --icon-swap-ease: ease-in-out;
+}
+
+.t-icon-swap {
+  position: relative;
+  display: inline-grid;
+}
+.t-icon-swap .t-icon {
+  grid-area: 1 / 1;
+  transition:
+    opacity   var(--icon-swap-dur) var(--icon-swap-ease),
+    filter    var(--icon-swap-dur) var(--icon-swap-ease),
+    transform var(--icon-swap-dur) var(--icon-swap-ease);
+  /* No will-change: it would freeze each icon's raster at its 0.25 start
+     scale, so a large icon scales up blurry and pixelated. */
+}
+.t-icon-swap[data-state="a"] .t-icon[data-icon="a"],
+.t-icon-swap[data-state="b"] .t-icon[data-icon="b"] {
+  opacity: 1;
+  filter: blur(0);
+  transform: scale(1);
+}
+.t-icon-swap[data-state="a"] .t-icon[data-icon="b"],
+.t-icon-swap[data-state="b"] .t-icon[data-icon="a"] {
+  opacity: 0;
+  filter: blur(var(--icon-swap-blur));
+  transform: scale(var(--icon-swap-start-scale));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .t-icon-swap .t-icon { transition: none !important; }
+}
+
+:root[data-reduced-motion="true"] .t-icon-swap .t-icon { transition: none; }
+:root[data-app-navigation] {
+  --frame-top: var(--measured-header, var(--app-header-height));
+  --frame-nav: var(--measured-nav, 64px);
+  scroll-padding-block: calc(var(--frame-top) + 12px) 20px;
+}
+:root[data-app-navigation="dock-top"] {
+  scroll-padding-top: calc(var(--frame-top) + var(--frame-nav) + 20px);
+}
+:root[data-app-navigation="dock-bottom"] {
+  scroll-padding-bottom: calc(var(--frame-nav) + 22px + env(safe-area-inset-bottom));
+}
+:root[data-app-navigation="launcher"] #app-navigation {
+  top: calc(var(--frame-top) + 8px);
+  max-height: calc(100dvh - var(--frame-top) - 20px);
+  overflow-y: auto;
+  flex-wrap: nowrap;
+}
+:root:is([data-app-navigation="launcher"],[data-app-navigation="sidebar"]) #app-navigation button {
+  justify-content: flex-start;
+  flex-shrink: 0;
+}
+.app-short-label { display:none; }
+@media (min-width:761px) and (max-width:1010px) {
+  :root[data-app-navigation^="dock-"] #app-navigation button {
+    flex-direction:column;
+    font-size:12px !important;
+    padding:6px 4px !important;
+    gap:4px;
+  }
+}
+@media (max-width:760px) {
+  :root[data-app-navigation="dock-bottom"] #workspace {padding-top:12px}
+  :root[data-app-navigation^="dock-"] #app-navigation.compact-navigation {
+    width:min(540px, calc(100vw - 20px));
+    max-width:none;
+    overflow:visible;
+  }
+  :root[data-app-navigation="topbar"] .topbar #app-navigation.compact-navigation {
+    position:relative;
+    padding-top:8px;
+  }
+  :root[data-app-navigation] #app-navigation.compact-navigation {
+    display:flex;
+    flex-flow:row nowrap;
+    align-items:stretch;
+    gap:8px;
+  }
+  :root[data-app-navigation] #app-navigation.compact-navigation > button {
+    display:flex;
+    flex:1 0 0;
+    flex-direction:column;
+    justify-content:center;
+    padding:5px 2px !important;
+    gap:4px;
+    font-size:.75rem !important;
+    line-height:1.2;
+    min-height:46px !important;
+    min-width:0;
+  }
+  :root[data-app-navigation] #app-navigation.compact-navigation > [data-view="downloads"] {
+    flex-grow:1.45;
+  }
+  #app-navigation.compact-navigation [data-view="torrent-search"] .app-nav-label {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+  }
+  #app-navigation.compact-navigation .app-short-label {display:inline;}
+  #app-navigation.compact-navigation #app-more-panel:not([hidden]) {
+    position:absolute;
+    z-index:1;
+    top:calc(100% + 10px);
+    right:0;
+    width:min(100%, 360px);
+    max-height:calc(100dvh - var(--frame-top) - var(--frame-nav) - 42px - env(safe-area-inset-bottom));
+    overflow:auto;
+    overscroll-behavior:contain;
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0,1fr));
+    gap:8px;
+    padding:10px;
+    border-radius:var(--radius-control, 10px);
+    border:1px solid var(--accent-line);
+    background:var(--surface);
+    box-shadow:0 12px 30px #0004;
+  }
+  :root[data-app-navigation="dock-bottom"] #app-navigation.compact-navigation #app-more-panel:not([hidden]) {
+    top:auto;
+    bottom:calc(100% + 10px);
+  }
+  :root[data-app-navigation] #app-navigation #app-more-panel button {
+    justify-content:flex-start;
+    padding:8px !important;
+    font-size:.81rem !important;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    min-height:44px !important;
+  }
+  :root[data-look] #app-navigation.compact-navigation:has(#app-more-panel [aria-pressed=true]:not([hidden])) > .app-navigation-toggle,
+  :root[data-look] #app-navigation.compact-navigation > .app-navigation-toggle[aria-expanded=true] {
+    color:var(--accent);
+    background:var(--accent-bg);
+    border-color:var(--accent-line);
+  }
+}
+@media (max-width:360px) {
+  :root[data-app-navigation] #app-navigation.compact-navigation > button {
+    font-size:.69rem !important;
+  }
+  :root[data-app-navigation] #app-navigation.compact-navigation > [data-view="downloads"] {
+    flex-grow:1.68;
+  }
+}
+
+/* Alerts remain visible when their view is tucked into the phone menu. */
+#app-navigation.compact-navigation:has(.insight-indicator:not([hidden])) > .app-navigation-toggle[aria-expanded=false] .t-icon-swap::after {
+  content:'';
+  position:absolute;
+  right:-4px;
+  top:-2px;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--warning, #ffc047);
 }

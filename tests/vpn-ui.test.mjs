@@ -152,6 +152,14 @@ test('shipped provider markup supports profile choice, polling, explicit connect
   context.renderTraffic({dl_info_speed: 100, up_info_speed: 100});
   assert.equal(flow.dataset.upload, 'false');
   assert.equal(flow.dataset.download, 'false');
+  context.renderConnection({...connected, checkedAt: (now - 89000) / 1000});
+  assert.equal(flow.dataset.state, 'active');
+  context.renderTraffic({dl_info_speed: 100, up_info_speed: 100});
+  now += 1100;
+  context.expireConnection();
+  assert.equal(flow.dataset.state, 'unknown', 'An old check expires at its original deadline');
+  assert.equal(flow.dataset.download, 'false');
+  assert.equal(flow.dataset.upload, 'false');
   context.renderConnection({...connected, checkedAt: (now - 100000) / 1000});
   assert.equal(find('#connection-flow').dataset.state, 'unknown');
   context.renderConnection({provider: null, checkedAt: now / 1000});

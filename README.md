@@ -1,5 +1,29 @@
 # MediaSeed
 
+## 0.1.62 · Mere plads til downloads på telefonen
+
+På telefonen viser topmenuen og de to dokmenuer Downloads, Søg, RSS, VPN og Mere.
+Åbn **Mere** for at finde Trackere, Overblik, Konvertering og Upload.
+På en stor skærm kan du stadig se alle otte punkter på én gang.
+Sidepanelet og den kompakte menu følger dit valg i indstillingerne.
+
+I **Downloads** kan du søge i listen med det samme. Åbn **Filtre** for at vælge
+status, tracker, kilde og sortering. **Vis filer** åbner filerne i en torrent.
+Når du markerer flere torrents på en lille skærm, viser en bjælke antallet.
+Tryk på **Handlinger** for at flytte eller fjerne dem og på **Skjul** for at
+fortsætte med at vælge. **Luk** rydder markeringen.
+
+Kontostatistik og kø ligger under listen. En tom kø og problemer med forbindelsen
+vises fortsat over listen. Ved en offentlig søgning og en trackersøgning viser
+**Filtre** også den valgte sortering og det mindste antal seedere.
+
+I toppen forbinder to lysbaner internettet, MediaVPN, MediaSeed og lageret.
+Blå viser download og grøn viser upload. Lysene bevæger sig med retningen af
+den målte trafik, når VPN er verificeret. En gammel måling eller manglende
+forbindelse stopper trafikanimationen. Vælg **Detaljer** for at åbne VPN.
+Animationerne respekterer indstillingen for reduceret bevægelse.
+Bruger du Andedammen, ligger **Pause dammen** under **Indstillinger → Udseende**.
+
 ## 0.1.61 · Afstand i uploadformularen
 
 Mappefiltre, hjælpetekst og forhåndsvisning har plads til tastaturfokus.

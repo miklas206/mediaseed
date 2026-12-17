@@ -181,9 +181,15 @@ function seedSwarmView(row) {
   summary.setAttribute('aria-label', `${t('Connected peers')}: ${t('Seeders')} ${seedPeerCount(row.num_seeds)}, ${t('Leechers')} ${seedPeerCount(row.num_leechs)}`);
   for (const [name, value, tone] of [['Seeders', row.num_seeds, 'seeders'], ['Leechers', row.num_leechs, 'leechers']]) {
     const part = element('span', t(name) + ' ', tone);
-    part.append(element('strong', seedPeerCount(value))); summary.append(part);
+    part.append(element('strong', seedPeerCount(value)));
+    if (tone === 'leechers') {
+      // Keep the information icon with the last count when the summary wraps.
+      const icon = element('span', 'i', 'seed-peer-info');
+      icon.setAttribute('aria-hidden', 'true');
+      part.append(icon);
+    }
+    summary.append(part);
   }
-  const icon = element('span', 'i', 'seed-peer-info'); icon.setAttribute('aria-hidden', 'true'); summary.append(icon);
   const panel = element('div', undefined, 'seed-peer-popover');
   panel.append(element('p', t('The visible counts are connected peers. Swarm totals are estimates from tracker/DHT announcements and may lag behind current connections. Tracker API counts are a separate observation.'), 'seed-peer-explanation'));
   function counts(label, seeders, leechers, className = '') {

@@ -1,3 +1,4 @@
+const {openView} = require('./workspace-actions.cjs');
 // Real UI, synthetic responses only. No torrent/VPN/production access.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'@playwright/test');
 const assert=require('node:assert/strict');
@@ -36,7 +37,7 @@ const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15398';
    await route.fulfill({json:data});
   });
   await page.goto(origin+'/static/index.html');
-  await page.locator('[data-view=conversions]').click();
+  await openView(page, 'conversions');
   if (!await page.locator('#conversion-mux-panel').evaluate(panel => panel.open)) await page.locator('#conversion-mux-panel > summary').click();
   await page.locator('#conversion-mux-recommendations').getByText(proposal.video.name,{exact:true}).waitFor();
   assert.equal(writes,0,'Suggestions must not queue or mutate torrents');
@@ -76,7 +77,7 @@ const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15398';
   mode='error';await page.evaluate(()=>window.dispatchEvent(new Event('conversion-refresh')));
   await page.locator('#conversion-mux-state').getByText(/Kunne ikke hente mux-forslag/).waitFor();
   mode='rows';queued=false;role='viewer';
-  await page.reload();await page.locator('[data-view=conversions]').click();
+  await page.reload();await openView(page, 'conversions');
   if (!await page.locator('#conversion-mux-panel').evaluate(panel => panel.open)) await page.locator('#conversion-mux-panel > summary').click();
   await page.locator('#conversion-mux-recommendations').getByText(proposal.video.name,{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Vælg kombination',exact:true}).count(),0);

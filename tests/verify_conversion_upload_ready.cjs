@@ -1,3 +1,4 @@
+const {openView} = require('./workspace-actions.cjs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE),assert=require('node:assert/strict');
 (async()=>{const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
 try{
@@ -12,7 +13,7 @@ try{
   if(path.startsWith('/api/uploader')||path.startsWith('/api/upload/')||path.startsWith('/api/auth/'))return route.continue();
   return route.fulfill({json:path==='/api/dashboard'?{runtime:{ready:true,downloadsEnabled:true},queue:{active:0,limit:8,waiting:0},torrents:[]}:path==='/api/activity'?{entries:[]}:path==='/api/storage'?{locations:[]}:[]});
  });
- await page.goto(base+'/');await page.locator('#workspace').waitFor({state:'visible'});await page.locator('[data-view=uploader]').click();
+ await page.goto(base+'/');await page.locator('#workspace').waitFor({state:'visible'});await openView(page, 'uploader');
  await page.waitForFunction(async()=>{const response=await fetch('/api/upload/upload-helper/'+('b'.repeat(24)));return response.ok&&(await response.json()).readyForReview;});
  const response=await context.request.get(base+'/api/upload/upload-helper/'+'b'.repeat(24));assert.equal(response.status(),200);const job=await response.json();console.log(JSON.stringify({ready:job.readyForReview,proof:job.conversionProof,version:job.automaticChecksVersion}));
  assert.equal(job.conversionProof.id,'a'.repeat(32));assert.equal(job.automaticChecksVersion,3);
@@ -23,6 +24,7 @@ try{
  await review.getByRole('button',{name:'Tjek dubletter'}).click();await review.getByText(/De eksisterende udgaver har tekniske forskelle/).first().waitFor();
  assert.equal(await review.getByRole('button',{name:'Upload til NordicBytes'}).count(),0);
  const send=review.getByRole('button',{name:'Start seeding',exact:true});assert.equal(await send.isDisabled(),true);
+ await review.getByLabel('Torrent til seeding').selectOption('link');
  await review.getByLabel('Link til den færdige upload').fill('https://nordicbytes.org/torrents/9');
  await review.locator('input[type=checkbox]').check();assert.equal(await send.isEnabled(),true);
  assert.equal((await(await context.request.get(base+'/__fixture/state')).json()).writes,0);

@@ -23,7 +23,8 @@
     const name=button.dataset.view||button.dataset.vpnTab;
     const holder=icon(paths[name]||paths.apps);
     if(globalThis.MediaBrandIcons){
-      holder.replaceChildren(MediaBrandIcons.nav(name));holder.dataset.prisme=name;
+      const brandName = button.dataset.navMark || name;
+      holder.replaceChildren(MediaBrandIcons.nav(brandName));holder.dataset.prisme=brandName;
       // Hydration may have run before the shell wrapped the button label.
       for(const duplicate of label.querySelectorAll('.prisme-nav-icon'))duplicate.remove();
     }
@@ -31,8 +32,27 @@
   }
   const placeholder = document.createComment('app navigation'); nav.before(placeholder);
   const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'app-navigation-toggle';
-  toggle.textContent = '☰'; toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-controls','app-navigation');
-  nav.id = 'app-navigation'; header.insertBefore(toggle, header.querySelector('.brand'));
+  nav.id = 'app-navigation';
+  const narrow = matchMedia('(max-width: 760px)');
+  const pages = Array.from(nav.querySelectorAll('button[data-view]'));
+  const secondary = pages.filter(button => !['downloads','torrent-search','feeds','vpn'].includes(button.dataset.view));
+  const panel = document.createElement('div');
+  panel.id = 'app-more-panel';
+  const shortSearch = document.createElement('span');
+  shortSearch.className = 'app-short-label';
+  shortSearch.setAttribute('aria-hidden', 'true');
+  nav.querySelector('[data-view="torrent-search"]')?.append(shortSearch);
+  const mark = document.createElement('span');
+  mark.className = 't-icon-swap';
+  for (const [key, path] of [['a','<path d="M4 12h.2M12 12h.2M20 12h.2" stroke-width="4"/>'], ['b','<path d="m6 6 12 12M6 18 18 6"/>']]) {
+    const glyph = icon(path);
+    glyph.classList.add('t-icon');
+    glyph.dataset.icon = key;
+    mark.append(glyph);
+  }
+  const moreLabel = document.createElement('span');
+  const menuIcon = icon('<path d="M4 6h16M4 12h16M4 18h16"/>');
+  let compact = false;
   const control = document.createElement('label'); control.className = 'app-navigation-setting';
   const caption = document.createElement('span'), select = document.createElement('select');
   const choices = [['follow-hub','Follow MediaHub'],['sidebar','Sidebar'],['topbar','Top navigation'],['dock-top','Top dock'],['dock-bottom','Bottom dock'],['launcher','Compact menu']];
@@ -43,22 +63,82 @@
   try {local = localStorage.getItem(key);} catch {}
   const valid = value => choices.some(([id]) => id === value && id !== 'follow-hub');
   const text = value => globalThis.MediaAppI18n?.t(value) || value;
-  function close() {root.dataset.navigationOpen='false';toggle.setAttribute('aria-expanded','false');}
+  function setOpen(open) {
+    root.dataset.navigationOpen = String(open);
+    toggle.setAttribute('aria-expanded', String(open));
+    mark.dataset.state = open ? 'b' : 'a';
+    panel.hidden = !open;
+    moreLabel.textContent = text(open ? 'Close' : 'More');
+    toggle.setAttribute('aria-label', text(open ? 'Close navigation' : compact ? 'More' : 'Open navigation'));
+  }
+  function close() { setOpen(false); }
+  function configureNavigation(reset) {
+    // Use the actual view buttons so permissions, alerts and history have one owner.
+    const next = pages.length > 0 && narrow.matches && ['topbar','dock-top','dock-bottom'].includes(root.dataset.appNavigation);
+    if (compact !== next || !toggle.isConnected) {
+      compact = next;
+      nav.classList.toggle('compact-navigation', compact);
+      if (compact) {
+        toggle.replaceChildren(mark, moreLabel);
+        nav.append(toggle, panel);
+        panel.append(...secondary);
+      } else {
+        if (panel.isConnected) {
+          nav.append(...pages);
+          panel.remove();
+        }
+        toggle.replaceChildren(menuIcon);
+        header.insertBefore(toggle, header.querySelector('.brand'));
+      }
+      toggle.setAttribute('aria-controls', compact ? panel.id : nav.id);
+    }
+    shortSearch.textContent = text('Search');
+    setOpen(!reset && root.dataset.navigationOpen === 'true');
+  }
+  narrow.addEventListener('change', () => configureNavigation(true));
   function apply() {
     const override = identity?.managed ? identity.navigationOverride : local;
     const value = valid(override) ? override : valid(identity?.appearance?.navigation) ? identity.appearance.navigation : 'topbar';
-    root.dataset.appNavigation = value;
+    const changed = root.dataset.appNavigation !== value || !toggle.isConnected;
+    if (changed) root.dataset.appNavigation = value;
     select.value = valid(override) ? override : 'follow-hub';
     select.disabled = saving;
-    caption.textContent = text('Navigation layout'); toggle.setAttribute('aria-label',text('Open navigation'));
+    caption.textContent = text('Navigation layout');
     for (const option of select.options) option.textContent = text(option.dataset.label);
-    if (value === 'topbar') header.insertBefore(nav, header.querySelector('.app-settings-button'));
-    else placeholder.parentNode.insertBefore(nav,placeholder.nextSibling);
-    close();
+    // A background account refresh must not move focused controls or dismiss the menu.
+    if (changed) {
+      if (value === 'topbar') header.insertBefore(nav, header.querySelector('.app-settings-button'));
+      else placeholder.parentNode.insertBefore(nav,placeholder.nextSibling);
+    }
+    configureNavigation(changed);
   }
-  toggle.onclick = () => {const open=root.dataset.navigationOpen!=='true';root.dataset.navigationOpen=String(open);toggle.setAttribute('aria-expanded',String(open));};
-  nav.addEventListener('click', event => {if(event.target.closest('button')) close();});
-  document.addEventListener('keydown', event => {if(event.key==='Escape') close();});
+  toggle.onclick = () => setOpen(root.dataset.navigationOpen !== 'true');
+  nav.addEventListener('click', event => {
+    if (!event.target.closest('button[data-view],button[data-vpn-tab]')) return;
+    const restore = panel.contains(document.activeElement);
+    close();
+    if (restore) toggle.focus({preventScroll:true});
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && root.dataset.navigationOpen === 'true') {
+      close();
+      toggle.focus({preventScroll:true});
+    }
+  });
+  const closeOutside = event => {
+    if (root.dataset.navigationOpen === 'true' && !nav.contains(event.target) && !toggle.contains(event.target)) close();
+  };
+  document.addEventListener('pointerdown', closeOutside);
+  document.addEventListener('focusin', closeOutside);
+  // Size sticky offsets to the selected language, font scale and actual dock.
+  const geometry = new ResizeObserver(entries => {
+    for (const {target} of entries) {
+      const px = target.offsetHeight;
+      if (px) root.style.setProperty(target === header ? '--measured-header' : '--measured-nav', px + 'px');
+    }
+  });
+  geometry.observe(header);
+  geometry.observe(nav);
   select.onchange = async () => {
     const navigationOverride = valid(select.value) ? select.value : null;
     saving = true; select.disabled = true;

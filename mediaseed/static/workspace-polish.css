@@ -174,3 +174,61 @@
  #torrents .seed-subline,#torrents .seed-upload-credit{font-size:.7rem;line-height:1.5}
  #torrents .seed-progress-cell small,#torrents .seed-activity small{font-size:.72rem}
 }
+
+/* One working title per view. The conversion and upload views supply their own. */
+#workspace .seed-page-heading .workspace-eyebrow,
+#workspace .seed-page-heading .workspace-intro > p,
+#workspace[data-current-view="conversions"] > .seed-page-heading { display:none; }
+#workspace .seed-page-heading {
+  gap:12px;
+  align-items:center;
+  margin-bottom:16px;
+  padding:0;
+}
+#workspace .seed-page-heading h1 {
+  font-size:clamp(1.32rem, 2vw, 1.65rem);
+  line-height:1.25;
+  letter-spacing:-.025em;
+}
+#workspace .workspace-page-actions:empty {display:none;}
+@media (max-width:760px) {
+  #workspace .workspace-page-actions button { min-height:44px; font-size:.875rem; }
+  #workspace .seed-page-heading { margin-bottom:12px; }
+}
+
+/* Keep Close in reach while long preferences and help text scroll together. */
+#app-settings[open] {
+  --settings-inset:clamp(12px, 3.5vw, 20px);
+  display:flex;
+  flex-direction:column;
+  box-sizing:border-box;
+  padding:var(--settings-inset);
+  overflow:hidden;
+}
+#app-settings .app-settings-heading {flex:none;margin-bottom:12px}
+#app-settings .app-settings-heading h2 {font-size:1.24rem}
+#app-settings .app-settings-close {min-width:44px;min-height:44px}
+#app-settings .app-settings-body {
+  min-height:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scroll-padding-block:12px;
+  margin-inline:calc(-1 * var(--settings-inset));
+  padding-inline:var(--settings-inset);
+}
+#app-settings .app-settings-panel:first-child {margin-top:0}
+#app-settings .app-settings-message:empty {display:none}
+#app-settings .app-settings-panel > .pond-motion {
+  position:static;
+  margin-top:14px;
+  min-height:44px;
+  font-size:.875rem;
+  padding:8px 14px;
+  border-radius:var(--radius-control, 10px);
+  box-shadow:none;
+}
+@media (max-width:760px) {
+  #app-settings .app-settings-panel :is(input:not([type=checkbox]),select,button) {min-height:44px;font-size:1rem}
+  #app-settings .transfer-unlimited {min-height:44px;width:fit-content}
+  #app-settings .transfer-unlimited input {width:20px;height:20px;accent-color:var(--accent)}
+}

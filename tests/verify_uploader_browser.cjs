@@ -1,3 +1,4 @@
+const {openView} = require('./workspace-actions.cjs');
 // Real auth/proxy/duplicate/publication API against synthetic upstreams only.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE);
 const assert=require('node:assert/strict');
@@ -23,7 +24,7 @@ const assert=require('node:assert/strict');
    return route.fulfill({json:data});
   });
   await page.goto(base+'/');await page.locator('#workspace').waitFor({state:'visible'});
-  await page.locator('[data-view=conversions]').click();
+  await openView(page, 'conversions');
   await page.locator('[data-conversion-view=history]').click();
   await page.locator('#conversion-completed').getByRole('button',{name:'Klargør upload'}).click();
   await page.locator('#uploader').waitFor({state:'visible'});
@@ -173,13 +174,13 @@ const assert=require('node:assert/strict');
    assert.equal((await(await context.request.get(base+'/__fixture/state')).json()).qbitWrites,1);
    assert.equal(await review.getByRole('button',{name:'Seeder',exact:true}).isDisabled(),true);
    // Clearing history must leave the conversion receipt usable by the uploader.
-   await page.locator('[data-view=conversions]').click();
+   await openView(page, 'conversions');
    await page.locator('[data-conversion-view=history]').click();
    await page.locator('#conversion-clear-history').click();
    await page.locator('#conversion-history-state').getByText(/poster fjernet/).waitFor();
    assert.equal(await page.locator('#conversion-completed .conversion-job').count(),0);
    const handoff=await context.request.get(base+'/api/uploader/conversions/'+'a'.repeat(32));assert.equal(handoff.status(),200);
-   await page.locator('[data-view=uploader]').click();
+   await openView(page, 'uploader');
   }
   if(width===1440||width===390)await page.screenshot({path:'/tmp/mediaseed-uploader-'+width+'.png',fullPage:true});
   assert.deepEqual(errors,[]);

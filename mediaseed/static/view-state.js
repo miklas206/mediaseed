@@ -30,11 +30,17 @@
       if (leaving || get(id)?.hidden || document.querySelector('dialog[open]')) return;
       let target;
       if (id === 'downloads') {
-        if (fields.includes(pos.focus)) target = get(pos.focus);
-        else if (pos.row >= 0 && pos.button >= 0)
+        if (fields.includes(pos.focus)) {
+          target = get(pos.focus);
+          if (target?.closest('#torrent-filters[hidden]')) get('show-torrent-filters')?.click();
+          const options = target?.closest('.seed-list-options');
+          if (options) options.open = true;
+        } else if (pos.row >= 0 && pos.button >= 0)
           target = get('torrents').children[pos.row]?.querySelectorAll(actions)[pos.button];
       }
-      (target || tab(id))?.focus({preventScroll:true});
+      const selected = target || tab(id);
+      const focus = selected?.closest('#app-more-panel[hidden]') ? document.querySelector('.app-navigation-toggle') : selected;
+      focus?.focus({preventScroll:true});
       scrollTo({top:Math.max(0,Number(pos.top)||0), behavior:'instant'});
     });
   }

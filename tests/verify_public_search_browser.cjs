@@ -49,6 +49,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   await page.evaluate(()=>{document.querySelector('#source-filter').selectedIndex=-1;renderTorrents();});
   assert.equal(await page.locator('#source-filter').inputValue(),'all');
   assert.equal(await page.locator('#torrents .torrent').count(),1);
+  await page.locator('#search').fill('no match');
   await page.keyboard.press('Tab');
   const reset = page.locator('#reset-torrent-filters');
   await reset.focus();
@@ -60,8 +61,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
     return Math.min(box.top - row.top, row.bottom - box.bottom) - ring;
   });
   assert.ok(free >= 3, 'Reset focus touches the toolbar at ' + width);
-  await page.locator('#search').fill('no match');
-  await page.locator('#reset-torrent-filters').click();
+  await reset.click();
   assert.equal(await page.locator('#torrents .torrent').count(),1);
   const overflow=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,off:[...document.querySelectorAll('body *')].filter(x=>x.getBoundingClientRect().width&&x.getBoundingClientRect().right>innerWidth+2).map(x=>x.tagName+'.'+x.className).slice(0,20)}));
   assert.ok(overflow.scroll<=width+2,JSON.stringify(overflow));
@@ -83,7 +83,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   assert.ok(layout.accountRow && !layout.clipped, navigation + ' ' + width + ' ' + JSON.stringify(layout));
   if(width<=760){
    if(navigation!=='dock-bottom'){const gap=await page.evaluate(()=>document.querySelector('.seed-page-heading').getBoundingClientRect().top-document.querySelector('#app-navigation').getBoundingClientRect().bottom);assert.ok(gap>=0,'Navigation overlaps heading: '+gap);}
-   const rects=await page.locator('#app-navigation button').evaluateAll(nodes=>nodes.filter(n=>!n.hidden).map(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};}));
+   const rects=await page.locator('#app-navigation button').evaluateAll(nodes=>nodes.filter(n=>n.offsetWidth).map(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};}));
+   assert.equal(rects.length,5,'Four primary views and More in one row');
+   assert.ok(rects.every(rect => rect.top === rects[0].top && rect.bottom - rect.top >= 44));
    for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++)assert.ok(rects[i].right<=rects[j].left+1||rects[j].right<=rects[i].left+1||rects[i].bottom<=rects[j].top+1||rects[j].bottom<=rects[i].top+1,'Overlapping navigation');
   }
   if(width===390&&navigation==='dock-top')await page.screenshot({path:'/tmp/mediaseed-mobile-downloads.png',fullPage:true});
@@ -94,7 +96,11 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   await page.waitForSelector('.public-search-result');
   assert.match(await page.locator('#public-search-status').textContent(),/Søgning afsluttet/);
   assert.ok(await page.locator('#native-search-plugins').textContent().then(x=>x.includes('The Pirate Bay')));
-  if(width===390&&navigation==='dock-top')await page.screenshot({path:'/tmp/mediaseed-mobile-search.png',fullPage:true});
+  if(width===390&&navigation==='dock-top'){
+   const firstResult=await page.locator('.public-search-result').first().evaluate(n=>n.getBoundingClientRect().top + scrollY);
+   assert.ok(firstResult < 600, 'First mobile result is visible above the fold: ' + firstResult);
+   await page.screenshot({path:'/tmp/mediaseed-mobile-search.png',fullPage:true});
+  }
   await page.waitForSelector('.search-measurement[data-observation="seeder"]');
   assert.equal(await page.locator('#native-search-min').inputValue(),'1');
   assert.equal(await page.locator('.public-search-result').count(),1);
@@ -118,11 +124,24 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   assert.equal(await page.locator('.result-file-list img').count(),0);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Overflow in file list');
   await page.locator('#native-search-auto').uncheck();
+  if (width <= 760) {
+    const summary = page.locator('#native-filter-toggle');
+    assert.match(await summary.textContent(), /Seed[\w]+ ↓ · Min. 1/);
+    await summary.click();
+    assert.equal(await summary.getAttribute('aria-expanded'), 'true');
+  }
   await page.locator('#native-search-min').fill('0');
   await page.locator('[data-search-add="0"]').waitFor();
   await page.locator('#native-search-sort').selectOption('size');
   await page.waitForFunction(()=>document.querySelector('.public-search-result').dataset.index==='0');
   await page.locator('#native-search-direction').selectOption('asc');
+  if (width <= 760) {
+    const summary = page.locator('#native-filter-toggle');
+    assert.match(await summary.textContent(), /Filstørrelse ↑ · Min. 0/);
+    await page.keyboard.press('Escape');
+    assert.equal(await summary.getAttribute('aria-expanded'), 'false');
+    assert.ok(await summary.evaluate(el => document.activeElement === el));
+  }
   await page.waitForFunction(()=>document.querySelector('.public-search-result').dataset.index==='85');
   await page.locator('[data-search-add="85"]').click();
   await page.waitForSelector('#add-torrent[open]');

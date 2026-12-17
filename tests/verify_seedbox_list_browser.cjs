@@ -1,3 +1,4 @@
+const {openFilters} = require('./workspace-actions.cjs');
 // All accounts, transfers, covers and VPN observations are synthetic.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
 const assert = require('node:assert/strict');
@@ -79,7 +80,8 @@ const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15392';
       const activity=bounds.find(e=>e.name==='seed-activity'),progress=bounds.find(e=>e.name==='seed-progress-cell');
       assert(activity.right<=progress.x+1,'Status and progress must occupy different columns');
     }
-    await page.locator('#tracker-filter').selectOption('NordicBytes');
+    await openFilters(page);
+  await page.locator('#tracker-filter').selectOption('NordicBytes');
     assert.equal(await page.locator('#torrents .torrent').count(),3);
     await page.locator('#search').fill('Sintel');assert.equal(await page.locator('#torrents .torrent').count(),1);
     await page.locator('#search').fill('');await page.locator('#tracker-filter').selectOption('');

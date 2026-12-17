@@ -6,6 +6,69 @@ globalThis.MediaSeedPackets = (() => {
     return typeof rate === 'number' && Number.isFinite(rate) && rate > 0
       ? Math.min(32, Math.max(1, Math.ceil(2 * Math.log2(1 + rate / 16384)))) : 0;
   }
+  // Lay out one pair of fibre bundles through the centres of the actual icons.
+  // The download page and the VPN page show the same route in opposite directions.
+  function tunnel(route, iconSelector) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const drawing = document.createElementNS(ns, 'svg');
+    drawing.setAttribute('class', 'route-tunnel');
+    drawing.setAttribute('aria-hidden', 'true');
+    drawing.setAttribute('focusable', 'false');
+    const bundles = ['download', 'upload'].map(direction => {
+      const group = document.createElementNS(ns, 'g');
+      group.setAttribute('class', 'tunnel-' + direction);
+      drawing.append(group);
+      return ['glow','outer','inner','rail','signal'].map(name => {
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('class', 'tunnel-' + name);
+        path.setAttribute('pathLength', '100');
+        group.append(path);
+        return path;
+      });
+    });
+    route.append(drawing);
+    let lastSize = '';
+    function resize() {
+      const bounds = route.getBoundingClientRect();
+      if (!bounds.width) return;
+      const icons = Array.from(route.querySelectorAll(iconSelector), node => node.getBoundingClientRect());
+      const x = icons.map(box => Math.round((box.left + box.width / 2 - bounds.left) * 10) / 10);
+      const y = icons[0].top + icons[0].height / 2 - bounds.top;
+      const size = [y,...x].join(',');
+      if (size === lastSize) return;
+      lastSize = size;
+      drawing.style.left = x[0] + 'px';
+      drawing.style.width = (x.at(-1) - x[0]) + 'px';
+      drawing.style.top = y + 'px';
+      for (const [direction, paths] of bundles.entries()) {
+        // Each strand narrows under a node and fans out in the space between nodes.
+        const side = direction === 0 ? -1 : 1;
+        const tracks = [1, 1.65, .56, 1, 1].map(scale => {
+          let path = 'M0 0';
+          for (let i=1; i<x.length; ++i) {
+            const span = x[i] - x[i-1];
+            const half = span / 2;
+            const rise = side * scale * Math.min(16, span * .135);
+            const reach = half * (1.1 - scale*.34);
+            path += 'c' + reach + ' 0 ' + (half * .62) + ' ' + rise + ' ' + half + ' ' + rise;
+            path += 's' + (half - reach) + ' ' + (-rise) + ' ' + half + ' ' + (-rise);
+          }
+          return path;
+        });
+        paths.forEach((path, i) => path.setAttribute('d', tracks[i]));
+        route.style.setProperty(direction ? '--upload-path' : '--download-path', 'path("' + tracks[3] + '")');
+      }
+    }
+    const observer = new ResizeObserver(resize);
+    observer.observe(route);
+    route.querySelectorAll(iconSelector).forEach(icon => observer.observe(icon));
+    if (typeof IntersectionObserver !== 'undefined') {
+      new IntersectionObserver(([entry]) => {
+        route.dataset.offscreen = String(!entry.isIntersecting);
+      }).observe(route);
+    }
+    resize();
+  }
   function mount(route) {
     const overlay = document.createElement('span');
     overlay.className = 'route-packets'; overlay.setAttribute('aria-hidden', 'true');
@@ -15,6 +78,7 @@ globalThis.MediaSeedPackets = (() => {
       overlay.append(lane); return {lane, target: 0, serial: 0};
     });
     route.append(overlay);
+    if (route.querySelector('.route-vpn')) tunnel(route, '.route-icon');
     // Share the route animation clock: boarding happens at the measured VPN hop,
     // including reverse upload traffic. CSSOM keeps this compatible with the CSP.
     let boardingRules = null, boardingPosition = '';
@@ -73,7 +137,7 @@ globalThis.MediaSeedPackets = (() => {
         const packet = document.createElement('i'); packet.className = 'traffic-packet packet-' + sizes[size];
         packet.style.setProperty('--packet-duration', durations[size] + 's');
         const phase = (serial * .61803398875) % 1;
-        packet.style.animationDelay = (phase * durations[size]) + 's';
+        packet.style.animationDelay = (-phase * durations[size]) + 's';
         packet.style.setProperty('--packet-rest', (phase * 100) + '%');
         packet.addEventListener('animationiteration', () => {
           if (state.lane.children.length > state.target) packet.remove();
@@ -88,5 +152,5 @@ globalThis.MediaSeedPackets = (() => {
       resize();
     }};
   }
-  return {count, mount};
+  return {count, mount, tunnel};
 })();

@@ -35,7 +35,8 @@
   const checkVPN = command('', () => document.querySelector('[data-view=vpn]').click());
   checkVPN.hidden = true;
   proof.append(clientState, element('span'), checkVPN);
-  heading.after(proof);
+  const proofHome = document.createComment('Queue connection warning');
+  heading.after(proofHome, proof);
 
   const columns = [
     ['name', 'Name'], ['state', 'Status'], ['progress', 'Progress'], ['dlspeed', 'Download'],
@@ -59,7 +60,7 @@
   const route = flow.querySelector('.download-route');
   const nodes = route.querySelectorAll('.download-route-node');
   nodes[2].querySelector('.route-icon').innerHTML = icon('<rect x="3" y="3" width="18" height="5" rx="2"/><rect x="3" y="10" width="18" height="5" rx="2"/><rect x="3" y="17" width="18" height="5" rx="2"/>');
-  nodes[3].querySelector('.route-icon').innerHTML = nodes[2].querySelector('.route-icon').innerHTML;
+  nodes[3].querySelector('.route-icon').innerHTML = icon('<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>');
   const metrics = element('div', undefined, 'seed-flow-metrics');
   const down = element('div', undefined, 'seed-flow-metric seed-rate-download');
   const up = element('div', undefined, 'seed-flow-metric seed-rate-upload');
@@ -72,11 +73,62 @@
   const overviewTitle = element('summary'); overview.append(overviewTitle);
   const statusCards = downloads.querySelector('.download-status-cards'); downloads.append(overview); overview.append(statusCards, downloads.querySelector('.automatic-activity'), downloads.querySelector('.client-details'));
 
+  // Keep the search field ready on a phone. Narrow layouts disclose tools in place.
+  const small = matchMedia('(max-width: 760px)');
+  const toggle = command(t('Filters'), () => showFilters(!expanded));
+  toggle.id = 'show-torrent-filters';
+  toggle.type = 'button';
+  filters.id = 'torrent-filters';
+  toggle.setAttribute('aria-controls', filters.id);
+  heading.prepend(toggle);
+  const countRow = document.querySelector('#count').parentElement;
+  let expanded = false;
+  function showFilters(open) {
+    expanded = open;
+    if (!expanded) more.open = false;
+    toggle.setAttribute('aria-expanded', String(open));
+    filters.hidden = small.matches && !open;
+    toggle.hidden = !small.matches;
+    syncFilters();
+  }
+  function syncFilters() {
+    const search = document.getElementById('search');
+    const placeholder = small.matches ? t('Search') + '…' : t('Search torrents…');
+    if (search.placeholder !== placeholder) search.placeholder = placeholder;
+    const active = ['filter','source-filter','tracker-filter'].filter(id => {
+      const field = document.getElementById(id);
+      return field.value && (id === 'tracker-filter' || field.value !== 'all');
+    }).length;
+    const label = t('Filters') + (active ? ' (' + active + ')' : '');
+    if (toggle.textContent !== label) toggle.textContent = label;
+    toggle.dataset.active = String(active > 0);
+    // Always surface incomplete responses, pending removals and filtered totals.
+    const age = Date.now() - lastTorrentSample;
+    const hide = !active && !search.value &&
+      !pendingRemovals.size && torrentSnapshotValid && age >= 0 && age < 30000 && (!small.matches || !expanded);
+    if (hide && countRow.contains(document.activeElement)) search.focus();
+    countRow.hidden = hide;
+  }
+  filters.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && small.matches) {
+      if (more.open) { more.open = false; moreTitle.focus(); }
+      else { showFilters(false); toggle.focus(); }
+    }
+  });
+  small.addEventListener('change', () => showFilters(filters.contains(document.activeElement)));
+  showFilters(false);
+
   let clientObserver = null;
 
   function renderClientProof() {
     const box = proof;
-    const recent = torrentSnapshotValid && Date.now() - lastTorrentSample < 30000;
+    const age = Date.now() - lastTorrentSample;
+    const recent = torrentSnapshotValid && age >= 0 && age < 30000;
+    const connected = downloadsEnabled && document.querySelector('#connection-flow').dataset.state === 'active';
+    const quiet = recent && connected && torrents.length > 0;
+    if (quiet && box.parentElement !== overview) overviewTitle.after(box);
+    if (!quiet && box.parentElement === overview) proofHome.after(box);
+    syncFilters();
     const time = lastTorrentSample ? new Date(lastTorrentSample).toLocaleTimeString(locale()) : null;
     const current = recent ? t("qBittorrent API responded at {0}", {0: time}) :
       time ? t("Last queue response at {0} · reconnecting", {0: time}) :
@@ -91,7 +143,7 @@
     box.querySelector('span').textContent = [current, hint,
       profile ? t(clientProfile ? "Selected VPN · {0}" : "Previous VPN · {0}", {0: profile}) : ""].filter(Boolean).join(" · ");
     const button = box.querySelector('button');
-    button.hidden = appRole !== "administrator" || (recent && downloadsEnabled);
+    button.hidden = appRole !== "administrator" || (recent && connected);
     button.textContent = t("Check VPN");
     if (clientObserver) clearTimeout(clientObserver);
     if (recent) clientObserver = setTimeout(() => { renderClientProof(); renderSummary(); }, Math.max(100, 30050 - (Date.now() - lastTorrentSample)));
@@ -148,8 +200,6 @@
     const format = value => typeof value === 'number' && Number.isFinite(value) ? trackerBytes(value) + '/s' : '—';
     down.replaceChildren(element('small', t('Download')), quantity(format(traffic?.dl_info_speed)));
     up.replaceChildren(element('small', t('Upload')), quantity(format(traffic?.up_info_speed)));
-    flow.querySelector('.download-flow-eyebrow').textContent = t('Protected traffic');
-    if (active) document.querySelector('#download-flow-status').textContent = t('VPN verified') + ' · ' + document.querySelector('#connection-country').textContent;
     const account = appRole === 'viewer' ? null : (globalThis.MediaSeedTrackerRows || []).find(row => row.status === 'ok' && row.stats);
     ratio.replaceChildren(element('small', t('Ratio')), element('strong', trackerNumber(account?.stats?.ratio)));
     ratio.hidden = appRole === 'viewer'; ratio.title = account ? account.name + ' · ' + t('Tracker account totals') : t('Account data unavailable');
@@ -163,7 +213,6 @@
     title.replaceChildren(document.createTextNode(t('Torrents') + ' '), total);
     total.textContent = torrentSnapshotValid && age >= 0 && age < 30000 ? '(' + torrents.filter(row => !pendingRemovals.has(row.hash)).length + ')' : '(—)';
     moreTitle.textContent = t('Display options'); overviewTitle.textContent = t('Account, queue and activity');
-    document.querySelector('#search').placeholder = t('Search torrents…');
     document.querySelector('#filter option[value=all]').textContent = t('All statuses');
     document.querySelector('#source-filter option[value=all]').textContent = t('All sources');
     const sort = document.querySelector('#sort').value, dir = document.querySelector('#sort-direction').value;
@@ -173,6 +222,7 @@
       if (cell.dataset.sortKey) cell.setAttribute('aria-label', t('Sort by {0}', {0:t(cell.dataset.label)}) + (selected ? ' · ' + t(dir === 'asc' ? 'Ascending' : 'Descending') : ''));
     }
     syncTrackers();
+    syncFilters();
   }
   globalThis.MediaSeedList = {decorate, syncTrackers, renderSummary, renderClientProof};
   for (const control of [document.querySelector('#sort'), document.querySelector('#sort-direction')]) control.addEventListener('change', renderSummary);

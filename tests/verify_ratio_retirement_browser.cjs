@@ -1,3 +1,4 @@
+const {openView} = require('./workspace-actions.cjs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
 (async()=>{const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
 const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15392';
@@ -30,10 +31,12 @@ for(const width of [1440,390]){
 
 
  const assert=require('node:assert/strict');
- assert.deepEqual(await page.locator('#app-navigation [data-view]').evaluateAll(rows=>rows.map(row=>row.dataset.view)),['downloads','feeds','trackers','insights','vpn']);
+ assert.deepEqual(await page.locator('#app-navigation [data-view]').evaluateAll(rows=>rows.map(row=>row.dataset.view)),
+   width <= 760 ? ['downloads','torrent-search','feeds','vpn','trackers','insights','conversions','uploader'] :
+     ['downloads','torrent-search','feeds','trackers','insights','conversions','uploader','vpn']);
  assert.equal(await page.locator('#ratio-scout,#ratio-form,[data-view="ratio-scout"],script[src*="ratio-scout"]').count(),0);
  assert.equal(await page.locator('#source-filter option[value=ratio]').count(),0);
- await page.locator('#torrents').getByText('Synthetic release',{exact:true}).waitFor();
+ await page.locator('#torrents').getByRole('button',{name:'Synthetic release',exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>seedSource({category:'MediaSeed-Ratio'})),'Tidligere automatiske downloads');
  await page.getByText('Earlier automatic release',{exact:true}).waitFor({state:'attached'});
  await page.locator('#automatic-activity').evaluate(node=>{for(let el=node;el;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;});
@@ -41,7 +44,7 @@ for(const width of [1440,390]){
  await page.locator('.automation-event button').click();
  assert.equal(await page.locator('#downloads').isVisible(),true);
  for(const view of ['trackers','insights','feeds','downloads']){
-  await page.locator('[data-view='+view+']').click();await page.locator('#'+view).waitFor({state:'visible'});
+  await openView(page, view);await page.locator('#'+view).waitFor({state:'visible'});
  }
  assert.equal(calls.some(path=>path.startsWith('/api/ratio-scout')),false);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);

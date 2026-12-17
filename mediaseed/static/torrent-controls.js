@@ -164,13 +164,35 @@ function placeTorrentActions(menu) {
   let bottom = document.documentElement.clientHeight;
   if (dock?.height && navigation === 'dock-top') top = Math.max(top, dock.bottom);
   if (dock?.height && navigation === 'dock-bottom') bottom = Math.min(bottom, dock.top);
+  const selection = document.querySelector('#torrent-action-panel:not([hidden])');
+  if (selection && getComputedStyle(selection).position === 'fixed') {
+    bottom = Math.min(bottom, selection.getBoundingClientRect().top);
+  }
 
   const above = box.top - top - 2 * gap;
   const below = bottom - box.bottom - 2 * gap;
+  const scroll = panel.scrollTop;
+  const label = panel.querySelector('.torrent-menu-label');
+  label.textContent = t('Torrent actions');
   panel.style.maxHeight = '';
   const upward = below < panel.offsetHeight && above > below;
   menu.dataset.upward = String(upward);
-  panel.style.maxHeight = Math.max(96, Math.floor(upward ? above : below)) + 'px';
+  const limit = Math.max(96, Math.floor(upward ? above : below));
+  panel.style.maxHeight = limit + 'px';
+  if (panel.scrollHeight > panel.clientHeight) {
+    label.textContent = t('Torrent actions · scroll for more');
+    // Open between two actions, leaving room for the last visible focus ring.
+    const start = panel.getBoundingClientRect().top - panel.scrollTop;
+    const clearance = Math.max(0, parseFloat(getComputedStyle(panel).rowGap) - 1);
+    let edge = 0;
+    for (const action of panel.querySelectorAll('button')) {
+      if (!action.offsetHeight) continue;
+      const end = Math.ceil(action.getBoundingClientRect().bottom - start + clearance);
+      if (end <= limit) edge = Math.max(edge, end);
+    }
+    if (edge >= 96) panel.style.maxHeight = edge + 'px';
+    panel.scrollTop = scroll;
+  }
   // The parent sits inside a padded list. Clamp both edges to the visible window.
   const right = menu.getBoundingClientRect().right;
   const target = Math.min(document.documentElement.clientWidth - gap, Math.max(right, gap + panel.offsetWidth));

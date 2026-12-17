@@ -1,3 +1,4 @@
+const {openSelection} = require('./workspace-actions.cjs');
 // Synthetic API only: no live torrents or file deletion.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
 const assert=require('node:assert/strict');
@@ -39,6 +40,7 @@ const assert=require('node:assert/strict');
   async function removeBatch(){
     await page.locator('#torrents .torrent-move-select input').first().waitFor();
     await page.getByRole('button',{name:'Vælg viste',exact:true}).click();
+    await openSelection(page);
     await panel.getByRole('button',{name:'Fjern / slet',exact:true}).click();
     await panel.getByRole('button',{name:'Slet torrents og filer…',exact:true}).click();
     await dialog.getByRole('checkbox').check();await dialog.getByRole('button',{name:'Slet torrents og filer',exact:true}).click();
@@ -66,6 +68,7 @@ const assert=require('node:assert/strict');
   await waitText('Fjernet: 0 af 3 færdige · 3 ikke bekræftet');failRemoval=false;
   await reset();
   const boxes=page.locator('#torrents .torrent-move-select input');await boxes.nth(0).check();await boxes.nth(1).check();
+  await openSelection(page);
   await panel.getByRole('button',{name:'Flyt og kontrollér',exact:true}).click();
   await waitText('Flytter: 0 af 2 færdige');
   job.items[0].phase='complete';job.items[0].verifiedFiles=1;

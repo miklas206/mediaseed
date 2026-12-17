@@ -36,13 +36,14 @@
   const caption = document.createElement('span'); caption.textContent = 'Theme';
   control.append(caption, select);
   const settings = document.createElement('dialog'); settings.className = 'app-settings-dialog'; settings.id = 'app-settings'; settings.setAttribute('aria-labelledby','app-settings-title');
-  settings.innerHTML = '<div class="app-settings-heading"><h2 id="app-settings-title"></h2><button type="button" class="app-settings-close"></button></div><section class="app-settings-panel"><h3 class="app-settings-appearance"></h3><p class="app-settings-help"></p></section><p class="app-settings-message" role="status" aria-live="polite" hidden></p>';
+  settings.innerHTML = '<div class="app-settings-heading"><h2 id="app-settings-title"></h2><button type="button" class="app-settings-close"></button></div><div class="app-settings-body"><section class="app-settings-panel"><h3 class="app-settings-appearance"></h3><p class="app-settings-help"></p></section><p class="app-settings-message" role="status" aria-live="polite" hidden></p></div>';
   settings.querySelector('.app-settings-panel').append(control);
   const button = document.createElement('button'); button.type = 'button'; button.className = 'app-settings-button'; button.setAttribute('aria-haspopup','dialog'); button.setAttribute('aria-controls','app-settings');
   button.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 3-.6 2.2-2 .9L4.3 5.5 2.5 8.6l1.6 1.6-.2 2.2-1.4 1.7 1.8 3.1 2.1-.6 2 1 .6 2.4h3.6l.6-2.4 2-1 2.1.6 1.8-3.1-1.4-1.7-.2-2.2 1.6-1.6-1.8-3.1-2.1.6-2-.9L12.6 3Z"/><circle cx="10.8" cy="11.5" r="3"/></svg><span></span>';
   const topbar = document.querySelector('.topbar:not(.extension-topbar)'); topbar?.insertBefore(button,topbar.querySelector('#logout'));
   if (topbar) document.body.append(settings);
-  const localMessage=settings.querySelector('.app-settings-message');
+  const content = settings.querySelector('.app-settings-body');
+  const localMessage = content.querySelector('.app-settings-message');
   if (document.querySelector('#downloads')) {
     const downloadsPanel = document.createElement('section'); downloadsPanel.className = 'app-settings-panel';
     const transferFields = [
@@ -60,13 +61,13 @@
         <p class="muted" data-i18n="The queue is shared by RSS and manual torrents. Forced starts bypass queue limits; paused torrents stay paused. More connections do not guarantee more speed.">The queue is shared by RSS and manual torrents. Forced starts bypass queue limits; paused torrents stay paused. More connections do not guarantee more speed.</p>
         <p id="transfer-settings-status" role="status"></p><button id="save-transfer-settings" type="submit" disabled data-i18n="Save connections and queue">Save connections and queue</button>
       </form>`;
-    settings.insertBefore(downloadsPanel, localMessage);
+    content.insertBefore(downloadsPanel, localMessage);
     const rssPanel = document.createElement('section'); rssPanel.className = 'app-settings-panel';
     rssPanel.innerHTML = '<h3 data-i18n="RSS refresh">RSS refresh</h3><form id="rss-settings-form"><label><span data-i18n="Fetch RSS every (minutes)">Fetch RSS every (minutes)</span><input id="rss-refresh-minutes" type="number" min="1" max="1440" step="1" required></label><p class="muted" data-i18n="Default: 5 minutes. Follow the minimum interval required by your tracker. This applies to all MediaSeed feeds; downloaded entries are checked approximately every 15 seconds.">Default: 5 minutes. Follow the minimum interval required by your tracker. This applies to all MediaSeed feeds; downloaded entries are checked approximately every 15 seconds.</p><p id="rss-settings-status" role="status"></p><button id="save-rss-settings" type="submit" data-i18n="Save RSS settings">Save RSS settings</button></form>';
-    settings.insertBefore(rssPanel, localMessage);
+    content.insertBefore(rssPanel, localMessage);
   }
 
-  button.addEventListener('click',()=>{localMessage.hidden=true;settings.showModal();window.dispatchEvent(new Event('mediaseed-settings-open'));});
+  button.addEventListener('click',()=>{localMessage.hidden=true;settings.showModal();content.scrollTop=0;window.dispatchEvent(new Event('mediaseed-settings-open'));});
   const close=settings.querySelector('.app-settings-close');close.textContent='\u00d7';close.addEventListener('click',()=>settings.close());
   settings.addEventListener('click',event=>{const r=settings.getBoundingClientRect();if(event.target===settings && (event.clientX<r.left || event.clientX>r.right || event.clientY<r.top || event.clientY>r.bottom))settings.close();});
   const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
@@ -75,7 +76,7 @@
   if(extensionLink) {
     extension=document.createElement('section');extension.className='app-settings-panel app-settings-extension';
     extension.innerHTML='<h3></h3><p class="extension-help"></p><label><span class="extension-browser-label"></span><select class="settings-extension-browser"><option value="chromium">Chrome / Edge / Brave / Opera</option><option value="firefox">Firefox</option><option value="safari">Safari / iPhone / iPad</option></select></label><div class="app-settings-actions"><a class="primary settings-extension-download" download></a></div>';
-    extensionLink.className='settings-extension-guide';extension.querySelector('.app-settings-actions').append(extensionLink);settings.insertBefore(extension,localMessage);
+    extensionLink.className='settings-extension-guide';extension.querySelector('.app-settings-actions').append(extensionLink);content.insertBefore(extension,localMessage);
     extension.querySelector('select').value=/Firefox/i.test(navigator.userAgent)?'firefox':/Safari/i.test(navigator.userAgent)&&!/Chrome|Chromium|Edg/i.test(navigator.userAgent)?'safari':'chromium';
     if(appleMobile){extension.querySelector('select').value='safari';extension.querySelector('select').disabled=true;}
     extension.querySelector('select').addEventListener('change',label);

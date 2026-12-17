@@ -2,7 +2,7 @@
 (() => {
   const workspace = document.querySelector('#workspace'); if (!workspace) return;
   const go = view => document.querySelector(`[data-view="${view}"]`)?.click();
-  const flow = element('section', undefined, 'download-flow'); flow.id='download-flow';flow.setAttribute('aria-label',t('Protected transfer route'));
+  const flow = element('section', undefined, 'download-flow'); flow.id='download-flow';flow.setAttribute('aria-label',t('VPN connection'));
   const description=element('strong',t('Waiting for status check'));description.id='download-flow-status';description.setAttribute('role','status');
   const route=element('div',undefined,'download-route');
   const svgIcon = path => {const holder=element('span',undefined,'route-icon');holder.setAttribute('aria-hidden','true');holder.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;return holder;};
@@ -12,9 +12,13 @@
     const node=element('span',undefined,'download-route-node');if(index===1)node.classList.add('route-vpn');node.append(svgIcon(routePaths[index]),element('strong',t(label)));route.append(node);
   }
   const flowHeading=element('div',undefined,'download-flow-heading');
-  flowHeading.append(element('span',t('Protected transfer route'),'download-flow-eyebrow'),description);
+  const showVPN = command(t('Details'), () => go('vpn'));
+  showVPN.type = 'button';
+  showVPN.className = 'flow-details';
+  flowHeading.append(description, showVPN);
   flow.append(flowHeading,route);workspace.querySelector('.seed-stats').before(flow);
   const packetFlow=MediaSeedPackets.mount(route);
+  MediaSeedPackets.tunnel(document.querySelector('.connection-route'), '.connection-icon');
   for(const [index,article] of [...workspace.querySelectorAll('.seed-stats article')].entries()) {
     const paths=['<path d="M12 3v18m-6-6 6 6 6-6"/>','<path d="M12 21V3m-6 6 6-6 6 6"/>','<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 9h16M4 15h16"/>'];
     const mark=svgIcon(paths[index]);mark.className='stat-icon';article.querySelector(':scope > span').replaceWith(mark);
@@ -69,19 +73,25 @@
     setTimeout(syncBadges, 0);
   }
   function render(){
-    const connectionState=document.querySelector('#connection-flow').dataset.state;
-    const active=connectionState==='active' && downloadsEnabled;
+    const state=document.querySelector('#connection-flow').dataset.state;
+    const connectionState=state==='active' && !downloadsEnabled ? 'unknown' : state;
+    const active=connectionState==='active';
     flow.dataset.state=connectionState;
     const age=Date.now()-lastTorrentSample;
     const traffic=torrentSnapshotValid&&age>=0&&age<30000?torrentTraffic():null;
     flow.hidden=document.querySelector('#downloads').hidden;
     packetFlow.update(traffic?.dl_info_speed,traffic?.up_info_speed,active&&!!traffic&&!document.hidden&&!flow.hidden);
     flow.dataset.active=String(active);flow.dataset.download=String(active&&!!traffic&&traffic.dl_info_speed>0);flow.dataset.upload=String(active&&!!traffic&&traffic.up_info_speed>0);
-    const status=active?!traffic?'Waiting for a fresh traffic measurement.':traffic&&(traffic.dl_info_speed>0||traffic.up_info_speed>0)?'Protected transfers active':'VPN ready · waiting for peers':connectionState==='connecting'?'Connecting · downloads blocked':connectionState==='unknown'?'Status cannot be verified':connectionState==='disconnected'?'No VPN selected':'Transfers blocked · check VPN';
-    description.textContent=t(status);
+    flow.setAttribute('aria-label', t('VPN connection'));
+    showVPN.setAttribute('aria-label', t('View VPN connection'));
     const connectionLabel = document.querySelector('#connection-status').textContent;
     if (feedStatus.textContent !== connectionLabel) feedStatus.textContent = connectionLabel;
     const runtime=document.querySelector('#connection-country').textContent;
+    const label = active ? t('VPN verified') + ' · ' + runtime
+      : t(connectionState === 'connecting' ? 'Connecting · downloads blocked'
+        : connectionState === 'unknown' ? 'Status cannot be verified'
+        : connectionState === 'disconnected' ? 'No VPN selected' : 'Transfers blocked · check VPN');
+    if (description.textContent !== label) description.textContent = label;
     vpn.replaceChildren(element('span',t('Connection')),element('strong',active?t('VPN verified'):t(connectionState==='connecting'?'Connecting · downloads blocked':connectionState==='unknown'?'Status cannot be verified':connectionState==='disconnected'?'No VPN selected':'Connection blocked')),element('small',active?runtime:t('Check the connection under VPN')));
 
     const accounts=globalThis.MediaSeedTrackerRows||[],row=accounts.find(row=>row.status==='ok'&&row.stats)||accounts.find(row=>row.stats)||accounts[0];

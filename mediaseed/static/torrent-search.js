@@ -20,6 +20,48 @@
   function validMinimum(input) {
     return input.value !== '' && input.validity.valid && Number.isInteger(input.valueAsNumber);
   }
+  const narrow = matchMedia('(max-width:760px)');
+  function filterPanel(prefix) {
+    const toggle = document.getElementById(prefix + '-filter-toggle');
+    const sections = toggle.getAttribute('aria-controls').split(' ').map(id => document.getElementById(id));
+    const input = setting(prefix, 'min');
+    const additional = Array.from(toggle.form?.querySelectorAll('#tracker-query-filters select') || []);
+    function summary() {
+      const {direction, minSeeders} = filters(prefix);
+      const order = setting(prefix,'sort').selectedOptions[0].textContent;
+      const min = validMinimum(input) ? minSeeders : '—';
+      const count = additional.filter(select => select.selectedIndex > 0).length;
+      const label = t('Filters') + (count ? ' (' + count + ')' : '');
+      const suffix = order + (direction === 'asc' ? ' ↑' : ' ↓') + ' · ' + t('Min. {count}', {count:min});
+      toggle.querySelector('span').textContent = label;
+      toggle.querySelector('small').textContent = suffix;
+      toggle.setAttribute('aria-label', [label, order, setting(prefix,'direction').selectedOptions[0].textContent,
+        t('Minimum seeders') + ' ' + min].join(' · '));
+    }
+    function show(open) {
+      toggle.hidden = !narrow.matches;
+      toggle.setAttribute('aria-expanded', String(open));
+      for (const section of sections) section.hidden = narrow.matches && !open;
+      summary();
+    }
+    toggle.onclick = () => show(sections[0].hidden);
+    for (const section of sections) {
+      section.addEventListener('input', summary);
+      section.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && narrow.matches) {
+          show(false);
+          toggle.focus();
+        }
+      });
+    }
+    narrow.addEventListener('change', () => show(sections.some(section => section.contains(document.activeElement))));
+    new MutationObserver(summary).observe(document.documentElement, {attributes:true, attributeFilter:['lang']});
+    show(false);
+    return {show, summary};
+  }
+  const nativePanel = filterPanel('native');
+  filterPanel('tracker');
+
   function rememberFilters(load) {
     const scope = typeof signedInScope === 'string' && signedInScope ? signedInScope : null;
     if (!scope) return;
@@ -292,6 +334,7 @@
   document.querySelector('#native-search-setup').onclick = async () => { try { await loadPlugins(true); } catch (error) { status.textContent = error.message; } };
   document.querySelector('[data-view="torrent-search"]').addEventListener('click', () => {
     rememberFilters(true);
+    nativePanel.summary();
     schedule();
     void loadSources('trackers').catch(notify);
     void loadPlugins().catch(error => {status.textContent = error.message;});
@@ -391,7 +434,10 @@
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (!validMinimum(minimum)) {
-      status.textContent = t('Enter a whole number between 0 and 9999999.'); minimum.focus();return;
+      status.textContent = t('Enter a whole number between 0 and 9999999.');
+      nativePanel.show(true);
+      minimum.focus();
+      return;
     }
     clearTimeout(timer); clearTimeout(queueTimer); clearTimeout(applyTimer);
     expanded.clear(); priority.clear(); visibleRows = []; supported = false;

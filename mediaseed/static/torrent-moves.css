@@ -35,7 +35,7 @@
 #downloads.torrent-actions-ready .download-filters .seed-list-options{margin-left:auto}
 #downloads.torrent-actions-ready .seed-torrent-panel{container-type:inline-size;min-width:0}
 #downloads.torrent-panel-open .seed-download-grid{grid-template-columns:minmax(0,1fr) 320px;align-items:start;gap:18px}
-#downloads .torrent-action-panel{position:sticky;top:18px;background:var(--surface);border:1px solid var(--accent-line,var(--line));border-radius:var(--workspace-radius,12px);min-width:0;overflow:hidden}
+#downloads .torrent-action-panel{position:sticky;background:var(--surface);border:1px solid var(--accent-line,var(--line));border-radius:var(--workspace-radius,12px);min-width:0;overflow:hidden}
 #downloads .torrent-action-panel[hidden]{display:none!important}
 .torrent-action-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:18px;border-bottom:1px solid var(--line)}
 .torrent-action-heading h3{font-size:1.05rem;margin:0}
@@ -165,4 +165,158 @@
 }
 @container(max-width:700px){
  #workspace[data-torrent-layout=list] #downloads.torrent-actions-ready :is(.torrent-table-header,#torrents>.torrent){--torrent-column-gap:14px}
+}
+
+/* Keep the list close to its title. Open filters use the same controls on every screen. */
+#downloads.torrent-actions-ready .torrent-titlebar {margin:14px 0 12px}
+#downloads.torrent-actions-ready .torrent-titlebar h2 {font-size:1.36rem}
+#downloads.torrent-actions-ready .seed-torrent-panel > .downloads-heading {padding-block:12px}
+#downloads.torrent-actions-ready .seed-torrent-panel > .download-filters {padding-block:12px}
+#workspace .torrent-pagination:has(#previous-page:disabled):has(#next-page:disabled) {display:none}
+#downloads #show-torrent-filters {padding-inline:13px;font-size:.85rem;min-height:44px}
+#downloads #show-torrent-filters:is([aria-expanded=true],[data-active=true]) {
+  color:var(--accent);border-color:var(--accent-line);background:var(--accent-bg);
+}
+#downloads #show-torrent-filters::after {
+  content:'';
+  width:6px;
+  height:6px;
+  margin:-3px 1px 0 2px;
+  border:solid currentColor;
+  border-width:0 1.5px 1.5px 0;
+  transform:rotate(45deg);
+}
+#downloads #show-torrent-filters[aria-expanded=true]::after {transform:rotate(225deg);margin-top:3px}
+#torrent-move-toolbar svg {display:none; width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:760px) {
+  #workspace {padding-inline:12px;padding-bottom:24px}
+  #workspace .download-flow {margin-bottom:14px}
+  #workspace #downloads.torrent-actions-ready .torrent-titlebar #new-torrent {min-height:44px}
+  #downloads.torrent-actions-ready .seed-torrent-panel > .downloads-heading {
+    display:flex;
+    flex-flow:row nowrap;
+    gap:10px;
+    padding:12px 3px;
+    align-items:center;
+  }
+  #downloads.torrent-actions-ready .downloads-heading > .torrent-search {width:auto;flex:1;min-width:0}
+  #downloads.torrent-actions-ready .torrent-search input {width:100%; min-height:44px}
+  #downloads.torrent-actions-ready .downloads-heading > .actions {
+    flex:none;
+    width:auto;
+    margin:0;
+  }
+  /* Conversion is already in the navigation. Keep selection beside the filter. */
+  #downloads.torrent-actions-ready .downloads-heading > .actions:not(:has(.torrent-move-toolbar:not([hidden]))),
+  #downloads.torrent-actions-ready .torrent-move-toolbar [data-conversion-history] {display:none}
+  #downloads.torrent-actions-ready .torrent-move-toolbar {flex-wrap:nowrap;gap:10px;flex:none}
+  #downloads.torrent-actions-ready .torrent-move-toolbar button {
+    min-height:44px;
+    padding:7px 10px;
+    font-size:.8rem;
+    flex:none;
+  }
+  #downloads.torrent-actions-ready .torrent-move-toolbar button[data-selected=true] {
+    color:var(--accent);background:var(--accent-bg);border-color:var(--accent-line);
+  }
+  #downloads.torrent-actions-ready .torrent-move-toolbar:has(.torrent-move-history:not([hidden])) button {width:44px}
+  #torrent-move-toolbar:has(.torrent-move-history:not([hidden])) .torrent-action-label {clip-path:inset(50%);position:absolute;width:1px;height:1px;overflow:hidden}
+  #torrent-move-toolbar:has(.torrent-move-history:not([hidden])) svg {display:block}
+  #downloads.torrent-actions-ready .torrent-filter-field select {min-height:44px}
+  #downloads.torrent-actions-ready .seed-torrent-panel > .download-filters {padding:12px 3px;gap:12px}
+  #downloads.torrent-actions-ready .download-filters > .toolbar {gap:12px}
+  #workspace #downloads .seed-torrent-panel > .heading:has(#reset-torrent-filters) {
+    flex-wrap:wrap;gap:10px;padding:10px 3px;
+  }
+  #workspace #downloads .seed-list-options {width:100%;margin-left:0}
+  #workspace #downloads .seed-list-options > summary {
+    display:flex;align-items:center;min-height:44px;gap:10px;width:fit-content;
+    padding:6px 12px;font-size:.8rem;
+  }
+  #workspace #downloads .seed-list-options > summary::before {content:'▸'}
+  #workspace #downloads .seed-list-options[open] > summary::before {content:'▾'}
+  #workspace #downloads .seed-list-option-fields {
+    position:static;min-width:0;padding:14px 0 0;
+    grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;
+    background:none;border:0;box-shadow:none;
+  }
+  #workspace .seed-overview-details > summary {min-height:44px;font-size:.82rem;padding:10px 6px}
+}
+@media (max-width:355px) {
+  #downloads #show-torrent-filters {padding-inline:9px}
+  #downloads.torrent-actions-ready .torrent-move-toolbar button {width:44px}
+  #torrent-move-toolbar .torrent-action-label {clip-path:inset(50%);position:absolute;width:1px;height:1px;overflow:hidden}
+  #torrent-move-toolbar svg {display:block}
+}
+
+/* Respect the space used by the sticky header and either navigation dock. */
+#downloads {
+  --selection-top:calc(var(--frame-top,64px) + 12px);
+  --selection-bottom:calc(12px + env(safe-area-inset-bottom));
+}
+:root[data-app-navigation=dock-top] #downloads {
+  --selection-top:calc(var(--frame-top) + var(--frame-nav) + 22px);
+}
+:root[data-app-navigation=dock-bottom] #downloads {
+  --selection-bottom:calc(var(--frame-nav) + 22px + env(safe-area-inset-bottom));
+}
+#downloads .torrent-action-panel {
+  top:var(--selection-top);
+  max-height:calc(100dvh - var(--selection-top) - var(--selection-bottom));
+  display:flex;
+  flex-direction:column;
+}
+#downloads .torrent-action-heading {flex:none;gap:10px}
+#downloads .torrent-action-heading h3 {min-width:0;overflow-wrap:anywhere}
+#downloads .torrent-action-body {overflow:auto;overscroll-behavior:contain;scroll-padding-block:12px}
+#downloads .torrent-action-tabs {gap:10px}
+#downloads .torrent-action-panel .selection-count {display:none}
+#downloads .torrent-action-panel :is(.selection-toggle,.torrent-action-body)[hidden] {display:none}
+@media (max-width:1100px) {
+  /* Keep the same rows in place on selection, including across orientation changes. */
+  #downloads.torrent-panel-open .seed-download-grid {padding-bottom:76px}
+  #downloads .torrent-action-panel {
+    position:fixed;
+    left:0;
+    right:0;
+    width:min(716px, calc(100% - 24px));
+    margin-inline:auto;
+    top:auto;
+    bottom:var(--selection-bottom);
+    z-index:14;
+    box-shadow:0 6px 24px #0005;
+  }
+  #downloads .torrent-action-panel .selection-title {display:none}
+  #downloads .torrent-action-panel .selection-count {display:inline}
+  #downloads .torrent-action-heading {padding:9px 10px 9px 14px}
+  #downloads .torrent-action-heading h3 {font-size:.91rem;flex:1}
+  #downloads .selection-collapsed .torrent-action-heading {border-bottom:0}
+  #downloads .torrent-action-panel button {min-height:44px;font-size:.84rem;padding:8px 10px}
+  #downloads .torrent-action-panel select {min-height:44px;font-size:1rem}
+  #downloads .torrent-action-panel .selection-toggle {color:var(--accent);border-color:var(--accent-line);background:var(--accent-bg)}
+  #downloads .torrent-action-body {padding:14px}
+  #downloads .torrent-action-body .torrent-selection-summary {display:none}
+  #downloads .torrent-action-body p:empty {display:none}
+  #downloads .torrent-action-body form {margin:0}
+  #downloads .torrent-action-tabs {padding-bottom:0}
+  #downloads .torrent-action-body .torrent-move-path {margin-block:0}
+  #downloads .torrent-action-body > .muted {margin-block:12px}
+  #downloads .torrent-action-body > button {margin:8px 0}
+  #downloads .torrent-action-body > small + button {margin-top:18px!important}
+  #downloads .torrent-action-panel {overflow-anchor:none}
+  #downloads #torrents .torrent-is-selected {box-shadow:none!important}
+  #downloads .torrent-action-heading .selection-count {font-variant-numeric:tabular-nums}
+  #downloads .torrent-action-heading button {flex:none}
+  #downloads .torrent-action-heading h3 {line-height:1.35}
+  #downloads .torrent-action-body .torrent-move-names {max-height:clamp(72px,16dvh,145px)}
+  :root:has(#downloads.torrent-panel-open:not([hidden])) {scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  :root[data-app-navigation=dock-bottom]:has(#downloads.torrent-panel-open:not([hidden])) {
+    scroll-padding-bottom:calc(110px + var(--frame-nav) + env(safe-area-inset-bottom));
+  }
+}
+@media (min-width:901px) and (max-width:1100px) {
+  :root[data-app-navigation=sidebar] #downloads .torrent-action-panel {
+    left:var(--app-sidebar-width);
+    width:min(716px, calc(100% - var(--app-sidebar-width) - 24px));
+  }
 }

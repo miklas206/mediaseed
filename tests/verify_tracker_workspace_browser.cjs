@@ -1,3 +1,4 @@
+const {openView} = require('./workspace-actions.cjs');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
 (async()=>{const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
 const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15392';
@@ -29,7 +30,7 @@ for(const width of [1440,390,320]){
  await page.goto(origin+'/static/index.html');await page.locator('#workspace').waitFor({state:'visible'});
 
  Object.assign(stats,data.history[0].samples.at(-1).stats);
- await page.locator('[data-view=trackers]').click();await page.locator('.history-line').waitFor();
+ await openView(page, 'trackers');await page.locator('.history-line').waitFor();
  if(await page.locator('#insight-account').inputValue()!=='good')throw Error('Wrong default account');
  const assert=require('node:assert/strict');
  assert.equal(await page.locator('.tracker-account-summary>.insight-facts dt').count(),6);
@@ -45,7 +46,7 @@ for(const width of [1440,390,320]){
  await page.waitForTimeout(400);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'Overflow');
  await page.screenshot({path:(process.env.TEST_PICTURES || process.cwd()+'/docs/previews')+'/trackers-'+width+'.png',fullPage:true});if(width===1440)await page.locator('.tracker-workspace').screenshot({path:(process.env.TEST_PICTURES || process.cwd()+'/docs/previews')+'/tracker-panel.png'});
- await page.locator('[data-view=insights]').click();
+ await openView(page, 'insights');
  assert.equal(await page.locator('#insights .insight-chart').count(),0);assert.equal(await page.locator('#insights .insight-facts').count(),0);
  assert.equal(await page.locator('#insights .insight-torrent:visible').count(),2);
  await page.waitForTimeout(400);
@@ -53,8 +54,9 @@ for(const width of [1440,390,320]){
  await page.locator('[data-view=torrent-search]').click();
    await page.locator('#torrent-search #tracker-search').waitFor({state:'visible'});
  await page.locator('#tracker-account').selectOption('good');
+ if (width <= 760) await page.locator('#tracker-filter-toggle').click();
  await page.locator('#tracker-search [name=free]').selectOption('100');await page.locator('#tracker-search [name=double]').selectOption('true');await page.locator('#tracker-search-submit').click();await page.getByText('Test search release',{exact:true}).waitFor();
- await page.locator('[data-view=trackers]').click();
+ await openView(page, 'trackers');
  await page.getByText('Administrer trackerkonti',{exact:true}).click();
  await page.locator('#tracker-list .source-row').last().getByRole('button',{name:'Rediger',exact:true}).click();
  await page.locator('#trackers-editor').waitFor();
