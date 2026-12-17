@@ -88,7 +88,7 @@
           panel.remove();
         }
         toggle.replaceChildren(menuIcon);
-        header.insertBefore(toggle, header.querySelector('.brand'));
+        header.querySelector('.brand').after(toggle);
       }
       toggle.setAttribute('aria-controls', compact ? panel.id : nav.id);
     }
@@ -96,6 +96,18 @@
     setOpen(!reset && root.dataset.navigationOpen === 'true');
   }
   narrow.addEventListener('change', () => configureNavigation(true));
+  // Keep the keyboard sequence in the same order as the visible header.
+  const secondRow = matchMedia('(max-width: 1439px)');
+  function placeNavigation() {
+    const top = root.dataset.appNavigation === 'topbar';
+    const parent = top ? header : placeholder.parentNode;
+    const before = top ? (secondRow.matches ? null : header.querySelector('[data-hub-return]')) : placeholder.nextSibling;
+    if (nav === before || (nav.parentNode === parent && nav.nextSibling === before)) return;
+    const focused = nav.contains(document.activeElement) ? document.activeElement : null;
+    parent.insertBefore(nav, before);
+    focused?.focus({preventScroll:true});
+  }
+  secondRow.addEventListener('change', placeNavigation);
   function apply() {
     const override = identity?.managed ? identity.navigationOverride : local;
     const value = valid(override) ? override : valid(identity?.appearance?.navigation) ? identity.appearance.navigation : 'topbar';
@@ -106,10 +118,7 @@
     caption.textContent = text('Navigation layout');
     for (const option of select.options) option.textContent = text(option.dataset.label);
     // A background account refresh must not move focused controls or dismiss the menu.
-    if (changed) {
-      if (value === 'topbar') header.insertBefore(nav, header.querySelector('.app-settings-button'));
-      else placeholder.parentNode.insertBefore(nav,placeholder.nextSibling);
-    }
+    if (changed) placeNavigation();
     configureNavigation(changed);
   }
   toggle.onclick = () => setOpen(root.dataset.navigationOpen !== 'true');

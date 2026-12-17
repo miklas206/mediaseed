@@ -105,7 +105,8 @@
     // A sticky tab may have been used halfway down a long list. Start the new
     // panel at its heading without sliding the controls out from under the pointer.
     if ((changed || focus) && window.scrollY > 0) {
-      const top = parseFloat(getComputedStyle(bar).top) || 0;
+      const pinned = getComputedStyle(bar).position === 'sticky' ? bar : bar.parentElement;
+      const top = parseFloat(getComputedStyle(pinned).top) || 0;
       if (page.getBoundingClientRect().top < top) window.scrollTo({ top: 0, behavior: 'instant' });
     }
   }

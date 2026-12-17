@@ -33,7 +33,8 @@ body > header.topbar > .brand {
 .topbar > .brand strong { font-size: 18px; }
 .topbar > .brand .brand-parent { display: none; }
 .topbar.extension-topbar { display: flex; justify-content: flex-start; }
-.extension-topbar > .extension-home { margin-inline-start: auto; }
+.extension-topbar > .brand { margin-inline-end: auto; }
+.topbar .return-arrow { font:20px/1 Arial,sans-serif; }
 
 .topbar [data-hub-return] {
   display: inline-flex;
@@ -132,17 +133,14 @@ body > footer.hub-frame-footer {
   .topbar [data-hub-return] {
     justify-content: center;
     min-width: 36px;
-    font-size: 18px;
   }
-  .topbar [data-hub-return] .return-name { display: none; }
   .topbar > .brand strong { font-size: 16px; }
   .topbar.extension-topbar .brand { flex-shrink: 0; }
 }
 
 @media (max-width: 355px) {
-  body > header.topbar:has(.app-navigation-toggle:not([hidden])) > .brand .brand-mark { display: none; }
   body > header.topbar { padding-inline: 10px !important; gap: 9px; }
-  .topbar .app-hub-back { line-height: 1; }
+  .topbar [data-hub-return] .return-name { display: none; }
 }
 
 /* Keep the phone's account actions on one line with full-sized tap targets. */
@@ -150,7 +148,7 @@ body > footer.hub-frame-footer {
   :root[data-app-kind="seed"] { --app-header-height:56px; }
   :root[data-app-kind="seed"] body > header.topbar {
     padding:8px 10px !important;
-    row-gap:8px;
+    gap:8px;
   }
   :root[data-app-kind="seed"] .topbar > :is(button,[data-hub-return]):not([hidden]) {
     min-height:44px;
@@ -166,23 +164,30 @@ body > footer.hub-frame-footer {
     white-space:nowrap;
   }
   :root[data-app-kind="seed"] body > header.topbar > .app-settings-button > span {display:none;}
-  :root[data-app-kind="seed"] .topbar [data-hub-return] .return-name {display:none;}
-  :root[data-app-kind="seed"] .topbar [data-hub-return] {font-size:1.2rem;}
+  :root[data-app-navigation="topbar"] .topbar #app-navigation.compact-navigation {border:0}
+  :root[data-app-kind="seed"] .topbar > #logout { --logout-text:none; --logout-icon:block; }
 }
 @media (max-width:355px) {
   :root[data-app-kind="seed"] body > header.topbar {column-gap:8px;}
-  :root[data-app-kind="seed"] body > header.topbar > .brand {gap:0;}
+  :root[data-app-kind="seed"] body > header.topbar > .brand {gap:4px;}
+  :root[data-app-kind="seed"] body > header.topbar > .brand strong {font-size:.875rem;}
+  :root[data-app-kind="seed"] body > header.topbar {padding-inline:8px !important;}
 }
 
 .topbar > #logout > svg {display:none}
-@media (max-width:400px) {
-  :root:is([data-app-navigation=launcher],[data-app-navigation=sidebar]) .topbar {--logout-text:none;--logout-icon:block}
-}
-@media (max-width:355px) {
-  .topbar {--logout-text:none;--logout-icon:block}
-}
-@media (max-width:400px) {
+@media (max-width:480px) {
   .topbar > #logout {min-width:44px;padding-inline:8px}
   .topbar > #logout > svg {display:var(--logout-icon,none)}
   .topbar > #logout > span {display:var(--logout-text,inline)}
+  .extension-topbar .brand { padding-inline:0 !important; }
+  .extension-topbar > :is(a,[data-hub-return]) { min-height:44px; display:inline-flex; align-items:center; }
+}
+@media (max-width:340px) {
+  :root:is([data-app-navigation=launcher],[data-app-navigation=sidebar]) body > header.topbar > .brand strong {font-size:.8125rem}
+  :root:is([data-app-navigation=launcher],[data-app-navigation=sidebar]) .topbar .brand-mark {width:23px;height:23px}
+}
+@media (max-width:400px) {
+  .extension-topbar [data-hub-return] { min-width:44px; }
+  .extension-topbar [data-hub-return] .return-name { display:none; }
+  :root:is([data-app-navigation=launcher],[data-app-navigation=sidebar]) .topbar [data-hub-return] .return-name {display:none;}
 }

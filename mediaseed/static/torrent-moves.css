@@ -189,8 +189,10 @@
 #downloads #show-torrent-filters[aria-expanded=true]::after {transform:rotate(225deg);margin-top:3px}
 #torrent-move-toolbar svg {display:none; width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 @media (max-width:760px) {
-  #workspace {padding-inline:12px;padding-bottom:24px}
-  #workspace .download-flow {margin-bottom:14px}
+  #workspace {padding-inline:clamp(9px, 2.6vw, 14px);padding-bottom:24px}
+  :root:not([data-app-navigation=dock-top]) #workspace {padding-top:12px}
+  #workspace .download-flow {margin-bottom:10px}
+  #workspace #downloads .torrent-titlebar {margin-block:10px}
   #workspace #downloads.torrent-actions-ready .torrent-titlebar #new-torrent {min-height:44px}
   #downloads.torrent-actions-ready .seed-torrent-panel > .downloads-heading {
     display:flex;

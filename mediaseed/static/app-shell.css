@@ -189,7 +189,7 @@ body { font-size: 1rem; }
   }
   :root[data-app-navigation="topbar"] .topbar #app-navigation.compact-navigation {
     position:relative;
-    padding-top:8px;
+    padding-top:0;
   }
   :root[data-app-navigation] #app-navigation.compact-navigation {
     display:flex;
@@ -203,7 +203,7 @@ body { font-size: 1rem; }
     flex-direction:column;
     justify-content:center;
     padding:5px 2px !important;
-    gap:4px;
+    gap:3px;
     font-size:.75rem !important;
     line-height:1.2;
     min-height:46px !important;

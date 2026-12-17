@@ -53,3 +53,59 @@
 
 /* The selected filename must not set the minimum width of the form's grid track. */
 #upload-prepare { grid-template-columns: minmax(0, 1fr); }
+
+/* Each upload keeps the same six accessible destinations. A narrow row
+   shows the current step by name, with the other names available to AT. */
+#uploader-workspace nav.steps {
+  padding:0;
+  gap:8px;
+  margin:12px 0;
+  background:none;
+  border:0;
+  border-radius:0;
+  box-shadow:inset 0 -1px var(--line);
+}
+#uploader-workspace nav.steps button[data-step] {
+  position:relative;
+  justify-content:center;
+  min-height:44px;
+  min-width:0;
+  padding:6px 4px;
+  color:var(--muted);
+  border:0;
+  border-radius:0;
+  border-bottom:3px solid transparent;
+  background:transparent;
+}
+#uploader-workspace nav.steps button[data-step][aria-current=step] {
+  color:var(--accent);
+  border-bottom-color:currentColor;
+  background:none;
+}
+#uploader-workspace nav.steps button[data-step]:disabled {opacity:.78}
+#uploader-workspace nav.steps button[data-step]:focus-visible {outline-offset:-3px}
+@media(max-width:760px) {
+  #uploader-workspace .intro {margin-bottom:10px}
+  #uploader-workspace .intro h1 {font-size:1.32rem;line-height:1.25;margin:0 0 4px}
+  #uploader-workspace .intro > p:last-child {font-size:.84rem;line-height:1.45}
+  #uploader-workspace nav.steps {grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:10px 0}
+  #uploader-workspace nav.steps button[data-step] {gap:4px;font-size:.8rem}
+  #uploader-workspace nav.steps button[data-step] svg {display:none}
+  #uploader-workspace nav.steps button[data-step] .prisme-nav-icon {display:none}
+  #uploader-workspace .wizard-panel.card {padding:12px}
+  #uploader-workspace .file-controls > label {min-width:0; margin-bottom:6px}
+  #uploader-workspace .file-controls :is(input,select) {width:100%;min-width:0;min-height:44px;padding-inline:9px;font-size:16px}
+  #uploader-workspace .folder-options {margin-top:8px}
+  #uploader-workspace .folder-options > summary {min-height:44px;padding-block:10px}
+}
+@media(min-width:360px) and (max-width:760px) {
+  #uploader-workspace .two.file-controls {grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr); gap:10px}
+}
+@media(min-width:375px) and (max-width:700px) {
+  #uploader-workspace nav.steps {display:flex;gap:8px}
+  #uploader-workspace nav.steps button[data-step] {flex:1 0 44px}
+  #uploader-workspace nav.steps button[data-step][aria-current=step] {flex:1 0 auto}
+  #uploader-workspace nav.steps button[data-step]:not([aria-current]) > span:last-child:not(.step-number) {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+  }
+}

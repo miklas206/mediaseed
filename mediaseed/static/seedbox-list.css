@@ -481,3 +481,29 @@
 .rate-spark path { fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; }
 @container (max-width:145px) { .rate-spark svg { width:32px; } }
 @container (max-width:122px) { .rate-spark { display:none; } }
+
+/* Put the four readings on one line when there is room for their units.
+   Keep the narrower two-column variant for small windows and enlarged type. */
+@container signal (max-width:600px) {
+  #workspace .download-flow-heading {padding:8px 8px 0 12px}
+  #workspace .download-route {padding-block:3px 8px}
+  #workspace .download-route-node {gap:5px}
+}
+@container signal (min-width:22rem) and (max-width:600px) {
+  #workspace .seed-flow-metrics {
+    grid-template-columns:1fr 1fr .74fr 1.15fr;
+    gap:8px;
+    padding:8px;
+  }
+  #workspace .seed-flow-metrics button.seed-flow-metric {
+    display:grid;
+    align-content:center;
+    justify-content:stretch;
+    padding-inline:5px 0;
+    gap:4px;
+    border-left:1px solid var(--line);
+  }
+  #workspace .seed-flow-metrics button.seed-flow-metric:first-child {padding-left:0;border-left:0}
+  #workspace .seed-flow-metrics button.seed-flow-metric small {font-size:.72rem;line-height:1.35}
+  #workspace .seed-flow-metrics button.seed-flow-metric strong {font-size:.85rem;line-height:1.3}
+}

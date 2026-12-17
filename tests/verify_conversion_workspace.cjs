@@ -287,6 +287,24 @@ async function scenario(browser, width, nav) {
     await expect(l('html')).toHaveAttribute('data-app-navigation', nav);
     await aligned(page, 'find');
     await geometry(page, 'find');
+    await expect(l('header.topbar > .brand:first-child')).toBeVisible();
+    if (nav === 'topbar') {
+      await expect(l('header.topbar > #app-navigation')).toBeVisible();
+    }
+    const header = l('#conversions > .cv-header');
+    await expect(header.locator('[role="tablist"] > [role="tab"]')).toHaveCount(4);
+    const strip = await header.locator('[role="tablist"]').boundingBox();
+    const update = await header.locator('#conversion-refresh').boundingBox();
+    const title = await header.locator('h1').boundingBox();
+    if (width <= 760) {
+      expect(strip.y).toBeGreaterThanOrEqual(update.y + update.height + 7);
+      expect(strip.height).toBeLessThan(51);
+      expect(strip.height).toBeGreaterThanOrEqual(44);
+      expect(title.x + title.width).toBeLessThanOrEqual(update.x - 7);
+    } else if (width >= 1440) {
+      expect(strip.x).toBeGreaterThanOrEqual(title.x + title.width + 7);
+      expect(strip.x + strip.width).toBeLessThanOrEqual(update.x - 7);
+    }
     await expect(l('#cv-selection')).toBeHidden();
     assert(
       await l('.conversion-navigation .t-tabs-pill').evaluate((node) =>

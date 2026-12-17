@@ -1,5 +1,9 @@
 # MediaSeed
 
+## 0.1.70 · Mere plads på mobilen
+
+Logoet står først i topbjælken. Menuen bruger pladsen ved siden af logoet på brede skærme. Søgning, konvertering og upload har enklere underfaner, og tallene for overførsler står ved siden af hinanden, når der er plads.
+
 ## 0.1.69 · Afstand ved valg af film
 
 På mobil står placering og tag under hinanden ved fælles gennemgang. Der er

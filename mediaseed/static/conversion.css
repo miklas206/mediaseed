@@ -80,8 +80,6 @@
   min-width: 0;
   align-content: start;
   max-width: 1180px;
-  overflow-x:clip;
-  overflow-clip-margin:10px;
   margin-inline: auto;
 }
 :root[data-app-navigation="dock-bottom"] #conversions {
@@ -193,10 +191,23 @@
 #conversions svg.cv-icon {width:18px;height:18px;flex:none}
 #conversions :is(#conversion-analyze,#conversion-refresh) {align-self:center}
 
-/* The active surface moves independently of the labels and counts. */
+/* Local destinations live in the section heading. The moving underline
+   tracks the selected tab, including counts, translations and font changes. */
+#conversions .cv-header {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(490px, 1.4fr) auto;
+  align-items:center;
+  gap: 8px 20px;
+  min-width:0;
+  padding:6px 12px 0 16px;
+  background:var(--cv-solid);
+  border-radius:var(--workspace-radius,14px);
+}
+#conversions .cv-title {padding-bottom:6px}
+#conversions #conversion-refresh {margin-bottom:6px}
 #conversions .conversion-navigation {
-  --tabs-bar-bg:color-mix(in srgb,var(--bg) 65%,var(--surface));
-  --tabs-pill-bg:var(--accent-bg);
+  --tabs-bar-bg:transparent;
+  --tabs-pill-bg:transparent;
   --tabs-text-active:var(--accent);
   --tabs-text-muted:var(--muted);
   display:grid;
@@ -204,12 +215,16 @@
   gap:8px;
   width:100%;
   margin:0;
-  padding:5px;
-  border:1px solid var(--line);
-  border-radius:12px;
+  padding:0;
+  min-width:0;
+  align-self:stretch;
+  overflow:visible;
+  border:0;
+  border-radius:0;
+  box-shadow:inset 0 -1px var(--line);
   isolation:isolate;
 }
-#conversions .t-tabs-pill {top:5px;height:calc(100% - 10px);border:1px solid var(--accent-line);border-radius:8px}
+#conversions .t-tabs-pill {top:0;height:100%;border-radius:0;box-shadow:inset 0 -3px var(--accent)}
 #workspace #conversions .t-tab {
   background:transparent;
   border:0;
@@ -228,7 +243,7 @@
 }
 #workspace #conversions .t-tab:hover {color:var(--text)}
 #workspace #conversions .t-tab[aria-selected=true] {color:var(--accent)}
-#workspace #conversions .t-tab:focus-visible {outline-offset:1px}
+#workspace #conversions .t-tab:focus-visible {outline-offset:-3px}
 #conversions :is(.cv-count,.cv-block-label span) {
   font-weight:650;
   color:inherit;
@@ -349,7 +364,8 @@ label.conversion-pick {cursor:pointer}
   border:1px solid var(--line);background:var(--raised);
 }
 #conversions .conversion-pagination button:not(:disabled):hover {border-color:var(--accent-line);background:var(--accent-bg)}
-#conversions .conversion-panel, #conversions .conversion-help {border-top:1px solid var(--line);padding-top:6px}
+#conversion-mux-panel + .conversion-help {margin-top:8px}
+#conversions .conversion-panel, #conversions .conversion-help {border-top:1px solid var(--line);padding-top:8px}
 #conversions .cv-empty {padding:24px 12px;text-align:center;background:var(--cv-soft);border-radius:10px;margin-block:14px}
 .conversion-path {overflow-wrap:anywhere;font-size:.85rem}
 #conversions :is(.conversion-panel,.conversion-help)>p, .media-conversion-dialog .conversion-help p {
@@ -497,7 +513,7 @@ label.conversion-pick {cursor:pointer}
 }
 .media-conversion-dialog .conversion-file span {overflow-wrap:anywhere;flex:1}
 .media-conversion-dialog .conversion-file small {white-space:nowrap;color:var(--muted);font-size:.81rem}
-.media-conversion-dialog .conversion-file+.conversion-file {border-top:1px solid var(--line);padding-top:6px}
+.media-conversion-dialog .conversion-file+.conversion-file {border-top:1px solid var(--line);padding-top:8px}
 .media-conversion-dialog .conversion-options {padding:14px}
 .media-conversion-dialog .conversion-options :is(p,label) {min-width:0}
 .media-conversion-dialog .conversion-options p {color:var(--muted);font-size:.82rem}
@@ -563,13 +579,16 @@ label.conversion-pick {cursor:pointer}
   .cv-more-actions {display:flex;flex-wrap:wrap}
 }
 @media(max-width:760px) {
-  #conversions {gap:12px}
-  #workspace #conversions .cv-panel {padding:14px 16px}
+  #conversions {gap:9px}
+  #conversions .conversion-advice-controls {margin-top:10px}
+  #conversions :is(#conversion-analysis-state,#conversion-summary) {margin:9px 0}
+  #conversions .conversion-advice-row, #conversions .conversion-job {padding-block:10px}
+  #workspace #conversions .cv-panel {padding:12px}
   #conversions .cv-title {display:grid;gap:5px}
   #workspace #conversions #conversion-page-state {font-size:.78rem}
   #workspace #conversions #conversion-refresh {padding:10px;min-width:44px}
   #conversion-refresh span {display:none}
-  #conversions .conversion-navigation {gap:6px}
+  #conversions .conversion-navigation {gap:8px}
   #workspace #conversions .t-tab {font-size:.82rem;gap:4px;line-height:1.2}
   #workspace #conversions .t-tab .cv-icon {display:none}
   #workspace #conversions .t-tab .cv-count {font-size:.72rem;min-width:18px;padding:2px 4px}
@@ -619,21 +638,9 @@ label.conversion-pick {cursor:pointer}
   .media-conversion-dialog .cv-files {padding-inline:10px}
 }
 @media(max-width:510px) {
-  #workspace #conversions .t-tab {flex-direction:column;gap:4px;padding:6px 2px;min-height:52px;font-size:.77rem}
-  #workspace #conversions .t-tab .cv-icon {display:block;width:17px;height:17px}
-  #workspace #conversions .t-tab .cv-count {display:none}
-  #workspace #conversions .t-tab #conversion-work-count:not([hidden]) {
-    position:absolute;
-    display:inline;
-    top:3px;
-    left:calc(50% + 9px);
-    padding:1px 3px;
-    min-width:15px;
-    font-size:.65rem;
-    color:var(--accent);
-    background:var(--accent-bg);
-  }
-  #conversions .conversion-navigation {grid-template-columns:1.08fr 1.14fr .8fr 1fr}
+  #workspace #conversions .t-tab {padding:5px 1px; font-size:.82rem}
+  #workspace #conversions .t-tab .cv-count:not(#conversion-work-count) {display:none}
+  #conversions .conversion-navigation {grid-template-columns:auto auto auto auto}
   #conversions .cv-selection small {font-size:.76rem}
   :lang(en) #conversions #cv-selection small {line-height:1.45}
   #conversions .cv-selection {gap:8px}
@@ -643,7 +650,7 @@ label.conversion-pick {cursor:pointer}
 }
 @media(max-width:374px) {
   #workspace #conversions .cv-panel {padding:12px}
-  #workspace #conversions .t-tab {font-size:.72rem}
+  #workspace #conversions .t-tab {font-size:.76rem}
   .media-conversion-dialog .cv-actions button {line-height:1.35}
   .media-conversion-dialog .conversion-file {display:grid;grid-template-columns:auto minmax(0,1fr);row-gap:2px}
   .media-conversion-dialog .conversion-file small {grid-column:2;justify-self:start}
@@ -659,22 +666,28 @@ label.conversion-pick {cursor:pointer}
   .media-conversion-dialog .cv-actions button {flex:1;min-width:0;padding:7px 8px}
   .media-conversion-dialog .cv-actions {align-items:stretch}
 }
-/* Keep the four destinations accessible after scrolling through a long list.
-   Use the measured app header and dock, including when the user changes navigation. */
+/* Use the actual available width. A sidebar also reduces the work area. */
+#conversions {container:conversion / inline-size}
+@container conversion (width < 980px) {
+  #conversions .cv-header {display:contents}
+  #conversions .cv-title {grid-column:1;grid-row:1; padding:0 56px 0 2px; min-height:44px; align-content:center}
+  #conversions #conversion-refresh {grid-column:1;grid-row:1;justify-self:end;margin:0;padding:10px;min-width:44px}
+  #conversion-refresh span {display:none}
+  #conversions .conversion-navigation {background:var(--cv-solid);border-radius:10px 10px 0 0}
+}
 @media(min-height:640px) {
   :root:has(#conversions:not([hidden])) {
-    --cv-top:calc(var(--frame-top,64px) + 8px);
-    scroll-padding-top:calc(var(--cv-top) + 78px);
+    --cv-top:var(--frame-top,64px);
+    scroll-padding-top:calc(var(--cv-top) + 82px);
   }
   :root[data-app-navigation=dock-top]:has(#conversions:not([hidden])) {
-    --cv-top:calc(var(--frame-top) + var(--frame-nav) + 20px);
+    --cv-top:calc(var(--frame-top) + var(--frame-nav) + 16px);
   }
-  #conversions .conversion-navigation {
-    position:sticky;
-    top:var(--cv-top);
-    z-index:6;
-    background:linear-gradient(var(--tabs-bar-bg),var(--tabs-bar-bg)),var(--bg);
-    box-shadow:0 0 0 6px var(--bg),0 6px 12px #0001;
+  @container conversion (min-width:980px) {
+    #conversions .cv-header {position:sticky;top:var(--cv-top);z-index:6}
+  }
+  @container conversion (width < 980px) {
+    #conversions .conversion-navigation {position:sticky;top:var(--cv-top);z-index:6}
   }
 }
 @media(min-height:501px) {
