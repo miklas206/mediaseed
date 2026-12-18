@@ -222,17 +222,17 @@
     const box = element('div');
     head.prepend(glyph('files'));
     section.append(head);
+    section.addEventListener('toggle',() => {box.hidden = !section.open;});
     return {section, head, box};
   }
   const trackerManifests = new Map();
-  function trackerPreview(item,account,row) {
-    const {section,head,box} = previewBox();
-    const key = JSON.stringify([account,row.id,row.proof]);
+  function trackerPreview(item,account,row,preview) {
+    const {section,head,box} = preview;
+    const key = resultKey(row);
     const current = generation;
     head.title = t('Open the list to retrieve metadata from this tracker.');
     item.append(section);
     showFileArea(section,box,item);
-    section.open = expanded.has(key);
     section.ontoggle = async () => {
       if (!section.isConnected) return;
       if (!section.open) { expanded.delete(key); box.replaceChildren(); return; }
@@ -259,8 +259,46 @@
   function keyOf(row) {
     return JSON.stringify([token, row.index, row.key || row.name, row.source, row.size]);
   }
+  function resultKey(row) {
+    return row.account ? JSON.stringify([row.account,row.id,row.proof]) : keyOf(row);
+  }
+  // Incoming sources can reorder the results. Follow the open preview the
+  // reader can actually see, never a later scroll or a row from a new query.
+  function readingPosition() {
+    const previews = new Map();
+    let anchor;
+    if (!page.hidden) for (const card of output.children) {
+      const preview = card.preview;
+      if (!preview?.section.open) continue;
+      const list = preview.box.querySelector('.result-file-list');
+      previews.set(card.resultKey, {preview, list, top:list?.scrollTop, left:list?.scrollLeft});
+      const visible = node => {
+        const rect = node?.getBoundingClientRect();
+        return rect && rect.bottom > 0 && rect.top < innerHeight;
+      };
+      const node = visible(list) ? list : visible(preview.head) ? preview.head : null;
+      if (node && (!anchor || card.contains(document.activeElement))) {
+        anchor = {node, y:node.getBoundingClientRect().top};
+      }
+    }
+    return {
+      previews,
+      restore() {
+        for (const {list,top,left} of previews.values()) {
+          if (!list?.isConnected) continue;
+          if (list.scrollTop !== top) list.scrollTop = top;
+          if (list.scrollLeft !== left) list.scrollLeft = left;
+        }
+        if (!anchor?.node.isConnected) return;
+        const dy = anchor.node.getBoundingClientRect().top - anchor.y;
+        if (Math.abs(dy) >= 1) window.scrollBy({top:dy,behavior:'instant'});
+      }
+    };
+  }
   function repaint() {
+    const position = readingPosition();
     for (const card of output.children) card.updateMeasurement?.();
+    position.restore();
   }
   function schedule(delay = 0) {
     clearTimeout(queueTimer);
@@ -313,13 +351,13 @@
     if (document.hidden) clearTimeout(queueTimer);
     else schedule();
   });
-  function probeButton(row, details, current, search, actions) {
+  function probeButton(row, details, current, search, actions, preview) {
     const key = keyOf(row);
     const result = element('div', undefined, 'search-measurement');
     result.setAttribute('role','status');
     result.setAttribute('aria-live','polite');
     details.append(result);
-    const {section,head,box} = previewBox();
+    const {section,head,box} = preview;
     if (supported && row.canMeasure) {
       actions.append(section);
       showFileArea(section,box,actions);
@@ -343,13 +381,15 @@
         if (current === generation) notify(error);
       } finally { if (search === token) repaint(); }
     };
-    section.open = expanded.has(key);
     section.ontoggle = () => {
       if (!section.isConnected) return;
       if (section.open) {
         expanded.add(key);
         if (!observations.has(key)) void request();
-        else paintFiles(box, observations.get(key));
+        else {
+          paintFiles(box, observations.get(key));
+          preview.sample = observations.get(key);
+        }
       } else {
         expanded.delete(key);
         box.replaceChildren();
@@ -373,7 +413,10 @@
       if (last === identity) return;
       last = identity;
       head.replaceChildren(glyph('files'),measured?.fileCount ? t('Show files ({count})',{count:measured.fileCount}) : t('Show files'));
-      if (section.open) paintFiles(box, measured || {status:'queued'});
+      if (section.open && (preview.sample !== identity || !box.childElementCount)) {
+        paintFiles(box, measured || {status:'queued'});
+        preview.sample = identity;
+      }
       if (waiting || button.hidden) {
         result.hidden = false;
         result.dataset.observation = 'queued';
@@ -524,7 +567,7 @@
     add.dataset.searchAdd = row.account ? row.account + ':' + row.id : String(row.index);
     return add;
   }
-  function resultCard(row, group) {
+  function resultCard(row, group, previews) {
     const card = element('article',undefined,'search-hit ' + (row.account ? 'tracker-search-result' : 'public-search-result'));
     card.dataset.index = row.account ? row.account + ':' + row.id : String(row.index);
     const tags = perks(row,true);
@@ -533,9 +576,15 @@
     card.append(details);
     const actions = element('div',undefined,'search-commands');
     card.append(actions);
-    if (row.account) trackerPreview(actions,row.account,row);
+    // Keep source tokens in memory only. Index alone is not a file identity.
+    card.resultKey = resultKey(row);
+    const retained = previews.get(card.resultKey)?.preview;
+    const preview = retained || previewBox();
+    card.preview = preview;
+    if (!retained) preview.section.open = expanded.has(card.resultKey);
+    if (row.account) trackerPreview(actions,row.account,row,preview);
     else {
-      const probe = probeButton(row,details,generation,token,actions);
+      const probe = probeButton(row,details,generation,token,actions,preview);
       actions.append(probe);
     }
     if (group) {
@@ -551,7 +600,6 @@
     actions.parentElement.append(box);
     box.classList.add('result-file-area');
     box.hidden = !section.open;
-    section.addEventListener('toggle',() => {box.hidden = !section.open;});
   }
   function scheduleExpiry() {
     clearTimeout(expiryTimer);
@@ -596,6 +644,7 @@
   }
   function render() {
     if (query === null) return;
+    const position = readingPosition();
     const showPublic = model.includesPublic(filters,scope());
     const trackerRows = model.trackers([...state.values()].filter(s => s.active).flatMap(s => s.rows || []),filters,scope(),accounts);
     const ordered = model.order(trackerRows.concat(showPublic ? publicRows : []),filters);
@@ -622,11 +671,12 @@
     byId('search-paging').hidden = count <= 50;
     visibleRows = ordered.slice(offset,offset+50);
     const prev = document.activeElement;
-    const focused = output.contains(prev) ? {index:prev.closest('article')?.dataset.index,
-      selector:prev.matches('summary')?'summary':prev.hasAttribute('data-probe')?'[data-probe]':prev.classList.contains('result-chip')?'.result-chip':prev.classList.contains('result-compare')?'.result-compare':'[data-search-add]'} : null;
-    const nodes = visibleRows.map(row => resultCard(row,groups.get(row)));
+    const focused = output.contains(prev) ? {key:prev.closest('article')?.resultKey,
+      selector:prev.matches('.result-file-list')?'.result-file-list':prev.matches('summary')?'summary':prev.hasAttribute('data-probe')?'[data-probe]':prev.classList.contains('result-chip')?'.result-chip':prev.classList.contains('result-compare')?'.result-compare':'[data-search-add]'} : null;
+    const nodes = visibleRows.map(row => resultCard(row,groups.get(row),position.previews));
     output.replaceChildren(...nodes);
-    if (focused) nodes.find(n => n.dataset.index === focused.index)?.querySelector(focused.selector)?.focus({preventScroll:true});
+    if (focused) nodes.find(n => n.resultKey === focused.key)?.querySelector(focused.selector)?.focus({preventScroll:true});
+    position.restore();
     scheduleExpiry();
     schedule(90);
   }

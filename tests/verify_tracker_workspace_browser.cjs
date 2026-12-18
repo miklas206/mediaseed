@@ -51,7 +51,7 @@ for(const width of [1440,390,320]){
  assert.equal(await page.locator('#insights .insight-torrent:visible').count(),2);
  await page.waitForTimeout(400);
  await page.screenshot({path:(process.env.TEST_PICTURES || process.cwd()+'/docs/previews')+'/overview-'+width+'.png',fullPage:true});if(width===1440)await page.locator('.insights-content').screenshot({path:(process.env.TEST_PICTURES || process.cwd()+'/docs/previews')+'/overview-panel.png'});
- await page.locator('[data-view=torrent-search]').click();
+ await openView(page, 'torrent-search');
 
  await page.locator('.search-scope label').nth(1).click();
  await page.locator('#native-filter-toggle').click();

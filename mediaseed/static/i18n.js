@@ -970,6 +970,7 @@ const messages = {
   "Self-hosted · Your media, your control": "Selvhostet · Dine medier, din kontrol",
   "Back to MediaHub": "Tilbage til MediaHub",
   "Navigation layout": "Navigationslayout",
+  "On phones, the menu stays in the header. This choice applies to larger screens.": "På telefonen ligger menuen altid i toppen. Valget gælder på større skærme.",
   "Open navigation": "Åbn navigation",
   "Close navigation": "Luk navigation",
   "More": "Mere",

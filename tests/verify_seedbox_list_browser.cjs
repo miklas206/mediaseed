@@ -1,4 +1,4 @@
-const {openFilters} = require('./workspace-actions.cjs');
+const {openView, openFilters} = require('./workspace-actions.cjs');
 // All accounts, transfers, covers and VPN observations are synthetic.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
 const assert = require('node:assert/strict');
@@ -95,7 +95,7 @@ const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15392';
       assert.deepEqual(titles,[...titles].sort((a,b)=>a.localeCompare(b,'da')*(direction==='asc'?-1:1)));
     }
     // The Add button remains with the list after navigation and language changes.
-    await page.locator('[data-view=feeds]').click();await page.locator('[data-view=downloads]').click();
+    await openView(page, 'feeds');await openView(page, 'downloads');
     assert.equal(await page.locator('.torrent-titlebar #new-torrent').isVisible(),true);
     assert.equal(await page.locator('[data-layout],.seed-layout-buttons').count(),0);
     await page.evaluate(()=>localStorage.setItem('mediaseed.torrentLayout','cards'));

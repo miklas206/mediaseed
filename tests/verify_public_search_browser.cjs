@@ -1,3 +1,4 @@
+const {openView} = require('./workspace-actions.cjs');
 const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 (async()=>{
@@ -82,14 +83,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   });
   assert.ok(layout.accountRow && !layout.clipped, navigation + ' ' + width + ' ' + JSON.stringify(layout));
   if(width<=760){
-   if(navigation!=='dock-bottom'){const gap=await page.evaluate(()=>document.querySelector('.seed-page-heading').getBoundingClientRect().top-document.querySelector('#app-navigation').getBoundingClientRect().bottom);assert.ok(gap>=0,'Navigation overlaps heading: '+gap);}
+   const gap=await page.evaluate(()=>document.querySelector('.seed-page-heading').getBoundingClientRect().top-document.querySelector('#app-navigation').getBoundingClientRect().bottom);
+   assert.ok(gap>=8,'Navigation touches heading: '+gap);
    const rects=await page.locator('#app-navigation button').evaluateAll(nodes=>nodes.filter(n=>n.offsetWidth).map(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};}));
-   assert.equal(rects.length,5,'Four primary views and More in one row');
+   assert.equal(rects.length,1,'One main menu in the phone header');
+   assert.ok((await page.locator('header.topbar').boundingBox()).height <= 64);
    assert.ok(rects.every(rect => rect.top === rects[0].top && rect.bottom - rect.top >= 44));
    for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++)assert.ok(rects[i].right<=rects[j].left+1||rects[j].right<=rects[i].left+1||rects[i].bottom<=rects[j].top+1||rects[j].bottom<=rects[i].top+1,'Overlapping navigation');
   }
   if(width===390&&navigation==='dock-top')await page.screenshot({path:'/tmp/mediaseed-mobile-downloads.png',fullPage:true});
-  await page.locator('[data-view="torrent-search"]').click();
+  await openView(page, 'torrent-search');
   assert.ok(await page.locator('#public-search-form input[value=all]').isChecked());
   await page.locator('.search-scope label').last().click();
   await page.locator('#public-search-form input[type=search]').fill('Sintel');

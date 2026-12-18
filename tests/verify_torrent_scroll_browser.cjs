@@ -10,6 +10,7 @@ async function check(browser, engine, width, height) {
   const mobile = width < 1000;
   const page = await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile});
   page.setDefaultTimeout(7500);
+  page.setDefaultNavigationTimeout(45000);
   const errors = [];
   const rows = Array.from({length:25}, (_,i) => ({
     hash:(i+1).toString(16).padStart(40, '0'), name:'Synthetic recording ' + (100+i),
@@ -123,7 +124,38 @@ async function check(browser, engine, width, height) {
     const near=await measure(item);
     await press(toggle);
     await item.locator('.seed-inline-details').waitFor({state:'hidden'});
-    assert.ok(Math.abs((await measure(item)).y-near.y)<=1,'Closing moved the trigger');
+    await settle();
+    const closed=await measure(item);
+    const where=JSON.stringify({engine,width,index,near,closed});
+    assert.ok(Math.abs(closed.y-near.y)<=1,'Closing moved the trigger '+where);
+    if(index===24){
+      // A live summary can arrive while reading the last collapsed row.
+      await page.evaluate(()=>window.scrollTo({top:document.scrollingElement.scrollHeight,behavior:'instant'}));
+      const files=item.locator('.seed-show-files');
+      await files.evaluate(button=>{
+        button.focus({preventScroll:true});
+        button.addEventListener('blur',()=>{button.dataset.lostFocus='yes';},{once:true});
+      });
+      await settle();
+      const last=await measure(item);
+      for(const row of rows) row.upspeed+=13000;
+      await page.evaluate(data=>applyTorrentSnapshot(data,torrentListRequest),rows);
+      await settle();
+      const sample=await measure(item);
+      assert.ok(Math.abs(sample.top-last.top)<=1 && Math.abs(sample.y-last.y)<=1,
+        'Live sample moved the last row '+JSON.stringify({engine,width,last,sample}));
+      assert.ok(await files.evaluate(button=>button===document.activeElement && !button.dataset.lostFocus),'File button lost focus');
+      await page.evaluate(async ()=>{
+        await refresh();
+        expireConnection();
+        storageRefreshAt=0;
+        await refreshAuxiliary();
+      });
+      await settle();
+      const reloaded=await measure(item);
+      assert.ok(Math.abs(reloaded.top-last.top)<=1 && Math.abs(reloaded.y-last.y)<=1,
+        'Refresh moved the last row '+JSON.stringify({engine,width,last,reloaded}));
+    }
   }
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({engine,width,height,samples,positions:'stable'}));

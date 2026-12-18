@@ -283,6 +283,7 @@ function renderTorrents(live = false) {
     .filter(node => node.scrollTop || node.scrollLeft)
     .map(node => [node, node.scrollLeft, node.scrollTop]);
   const context = JSON.stringify([locale(), appRole, downloadsEnabled, sort]);
+  const position = live ? window.scrollY : 0;
   const next = rows.slice(start, start + pageSize).map((row, index) => {
     const previous = previousRows.get(row.hash);
     const signature = JSON.stringify(row);
@@ -313,12 +314,17 @@ function renderTorrents(live = false) {
     if (node.scrollTop !== top) node.scrollTop = top;
     if (node.scrollLeft !== left) node.scrollLeft = left;
   }
-  // Live sorting can move an open torrent when a speed or peer count changes.
-  // Correct only the synchronous layout shift, never a later manual scroll.
-  if (anchor?.isConnected) {
-    const shift = anchor.getBoundingClientRect().top - anchorTop;
-    if (Math.abs(shift) >= 1) window.scrollBy({top:shift, behavior:'instant'});
-  }
+  if (!live) return;
+  // Speed labels and the queue summary can change the document height as
+  // well. Restore once, after the entire sample and before another input.
+  return () => {
+    if (anchor?.isConnected) {
+      const shift = anchor.getBoundingClientRect().top - anchorTop;
+      if (Math.abs(shift) >= 1) window.scrollBy({top:shift, behavior:'instant'});
+    } else if (position && window.scrollY !== position) {
+      window.scrollBy({top:position - window.scrollY, behavior:'instant'});
+    }
+  };
 }
 function torrentTraffic() {
   if (!torrents.every(row => ['dlspeed', 'upspeed'].every(key => typeof row[key] === 'number' && Number.isFinite(row[key]) && row[key] >= 0))) return;
@@ -342,9 +348,10 @@ function applyTorrentSnapshot(rows, request) {
     torrents = rows;
     globalThis.MediaSeedView?.beforeRows();
     for (const [hash, removal] of pendingRemovals) if (removal.confirmed && !torrents.some(row => row.hash === hash)) pendingRemovals.delete(hash);
-    renderTorrents(true);
-    globalThis.MediaSeedView?.afterRows();
+    const restorePosition = renderTorrents(true);
     renderTraffic(torrentTraffic()); renderTransferSummary();
+    restorePosition?.();
+    globalThis.MediaSeedView?.afterRows();
   } else {
     if (!torrents.length && (wasValid || !lastTorrentSample)) renderTorrents();
     renderTraffic();
@@ -383,15 +390,18 @@ async function refreshAuxiliary() {
           if (!groups.has(key)) groups.set(key, []);
           groups.get(key).push(row);
         }
-        storage.replaceChildren(element('h2', t('Storage')));
+        // Commit all capacity cards at once so a refresh cannot temporarily
+        // shorten the page and pull readers away from the last torrent.
+        const cards = [element('h2', t('Storage'))];
         for (const rows of groups.values()) {
           const row = rows[0], card = element('article', undefined, 'storage-capacity');
           card.append(element('strong', rows.map(r => t(r.label)).join(' · ')), element('p', row.available === false ? t('Storage unavailable') : t('{0} used · {1} free · {2} total', {0: bytes(row.usedBytes), 1: bytes(row.freeBytes), 2: bytes(row.totalBytes)})));
           if (rows.some(r => r.id === 'local')) card.append(element('p', t('Local downloads share the system disk. Capacity includes the operating system, Docker images and app data, not just downloaded files.'), 'muted'));
           if (rows.length > 1) card.append(element('p', t('These folders share the same storage capacity.'), 'muted'));
           if (row.lowSpace) card.append(element('p', t('Low disk space'), 'cleanup-warning'));
-          storage.append(card);
+          cards.push(card);
         }
+        storage.replaceChildren(...cards);
       }
       catch { globalThis.MediaSeedStorage = null; globalThis.MediaSeedList?.renderSummary(); storage.textContent = t("Local storage unavailable"); storageRefreshAt = Date.now() + 30000; }
     })());

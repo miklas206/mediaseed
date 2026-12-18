@@ -216,6 +216,9 @@ def verify(tmp):
                 confirm = page.get_by_text("Confirm", exact=True)
                 confirm.click()
                 panel = page.locator("#rss-budget")
+                page.locator("#workspace").wait_for()
+                if not page.locator('[data-view="feeds"]').is_visible():
+                    page.locator(".app-navigation-toggle").click()
                 page.locator('[data-view="feeds"]').click()
                 expect(panel).to_be_visible()
                 expect(panel.locator('[data-budget="state"]')).to_have_text(
@@ -247,6 +250,9 @@ def verify(tmp):
                 assert sum(k == "start" for k, name in env.calls) == 1
                 assert not any(row["url"] in panel.inner_text() for row in env.feeds)
                 page.reload()
+                page.locator("#workspace").wait_for()
+                if not page.locator('[data-view="feeds"]').is_visible():
+                    page.locator(".app-navigation-toggle").click()
                 page.locator('[data-view="feeds"]').click()
                 expect(panel.locator('[data-budget="items"]')).to_contain_text(
                     "Mangler 268.435.456 byte"

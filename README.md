@@ -1,5 +1,13 @@
 # MediaSeed
 
+## 0.1.73 · Én fast menu på telefonen
+
+Tryk på menuen ved logoet for at skifte side. I Konvertering står den valgte fane i toppen. Du kan vælge Find film, Bibliotek, Kø og Historik direkte i menuen, også langt nede i listen. Fanerne på selve siden ruller væk med indholdet. Telefonen bruger den samme bjælke på højkant og på langs. Dit valg af menu på computeren er bevaret.
+
+Når du åbner Vis filer i Søg, bliver din placering i fillisten bevaret, selv når andre kilder svarer eller målinger ændrer højden på et resultat. Det gælder både offentlige resultater og trackere, så længe resultatet er på den viste side. En ny søgning starter med lukkede fillister.
+
+På Downloads bliver du også ved den sidste torrent, når listen opdaterer hastigheder eller ledig lagerplads. Knappen Vis filer beholder fokus.
+
 ## 0.1.72 · Behold din plads i torrentlisten
 
 En åben torrent og dens filliste bliver på plads, når MediaSeed opdaterer hastigheder og status. Det gælder også, hvis rækkefølgen ændres på samme side under sortering efter hastighed. På telefonen står oplysningerne i to kolonner, når der er plads.

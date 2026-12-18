@@ -221,6 +221,17 @@
       format:rateText,exact:rateText,when:at=>new Date(at*1000).toLocaleTimeString(locale()),
     });
   }
+  // Keep the metric grid mounted during the one-second status check.
+  // Emptying every button, even briefly, can shorten the page in WebKit.
+  function setMetric(node, label, value) {
+    if (!node.children.length) {
+      node.append(label, value);
+      return;
+    }
+    const [heading, number] = node.children;
+    if (!heading.isEqualNode(label)) heading.replaceWith(label);
+    if (!number.isEqualNode(value)) number.replaceWith(value);
+  }
   function rateButton(node, key, label, value, help) {
     node.type='button';
     node.setAttribute('aria-haspopup','dialog');
@@ -239,8 +250,12 @@
       path.setAttribute('d',MediaSeedHistoryChart.trace(points).path);
       svg.append(path);spark.append(svg);heading.append(spark);
     }
-    node.replaceChildren(heading,quantity(rateText(value)));
+    setMetric(node, heading, quantity(rateText(value)));
     node.onclick=()=>{rateKey=key;rateDialog.showModal();paintRate();};
+  }
+
+  function setText(node, value) {
+    if (node.textContent !== value) node.textContent = value;
   }
 
   function renderSummary() {
@@ -259,24 +274,28 @@
     rateButton(up,'up_info_speed','Upload',traffic?.up_info_speed,'Show upload speed');
     paintRate();
     const account = appRole === 'viewer' ? null : (globalThis.MediaSeedTrackerRows || []).find(row => row.status === 'ok' && row.stats);
-    ratio.replaceChildren(element('small', t('Ratio')), element('strong', trackerNumber(account?.stats?.ratio)));
+    setMetric(ratio, element('small', t('Ratio')), element('strong', trackerNumber(account?.stats?.ratio)));
     ratio.hidden = appRole === 'viewer'; ratio.title = account ? account.name + ' · ' + t('Tracker account totals') : t('Account data unavailable');
     const capacity = globalThis.MediaSeedStorage;
     const locations = capacity?.locations || (capacity ? [capacity] : []);
     const location = locations.find(row => row.id === capacity?.defaultLocation) || locations.find(row => row.id === 'local') || locations[0];
     const free = location?.available !== false ? location?.freeBytes : undefined;
-    storage.replaceChildren(element('small', t('Free space')), quantity(trackerBytes(free)));
+    setMetric(storage, element('small', t('Free space')), quantity(trackerBytes(free)));
     storage.title = location ? t(location.label || 'Storage') + ' · ' + t('Free space') : t('Storage unavailable');
     storage.disabled = document.querySelector('#storage').hidden;
-    title.replaceChildren(document.createTextNode(t('Torrents') + ' '), total);
-    total.textContent = torrentSnapshotValid && age >= 0 && age < 30000 ? '(' + torrents.filter(row => !pendingRemovals.has(row.hash)).length + ')' : '(—)';
-    moreTitle.textContent = t('Display options'); overviewTitle.textContent = t('Account, queue and activity');
-    document.querySelector('#filter option[value=all]').textContent = t('All statuses');
-    document.querySelector('#source-filter option[value=all]').textContent = t('All sources');
+    const prefix = t('Torrents') + ' ';
+    if (title.firstChild?.nodeValue !== prefix || total.parentNode !== title) {
+      title.replaceChildren(document.createTextNode(prefix), total);
+    }
+    setText(total, torrentSnapshotValid && age >= 0 && age < 30000 ? '(' + torrents.filter(row => !pendingRemovals.has(row.hash)).length + ')' : '(—)');
+    setText(moreTitle, t('Display options'));
+    setText(overviewTitle, t('Account, queue and activity'));
+    setText(document.querySelector('#filter option[value=all]'), t('All statuses'));
+    setText(document.querySelector('#source-filter option[value=all]'), t('All sources'));
     const sort = document.querySelector('#sort').value, dir = document.querySelector('#sort-direction').value;
     for (const cell of tableHeader.children) {
       const selected = !!cell.dataset.sortKey && cell.dataset.sortKey === sort;
-      cell.textContent = t(cell.dataset.label) + (selected ? dir === 'asc' ? ' ↑' : ' ↓' : '');
+      setText(cell, t(cell.dataset.label) + (selected ? dir === 'asc' ? ' ↑' : ' ↓' : ''));
       if (cell.dataset.sortKey) cell.setAttribute('aria-label', t('Sort by {0}', {0:t(cell.dataset.label)}) + (selected ? ' · ' + t(dir === 'asc' ? 'Ascending' : 'Descending') : ''));
     }
     syncTrackers();

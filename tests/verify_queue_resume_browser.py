@@ -83,6 +83,7 @@ def verify(tmp):
                                              reduced_motion="reduce" if width == 390 else "no-preference")
                 page = context.new_page()
                 page.set_default_timeout(8500)
+                page.set_default_navigation_timeout(45000)
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.goto(endpoint)
@@ -131,8 +132,14 @@ def verify(tmp):
                     assert page.locator("#downloads").evaluate("n => getComputedStyle(n).animationName") == "none"
                 if pictures:
                     page.screenshot(path=f"{pictures}/queue-return-{width}.png")
+                page.locator("#workspace").wait_for()
+                if not page.locator('[data-view="torrent-search"]').is_visible():
+                    page.locator(".app-navigation-toggle").click()
                 page.locator('[data-view="torrent-search"]').click()
                 expect(page.locator("#torrent-search")).to_be_visible()
+                page.locator("#workspace").wait_for()
+                if not page.locator('[data-view="downloads"]').is_visible():
+                    page.locator(".app-navigation-toggle").click()
                 page.locator('[data-view="downloads"]').click()
                 expect(search).to_be_focused()
                 expect(queue.first).to_have_attribute("data-hash", first)

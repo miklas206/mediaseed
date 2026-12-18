@@ -251,8 +251,8 @@ async function scenario(browser, width, nav) {
   const data = testData();
   const page = await browser.newPage({
     viewport: { width, height: width < 760 ? 844 : 940 },
-    hasTouch: width < 760,
-    isMobile: width < 760,
+    hasTouch: width <= 760,
+    isMobile: width <= 760,
     locale: language === 'da' ? 'da-DK' : 'en-GB',
   });
   const l = (selector) => page.locator(selector),
@@ -284,7 +284,7 @@ async function scenario(browser, width, nav) {
     await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await openView(page, 'conversions');
     await l('#conversion-recommendations article').first().waitFor();
-    await expect(l('html')).toHaveAttribute('data-app-navigation', nav);
+    await expect(l('html')).toHaveAttribute('data-app-navigation', width <= 760 ? 'topbar' : nav);
     await aligned(page, 'find');
     await geometry(page, 'find');
     await expect(l('header.topbar > .brand:first-child')).toBeVisible();
@@ -335,9 +335,36 @@ async function scenario(browser, width, nav) {
     await onScreen(edit.nth(2));
     assert((await clearance(edit.nth(2))) >= 8, 'Focused settings button touches selection bar');
     await last.evaluate((e) => e.scrollIntoView({ block: 'center' }));
-    await onScreen(l('#cv-tab-library'));
     await onScreen(l('#conversion-queue-selected'));
-    await view('library');
+    if (width <= 760) {
+      // A real tap must not move the underlying list. Locator.click() would
+      // automatically scroll the sticky header into view before dispatch.
+      const menu = l('.app-navigation-toggle');
+      const shortcuts = l('#app-view-shortcuts');
+      const top = await page.evaluate(() => scrollY);
+      const box = await menu.boundingBox();
+      assert((await l('.topbar').boundingBox()).height <= 64);
+      assert((await l('.conversion-navigation').boundingBox()).y < 0);
+      await page.touchscreen.tap(box.x + 14, box.y + 22);
+      await expect(shortcuts.locator('button')).toHaveCount(4);
+      await expect(shortcuts.locator('[aria-current=page]')).toHaveText(await l('#cv-tab-find').textContent());
+      await escape();
+      await expect(menu).toBeFocused();
+      await expect(shortcuts).toBeHidden();
+      assert(Math.abs((await page.evaluate(() => scrollY)) - top) <= 1);
+      await page.touchscreen.tap(box.x + 14, box.y + 22);
+      const library = shortcuts.locator('[aria-controls=conversion-library-panel]');
+      await onScreen(library);
+      const entry = await library.boundingBox();
+      await page.touchscreen.tap(entry.x + 20, entry.y + 20);
+      await expect(shortcuts).toBeHidden();
+      await expect(menu).toContainText(language === 'da' ? 'Bibliotek' : 'Library');
+      await aligned(page, 'library');
+      assert.equal(await page.evaluate(() => scrollY), 0);
+    } else {
+      await onScreen(l('#cv-tab-library'));
+      await view('library');
+    }
     await l('#cl-rows article').first().waitFor();
     await onScreen(l('#cl-scan'));
     await geometry(page, 'library');

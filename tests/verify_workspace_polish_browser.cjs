@@ -38,7 +38,7 @@ const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15392';
   assert.equal(await page.locator('.torrent-titlebar #new-torrent').isVisible(),true);
   const views=['downloads','torrent-search','feeds','trackers','insights','conversions','uploader','vpn'];
   for(const view of views){await openView(page, view);await page.locator('#'+view).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'overflow: '+view+' '+width);}
-  await page.locator('[data-view=feeds]').click();await page.locator('.feed-card').first().waitFor();
+  await openView(page, 'feeds');await page.locator('.feed-card').first().waitFor();
   assert.equal(await page.locator('.seed-stats').isVisible(),false);
   const toggle=()=>page.locator('.feed-card').first().getByRole('switch');
   await page.locator('.feed-card').first().locator('summary').click();
@@ -62,12 +62,10 @@ const origin=process.env.MEDIASEED_TEST_ORIGIN||'http://127.0.0.1:15392';
   }
   for(const mode of ['sidebar','topbar','dock-top','dock-bottom','launcher']){
    await page.evaluate(value=>{const select=document.querySelector('.app-navigation-setting select');select.value=value;select.dispatchEvent(new Event('change'));},mode);
-   assert.equal(await page.evaluate(()=>document.documentElement.dataset.appNavigation),mode);
-   if(!await page.locator('[data-view=downloads]').isVisible())await page.locator('.app-navigation-toggle').click();
-   await page.locator('[data-view=downloads]').click();
+   assert.equal(await page.evaluate(()=>document.documentElement.dataset.appNavigation),width<=760?'topbar':mode);
+   await openView(page, 'downloads');
    assert.equal(await page.locator('#downloads').isVisible(),true);
-   if(!await page.locator('[data-view=feeds]').isVisible())await page.locator('.app-navigation-toggle').click();
-   await page.locator('[data-view=feeds]').click();
+   await openView(page, 'feeds');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'navigation overflow '+mode);
   }
   await page.evaluate(()=>{appRole='viewer';});await page.evaluate(()=>loadSources('feeds'));

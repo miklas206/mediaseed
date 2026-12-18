@@ -47,7 +47,8 @@
     });
     files.className = 'seed-show-files';
     files.setAttribute('aria-label', t('Show files') + ' · ' + row.name);
-    item.querySelector('.seed-identity')?.append(files);
+    const identity = item.querySelector('.seed-identity');
+    identity.append(files);
     const toggle = command('', () => {
       if (expanded.has(row.hash)) expanded.delete(row.hash);
       else {
@@ -104,10 +105,17 @@
       row = next;
       item.dataset.state = summary.dataset.state;
       item.dataset.tone = summary.dataset.tone;
-      const identity = summary.querySelector('.seed-identity');
-      const old = [...item.children].filter(child => child !== panel && child !== toggle && !child.matches('.torrent-move-select'));
-      identity.append(files);
-      panel.before(...summary.children);
+      // Leave the file control mounted. Detaching a focused button while
+      // rebuilding the last row can pull WebKit away from the bottom.
+      const nextIdentity = summary.querySelector('.seed-identity');
+      const oldLabels = [...identity.children].filter(child => child !== files);
+      files.before(...nextIdentity.children);
+      for (const label of oldLabels) label.remove();
+      const old = [...item.children].filter(child => child !== identity && child !== panel && child !== toggle && !child.matches('.torrent-move-select'));
+      const cells = [...summary.children];
+      const index = cells.indexOf(nextIdentity);
+      identity.before(...cells.slice(0, index));
+      identity.after(...cells.slice(index + 1));
       for (const child of old) child.remove();
       panel.setAttribute('aria-label', t('Torrent details') + ': ' + row.name);
       update();

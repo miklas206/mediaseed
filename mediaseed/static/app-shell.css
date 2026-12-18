@@ -171,7 +171,6 @@ body { font-size: 1rem; }
   justify-content: flex-start;
   flex-shrink: 0;
 }
-.app-short-label { display:none; }
 @media (min-width:761px) and (max-width:1010px) {
   :root[data-app-navigation^="dock-"] #app-navigation button {
     flex-direction:column;
@@ -180,90 +179,111 @@ body { font-size: 1rem; }
     gap:4px;
   }
 }
-@media (max-width:760px), (max-width:1039px) and (max-height:500px) {
-  :root[data-app-navigation="dock-bottom"] #workspace {padding-top:12px}
-  :root[data-app-navigation^="dock-"] #app-navigation.compact-navigation {
-    width:min(540px, calc(100vw - 20px));
-    max-width:none;
-    overflow:visible;
-  }
-  :root[data-app-navigation="topbar"] .topbar #app-navigation.compact-navigation {
-    position:relative;
-    padding-top:0;
-  }
-  :root[data-app-navigation] #app-navigation.compact-navigation {
-    display:flex;
-    flex-flow:row nowrap;
-    align-items:stretch;
-    gap:8px;
-  }
-  :root[data-app-navigation] #app-navigation.compact-navigation > button {
-    display:flex;
-    flex:1 0 0;
-    flex-direction:column;
-    justify-content:center;
-    padding:5px 2px !important;
-    gap:3px;
-    font-size:.75rem !important;
-    line-height:1.2;
-    min-height:46px !important;
-    min-width:0;
-  }
-  :root[data-app-navigation] #app-navigation.compact-navigation > [data-view="downloads"] {
-    flex-grow:1.45;
-  }
-  #app-navigation.compact-navigation [data-view="torrent-search"] .app-nav-label {
-    position:absolute;
-    width:1px;
-    height:1px;
-    overflow:hidden;
-    clip-path:inset(50%);
-  }
-  #app-navigation.compact-navigation .app-short-label {display:inline;}
-  #app-navigation.compact-navigation #app-more-panel:not([hidden]) {
-    position:absolute;
-    z-index:1;
-    top:calc(100% + 10px);
-    right:0;
-    width:min(100%, 360px);
-    max-height:calc(100dvh - var(--frame-top) - var(--frame-nav) - 42px - env(safe-area-inset-bottom));
-    overflow:auto;
-    overscroll-behavior:contain;
-    display:grid;
-    grid-template-columns:repeat(2, minmax(0,1fr));
-    gap:8px;
-    padding:10px;
-    border-radius:var(--radius-control, 10px);
-    border:1px solid var(--accent-line);
-    background:var(--surface);
-    box-shadow:0 12px 30px #0004;
-  }
-  :root[data-app-navigation="dock-bottom"] #app-navigation.compact-navigation #app-more-panel:not([hidden]) {
-    top:auto;
-    bottom:calc(100% + 10px);
-  }
-  :root[data-app-navigation] #app-navigation #app-more-panel button {
-    justify-content:flex-start;
-    padding:8px !important;
-    font-size:.81rem !important;
-    white-space:normal;
-    overflow-wrap:anywhere;
-    min-height:44px !important;
-  }
-  :root[data-look] #app-navigation.compact-navigation:has(#app-more-panel [aria-pressed=true]:not([hidden])) > .app-navigation-toggle,
-  :root[data-look] #app-navigation.compact-navigation > .app-navigation-toggle[aria-expanded=true] {
-    color:var(--accent);
-    background:var(--accent-bg);
-    border-color:var(--accent-line);
-  }
+#app-navigation-note:not([hidden]) {display:block;margin-top:8px}
+/* The phone has a single, always reachable menu. Only its contents scroll. */
+:root[data-app-navigation=topbar] .topbar #app-navigation.compact-navigation > .app-navigation-toggle {
+  display:flex;
+  align-items:center;
+  flex-direction:row;
+  justify-content:start;
+  gap:10px;
+  padding:4px 10px !important;
+  min-height:44px !important;
+  min-width:44px;
+  width:auto;
+  max-width:100%;
+  flex:0 1 auto;
+  background:transparent;
+  border-color:transparent;
+  color:var(--text);
 }
-@media (max-width:360px) {
-  :root[data-app-navigation] #app-navigation.compact-navigation > button {
-    font-size:.69rem !important;
+#app-navigation.compact-navigation .app-menu-title {
+  display:grid;
+  min-width:0;
+  gap:2px;
+  text-align:left;
+  line-height:1.15;
+}
+.app-menu-title > * {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.app-menu-title strong {font-size:.92rem;font-weight:680;letter-spacing:-.01em}
+.app-menu-title small {font-size:.71rem;font-weight:550;color:var(--muted)}
+:root[data-app-navigation=topbar] .topbar #app-navigation.compact-navigation > .app-navigation-toggle:is(:hover,[aria-expanded=true]) {
+  color:var(--accent);
+  background:var(--accent-bg);
+  border-color:var(--accent-line);
+}
+#app-navigation.compact-navigation .t-icon-swap {color:var(--accent)}
+#app-navigation.compact-navigation #app-more-panel:not([hidden]) {
+  position:absolute;
+  z-index:1;
+  top:calc(100% + 8px);
+  left:10px;
+  box-sizing:border-box;
+  width:min(calc(100% - 20px),390px);
+  max-height:calc(100dvh - var(--frame-top) - 20px - env(safe-area-inset-bottom));
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:10px;
+  border-radius:var(--radius-control,12px);
+  border:1px solid var(--accent-line);
+  background:var(--surface);
+  color:var(--text);
+  box-shadow:0 12px 30px #0004;
+}
+#app-more-panel > .app-destinations, #app-more-panel > #app-view-shortcuts {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+}
+#app-more-panel > #app-view-shortcuts {
+  margin-bottom:10px;
+  padding-bottom:10px;
+  border-bottom:1px solid var(--line);
+}
+#app-view-shortcuts .cv-icon {flex:none;width:18px;height:18px}
+#app-view-shortcuts .cv-count {margin-inline-start:auto}
+#app-more-panel :is(.app-nav-label,.app-shortcut-label) {min-width:0}
+:root[data-app-navigation] #app-navigation #app-more-panel button {
+  justify-content:flex-start;
+  flex-direction:row;
+  text-align:start;
+  padding:8px !important;
+  font-size:.83rem !important;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  min-height:44px !important;
+}
+:root[data-app-navigation] #app-navigation #app-more-panel button[aria-current=page] {
+  background:var(--accent-bg);
+  color:var(--accent);
+  border-color:var(--accent-line);
+}
+@media (min-width:530px) and (max-width:649px) and (max-height:500px) {
+  #app-navigation.compact-navigation #app-more-panel:not([hidden]) {width:calc(100% - 20px)}
+  #app-more-panel > .app-destinations {grid-template-columns:repeat(3,minmax(0,1fr))}
+  #app-more-panel > #app-view-shortcuts {grid-template-columns:repeat(4,minmax(0,1fr))}
+  #app-navigation #app-view-shortcuts .cv-icon {display:none}
+}
+@media (min-width:650px) and (max-height:500px) {
+  #app-navigation.compact-navigation #app-more-panel:not([hidden]) {width:min(calc(100% - 20px),740px)}
+  #app-more-panel > .app-destinations, #app-more-panel > #app-view-shortcuts {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (max-width:365px) {
+  :root[data-app-navigation] #app-navigation #app-more-panel button {
+    padding-inline:6px !important;
+    gap:6px;
+    font-size:.78rem !important;
   }
-  :root[data-app-navigation] #app-navigation.compact-navigation > [data-view="downloads"] {
-    flex-grow:1.68;
+  :root[data-app-navigation=topbar] .topbar #app-navigation.compact-navigation > .app-navigation-toggle {
+    padding-inline:4px !important;
+    gap:6px;
   }
+  #app-navigation.compact-navigation .app-menu-title strong {font-size:.84rem}
+  #app-navigation.compact-navigation .app-menu-title small {font-size:.68rem}
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-reduced-motion=true]) #app-more-panel:not([hidden]) {animation:menu-enter 140ms ease-out}
+  @keyframes menu-enter {from {opacity:0;translate:0 -4px}}
 }
 
 /* Alerts remain visible when their view is tucked into the phone menu. */

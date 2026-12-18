@@ -1,4 +1,4 @@
-const {openFilters} = require('./workspace-actions.cjs');
+const {openView, openFilters} = require('./workspace-actions.cjs');
 // Synthetic API observations only: exercise the actual list and its existing actions.
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
 const assert = require('node:assert/strict');
@@ -135,7 +135,7 @@ const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15392';
   assert.equal(bulkQueued,true);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'Conversion dashboard overflow '+width);
   if(width===1440||width===390)await page.locator('#conversions').screenshot({path:'/tmp/mediaseed-conversion-dashboard-'+width+'.png',style:'.topbar,.app-navigation,.pond-motion,.pond-play-controls{visibility:hidden!important}'});
-  await page.locator('[data-view=downloads]').click();
+  await openView(page, 'downloads');
   await page.evaluate(()=>{appRole='viewer';renderTorrents();MediaSeedWorkspace.render();});assert.equal(await page.locator('#torrents .torrent-toggle').count(),0);assert.equal(await row().locator('.torrent-move-select').isVisible(),false);
   assert.equal(writes,4,'Only defaults, one conversion, analysis and bulk conversion are written');assert.deepEqual(errors,[]);
   console.log(JSON.stringify({width,inlineTabs:true,posters:true,updatesAndSelectionPreserved:true,themes:8,retry:true,viewer:true,writes,errors}));await page.close();

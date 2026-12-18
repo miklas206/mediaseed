@@ -1,3 +1,4 @@
+const {openView} = require('./workspace-actions.cjs');
 const {chromium,expect} = require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
 (async()=>{
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium'});
@@ -25,10 +26,10 @@ const {chromium,expect} = require(process.env.PLAYWRIGHT_MODULE || '@playwright/
   });
   const origin = process.env.MEDIASEED_TEST_ORIGIN || 'http://127.0.0.1:15392';
   await page.goto(origin + '/static/index.html');
-  const nav=page.locator('[data-view=feeds]');await nav.click();
+  await openView(page, 'feeds');
   await expect(page.locator('#feed-vpn-status')).toHaveText(da?'Ingen VPN valgt':'No VPN selected');
   await page.getByRole('button',{name:da?'Vis VPN-forbindelse':'View VPN connection'}).click();
-  await expect(page.locator('#vpn')).toBeVisible();await nav.click();
+  await expect(page.locator('#vpn')).toBeVisible();await openView(page, 'feeds');
   const add=page.getByRole('button',{name:da?'Tilføj feed':'Add feed',exact:true});
   await add.click();const dlg=page.locator('#feeds-editor'),advanced=dlg.locator('#feed-advanced'),next=dlg.locator('.wizard-next');
   await expect(advanced).not.toHaveAttribute('open','');

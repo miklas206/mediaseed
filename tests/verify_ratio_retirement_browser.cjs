@@ -32,8 +32,7 @@ for(const width of [1440,390]){
 
  const assert=require('node:assert/strict');
  assert.deepEqual(await page.locator('#app-navigation [data-view]').evaluateAll(rows=>rows.map(row=>row.dataset.view)),
-   width <= 760 ? ['downloads','torrent-search','feeds','vpn','trackers','insights','conversions','uploader'] :
-     ['downloads','torrent-search','feeds','trackers','insights','conversions','uploader','vpn']);
+   ['downloads','torrent-search','feeds','trackers','insights','conversions','uploader','vpn']);
  assert.equal(await page.locator('#ratio-scout,#ratio-form,[data-view="ratio-scout"],script[src*="ratio-scout"]').count(),0);
  assert.equal(await page.locator('#source-filter option[value=ratio]').count(),0);
  await page.locator('#torrents').getByRole('button',{name:'Synthetic release',exact:true}).waitFor();

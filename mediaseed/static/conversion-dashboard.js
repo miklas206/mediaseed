@@ -110,6 +110,45 @@
       if (page.getBoundingClientRect().top < top) window.scrollTo({ top: 0, behavior: 'instant' });
     }
   }
+  // Keep the four tabs in the document flow. The phone's single header
+  // offers the same choices, even deep in the library or queue.
+  const shortcuts = globalThis.MediaSeedMenu?.shortcuts;
+  if (shortcuts) {
+    const options = tabs.map((tab) => {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.setAttribute('aria-controls', tab.getAttribute('aria-controls'));
+      const label = document.createElement('span');
+      label.className = 'app-shortcut-label';
+      const count = document.createElement('span');
+      count.className = 'cv-count';
+      option.append(tab.querySelector('.cv-icon').cloneNode(true), label, count);
+      option.onclick = () => {
+        view(tab.dataset.conversionView);
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      };
+      shortcuts.append(option);
+      return { tab, option, label, count };
+    });
+    function updateShortcuts() {
+      shortcuts.hidden = page.hidden;
+      if (page.hidden) return;
+      shortcuts.setAttribute('aria-label', bar.getAttribute('aria-label'));
+      for (const { tab, option, label, count } of options) {
+        setText(label, tab.querySelector('span').textContent);
+        setText(count, tab.querySelector('.cv-count')?.textContent || '');
+        if (tab === activeTab()) option.setAttribute('aria-current', 'page');
+        else option.removeAttribute('aria-current');
+      }
+    }
+    const observer = new MutationObserver(updateShortcuts);
+    observer.observe(page, { attributes: true, attributeFilter: ['hidden'] });
+    observer.observe(bar, {
+      attributes: true, attributeFilter: ['aria-selected', 'aria-label'],
+      childList: true, characterData: true, subtree: true,
+    });
+    updateShortcuts();
+  }
   for (const tab of tabs)
     tab.onclick = () =>
       view(tab.dataset.conversionView, Boolean(document.activeElement?.closest('.cv-panel')));

@@ -32,7 +32,7 @@ for(const width of [390,1440]){
  if(await page.locator('#insight-account').inputValue()!=='good')throw Error('Bad default account');
  if(await page.locator('#trackers .insight-chart .history-line').count()!==1)throw Error('Missing chart');
  // Alert indicators must preserve the size and position of all visible dock controls.
- await page.evaluate(()=>{document.documentElement.dataset.appNavigation='dock-top';document.querySelector('.insight-indicator').hidden=true;});
+ await page.evaluate(()=>{if(innerWidth>760)document.documentElement.dataset.appNavigation='dock-top';document.querySelector('.insight-indicator').hidden=true;});
  const dockGeometry=()=>page.locator('#app-navigation').evaluate(nav=>({
    height:nav.getBoundingClientRect().height,
    buttons:[...nav.querySelectorAll('button')].filter(b=>b.offsetHeight).map(b=>b.getBoundingClientRect().height)
@@ -41,7 +41,7 @@ for(const width of [390,1440]){
  await page.evaluate(()=>document.querySelector('.insight-indicator').hidden=false);
  const geometry=await dockGeometry();
  if(JSON.stringify(geometry)!==JSON.stringify(beforeAlert)||geometry.height>78||
-    geometry.buttons.length!==(width<=760?5:8)||geometry.buttons.some(h=>h<44||h>60))
+    geometry.buttons.length!==(width<=760?1:8)||geometry.buttons.some(h=>h<44||h>60))
    throw Error('Dock height changed: '+JSON.stringify(geometry));
  if(await page.locator('.insight-facts').first().locator('dt').count()!==6)throw Error('Account summary is not compact');
  await page.getByText('Kontodetaljer',{exact:true}).click();
@@ -60,7 +60,7 @@ for(const width of [390,1440]){
  await page.getByText('Vis gemte målinger',{exact:true}).click();
  await page.evaluate(()=>scrollTo(0,0));await page.waitForTimeout(100);
  await page.screenshot({path:'/tmp/mediaseed-insights-'+width+'.png',fullPage:true});
- await page.locator('[data-view=downloads]').click();
+ await openView(page, 'downloads');
  torrent.credited_ratio=.16;torrent.last_credited_ratio=.16;await page.evaluate(()=>document.querySelector('#refresh').click());
  await page.waitForFunction(()=>document.querySelector('#torrents .seed-progress-cell strong')?.textContent.includes('0,16'));
  torrent.credited_ratio=0;torrent.credit_observation_stale=true;await page.evaluate(()=>document.querySelector('#refresh').click());await page.waitForTimeout(100);

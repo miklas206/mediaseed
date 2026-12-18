@@ -34,55 +34,81 @@
   const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'app-navigation-toggle';
   nav.id = 'app-navigation';
   const narrow = matchMedia('(max-width: 760px), (max-width: 1039px) and (max-height: 500px)');
-  const landscapeRow = matchMedia('(min-width: 700px) and (max-width: 1039px) and (max-height: 500px)');
   const pages = Array.from(nav.querySelectorAll('button[data-view]'));
-  const secondary = pages.filter(button => !['downloads','torrent-search','feeds','vpn'].includes(button.dataset.view));
   const panel = document.createElement('div');
   panel.id = 'app-more-panel';
-  const shortSearch = document.createElement('span');
-  shortSearch.className = 'app-short-label';
-  shortSearch.setAttribute('aria-hidden', 'true');
-  nav.querySelector('[data-view="torrent-search"]')?.append(shortSearch);
+  const shortcuts = document.createElement('section');
+  shortcuts.id = 'app-view-shortcuts';
+  shortcuts.hidden = true;
+  const destinations = document.createElement('div');
+  destinations.className = 'app-destinations';
+  panel.append(shortcuts, destinations);
+  const title = document.createElement('span');
+  const section = document.createElement('small');
+  const current = document.createElement('strong');
+  title.className = 'app-menu-title';
+  title.append(section, current);
   const mark = document.createElement('span');
   mark.className = 't-icon-swap';
-  for (const [key, path] of [['a','<path d="M4 12h.2M12 12h.2M20 12h.2" stroke-width="4"/>'], ['b','<path d="m6 6 12 12M6 18 18 6"/>']]) {
+  for (const [key, path] of [['a','<path d="M3 6h18M3 12h18M3 18h18"/>'], ['b','<path d="m6 6 12 12M6 18 18 6"/>']]) {
     const glyph = icon(path);
     glyph.classList.add('t-icon');
     glyph.dataset.icon = key;
     mark.append(glyph);
   }
-  const moreLabel = document.createElement('span');
   const menuIcon = icon('<path d="M4 6h16M4 12h16M4 18h16"/>');
   let compact = false;
   const control = document.createElement('label'); control.className = 'app-navigation-setting';
   const caption = document.createElement('span'), select = document.createElement('select');
   const choices = [['follow-hub','Follow MediaHub'],['sidebar','Sidebar'],['topbar','Top navigation'],['dock-top','Top dock'],['dock-bottom','Bottom dock'],['launcher','Compact menu']];
   for (const [value,label] of choices) {const option = new Option(label,value);option.dataset.label=label;select.append(option);}
-  control.append(caption,select); settings.querySelector('.app-settings-panel').append(control);
+  const note = document.createElement('small');
+  note.id = 'app-navigation-note';
+  note.className = 'muted';
+  select.setAttribute('aria-describedby',note.id);
+  control.append(caption,select);
+  settings.querySelector('.app-settings-panel').append(control,note);
   const key = nav.querySelector('[data-view]') ? 'mediaseed.navigation.v1' : 'mediavpn.navigation.v1';
   let identity = globalThis.MediaAppIdentity || null, local = null, saving = false;
   try {local = localStorage.getItem(key);} catch {}
   const valid = value => choices.some(([id]) => id === value && id !== 'follow-hub');
   const text = value => globalThis.MediaAppI18n?.t(value) || value;
+  // Share the original buttons between desktop and the phone menu. Background
+  // refreshes can update titles and queue counts without recreating a focused item.
+  function updateTitle() {
+    const active = pages.find(page => page.getAttribute('aria-pressed') === 'true');
+    const pageTitle = active?.querySelector('.app-nav-label')?.textContent.trim();
+    const shortcut = shortcuts.hidden ? null : shortcuts.querySelector('[aria-current=page] .app-shortcut-label');
+    const shortTitle = active?.dataset.view === 'torrent-search' ? text('Search') : pageTitle;
+    const name = shortcut?.textContent || shortTitle || 'MediaSeed';
+    const group = shortcut ? pageTitle : 'MediaSeed';
+    if (section.textContent !== group) section.textContent = group;
+    if (current.textContent !== name) current.textContent = name;
+    const action = text(root.dataset.navigationOpen === 'true' ? 'Close navigation' : 'Open navigation');
+    toggle.setAttribute('aria-label', compact ? action + ', ' + group + ', ' + name : action);
+  }
+  const titles = new MutationObserver(updateTitle);
+  for (const page of pages) {
+    titles.observe(page,{attributes:true,attributeFilter:['aria-pressed']});
+    titles.observe(page.querySelector('.app-nav-label'),{subtree:true,characterData:true,childList:true});
+  }
+  titles.observe(shortcuts,{subtree:true,attributes:true,attributeFilter:['aria-current','hidden'],childList:true,characterData:true});
   function setOpen(open) {
     root.dataset.navigationOpen = String(open);
     toggle.setAttribute('aria-expanded', String(open));
     mark.dataset.state = open ? 'b' : 'a';
     panel.hidden = !open;
-    moreLabel.textContent = text(open ? 'Close' : 'More');
-    toggle.setAttribute('aria-label', text(open ? 'Close navigation' : compact ? 'More' : 'Open navigation'));
+    updateTitle();
   }
   function close() { setOpen(false); }
   function configureNavigation(reset) {
-    // Use the actual view buttons so permissions, alerts and history have one owner.
-    const next = pages.length > 0 && narrow.matches && ['topbar','dock-top','dock-bottom'].includes(root.dataset.appNavigation);
-    if (compact !== next || !toggle.isConnected) {
-      compact = next;
+    if (compact !== narrow.matches || !toggle.isConnected) {
+      compact = narrow.matches;
       nav.classList.toggle('compact-navigation', compact);
       if (compact) {
-        toggle.replaceChildren(mark, moreLabel);
+        toggle.replaceChildren(mark, title);
         nav.append(toggle, panel);
-        panel.append(...secondary);
+        destinations.append(...pages);
       } else {
         if (panel.isConnected) {
           nav.append(...pages);
@@ -93,40 +119,55 @@
       }
       toggle.setAttribute('aria-controls', compact ? panel.id : nav.id);
     }
-    shortSearch.textContent = text('Search');
     setOpen(!reset && root.dataset.navigationOpen === 'true');
   }
-  narrow.addEventListener('change', () => configureNavigation(true));
   // Keep the keyboard sequence in the same order as the visible header.
   const secondRow = matchMedia('(max-width: 1439px)');
   function placeNavigation() {
     const top = root.dataset.appNavigation === 'topbar';
     const parent = top ? header : placeholder.parentNode;
-    const before = top ? (secondRow.matches && !landscapeRow.matches ? null : header.querySelector('[data-hub-return]')) : placeholder.nextSibling;
+    const headerEnd = secondRow.matches && !narrow.matches ? null : header.querySelector('[data-hub-return]');
+    const before = top ? headerEnd : placeholder.nextSibling;
     if (nav === before || (nav.parentNode === parent && nav.nextSibling === before)) return;
     const focused = nav.contains(document.activeElement) ? document.activeElement : null;
     parent.insertBefore(nav, before);
     focused?.focus({preventScroll:true});
   }
   secondRow.addEventListener('change', placeNavigation);
-  landscapeRow.addEventListener('change', placeNavigation);
-  function apply() {
+  narrow.addEventListener('change', () => {
+    const active = document.activeElement;
+    const inMenu = nav.contains(active) || active === toggle;
+    apply(true);
+    if (inMenu) {
+      const selected = pages.find(button => button.getAttribute('aria-pressed') === 'true');
+      (toggle.offsetWidth ? toggle : selected)?.focus({preventScroll:true});
+    }
+  });
+  function apply(resized = false) {
     const override = identity?.managed ? identity.navigationOverride : local;
-    const value = valid(override) ? override : valid(identity?.appearance?.navigation) ? identity.appearance.navigation : 'topbar';
-    const changed = root.dataset.appNavigation !== value || !toggle.isConnected;
+    // Keep the saved desktop choice, including an inherited dock, across rotation.
+    const preferred = valid(override) ? override : identity?.appearance?.navigation;
+    const value = narrow.matches || !valid(preferred) ? 'topbar' : preferred;
+    const changed = resized || root.dataset.appNavigation !== value || !toggle.isConnected;
     if (changed) root.dataset.appNavigation = value;
     select.value = valid(override) ? override : 'follow-hub';
     select.disabled = saving;
     caption.textContent = text('Navigation layout');
+    note.hidden = !narrow.matches;
+    note.textContent = narrow.matches ? text('On phones, the menu stays in the header. This choice applies to larger screens.') : '';
     for (const option of select.options) option.textContent = text(option.dataset.label);
     // A background account refresh must not move focused controls or dismiss the menu.
     if (changed) placeNavigation();
     configureNavigation(changed);
   }
-  toggle.onclick = () => setOpen(root.dataset.navigationOpen !== 'true');
+  toggle.onclick = () => {
+    const open = root.dataset.navigationOpen !== 'true';
+    setOpen(open);
+    if (open && compact) panel.scrollTop = 0;
+  };
   nav.addEventListener('click', event => {
-    if (!event.target.closest('button[data-view],button[data-vpn-tab]')) return;
-    const restore = panel.contains(document.activeElement);
+    if (!event.target.closest('button[data-view],button[data-vpn-tab],#app-view-shortcuts button')) return;
+    const restore = panel.contains(event.target) || panel.contains(document.activeElement);
     close();
     if (restore) toggle.focus({preventScroll:true});
   });
@@ -160,9 +201,14 @@
     finally {saving=false;apply();}
   };
   window.addEventListener('mediahub-identity', event => {if(!saving){identity=event.detail;apply();}});
-  new MutationObserver(apply).observe(root,{attributes:true,attributeFilter:['lang']});
+  new MutationObserver(() => apply()).observe(root,{attributes:true,attributeFilter:['lang']});
   const workspace=document.querySelector('#workspace');
-  const visibility=()=>{nav.hidden=workspace.hidden;toggle.hidden=workspace.hidden;};
+  const visibility = () => {
+    nav.hidden = toggle.hidden = workspace.hidden;
+    if (workspace.hidden) close();
+  };
   new MutationObserver(visibility).observe(workspace,{attributes:true,attributeFilter:['hidden']});
   apply(); visibility();
+  // The slot stays available when the menu is detached for a desktop layout.
+  globalThis.MediaSeedMenu = {shortcuts};
 })();

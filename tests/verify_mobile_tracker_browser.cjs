@@ -1,3 +1,4 @@
+const {openView} = require('./workspace-actions.cjs');
 // Real app and browser engines; all tracker/client APIs are synthetic.
 const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'@playwright/test');
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict');
@@ -53,7 +54,7 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
     return route.fulfill({json:data});
    });
    await page.goto(base+'/static/index.html');await page.locator('#workspace').waitFor({state:'visible'});
-   await page.locator('[data-view=torrent-search]').click();
+   await openView(page, 'torrent-search');
    await page.locator('.search-scope label').nth(1).click();
    await page.locator('#public-search-form [name=query]').fill('Synthetic');
    await page.locator('#public-search-form button').click();
@@ -132,7 +133,7 @@ const fs=require('fs'),path=require('path'),assert=require('node:assert/strict')
    }
    // A late preparation reply must not overwrite a manually opened draft.
    outcome='delayed';await download.click();
-   await page.waitForTimeout(100);await page.locator('[data-view=downloads]').click();await page.locator('#new-torrent').click();
+   await page.waitForTimeout(100);await openView(page, 'downloads');await page.locator('#new-torrent').click();
    await page.locator('#add-torrent-form [name=mode][value=file]').check();
    await page.locator('#add-file').setInputFiles({name:'Manual.draft.torrent',mimeType:'application/x-bittorrent',buffer:torrent});
    assert(release);release();

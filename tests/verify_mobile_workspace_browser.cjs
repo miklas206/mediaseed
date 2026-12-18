@@ -40,6 +40,11 @@ async function check(browser, navigation, role) {
   const locate = selector => page.locator(selector);
   const more = locate('.app-navigation-toggle');
   const panel = locate('#app-more-panel');
+  async function tapView(name) {
+    await more.tap();
+    await panel.locator('[data-view=' + name + ']').tap();
+    assert.ok(await panel.isHidden());
+  }
   const filters = locate('#show-torrent-filters');
   const visibleTabs = () => locate('#app-navigation [data-view]:visible').evaluateAll(nodes => nodes.map(n => n.dataset.view));
   await page.goto(origin + '/static/index.html');
@@ -52,21 +57,21 @@ async function check(browser, navigation, role) {
     const nav = rect('#app-navigation');
     const search = rect('#search'), filter = rect('#show-torrent-filters');
     return [rect('.flow-details').top - flow.top, flow.bottom - rect('button.seed-flow-metric').bottom,
-      rect('.app-navigation-toggle').left - rect('[data-view=vpn]').right,
-      filter.left - search.right, navigationGap()];
-    function navigationGap() {
-      return document.documentElement.dataset.appNavigation === 'dock-bottom' ?
-        innerHeight - nav.bottom : flow.top - nav.bottom;
-    }
+      rect('.app-navigation-toggle').left - rect('.topbar > .brand').right,
+      filter.left - search.right, flow.top - nav.bottom];
   });
   assert.ok(gaps.every(px => px >= 7.9), 'Space around controls ' + JSON.stringify(gaps));
   assert.ok(await locate('.seed-overview-details #queue-evidence').count());
   assert.equal(await locate('#new-torrent').isVisible(), role !== 'viewer');
-  assert.deepEqual(await visibleTabs(), role === 'viewer' ? ['downloads','vpn'] : ['downloads','torrent-search','feeds','vpn']);
+  assert.deepEqual(await visibleTabs(), []);
+  assert.equal(await locate('html').getAttribute('data-app-navigation'), 'topbar');
+  assert.ok((await locate('.topbar').boundingBox()).height <= 64);
+  assert.match(await more.getAttribute('aria-label'), /Downloads/);
   await more.tap();
   await panel.waitFor();
-  assert.deepEqual((await visibleTabs()).slice(role === 'viewer' ? 2 : 4),
-    role === 'viewer' ? ['insights','conversions','uploader'] : ['trackers','insights','conversions','uploader']);
+  assert.deepEqual(await visibleTabs(), role === 'viewer' ?
+    ['downloads','insights','conversions','uploader','vpn'] :
+    ['downloads','torrent-search','feeds','trackers','insights','conversions','uploader','vpn']);
   const rect = await panel.boundingBox();
   assert.ok(rect.x >= 0 && rect.x + rect.width <= phone.width + 1 && rect.y >= 0 && rect.y + rect.height < phone.height);
   const tab = locate('#app-more-panel [data-view=insights]');
@@ -78,13 +83,14 @@ async function check(browser, navigation, role) {
   assert.ok(await panel.isHidden());
   assert.equal(await more.evaluate(n => n === document.activeElement), true);
   await more.tap();
-  await locate('.torrent-titlebar h2').tap();
+  await locate('.app-settings-button').tap();
+  await locate('.app-settings-close').tap();
   assert.ok(await panel.isHidden());
   await more.tap();
   await tab.tap();
   await locate('#insights').waitFor();
   assert.ok(await panel.isHidden());
-  await locate('[data-view=downloads]').tap();
+  await tapView('downloads');
   if (role === 'administrator') {
     const toolbar = locate('#torrent-move-toolbar');
     const choose = toolbar.getByRole('button',{name:'Vælg viste',exact:true});
@@ -126,16 +132,14 @@ async function check(browser, navigation, role) {
       const room = await bar.evaluate(node=>{
         const bounds = node.getBoundingClientRect();
         const header = document.querySelector('.topbar').getBoundingClientRect();
-        const nav = document.querySelector('#app-navigation').getBoundingClientRect();
-        const side = document.documentElement.dataset.appNavigation;
-        return Math.min(bounds.top-(side==='dock-top'?nav.bottom:header.bottom),
-          (side==='dock-bottom'?nav.top:innerHeight)-bounds.bottom, bounds.left, innerWidth-bounds.right);
+        return Math.min(bounds.top-header.bottom, innerHeight-bounds.bottom, bounds.left, innerWidth-bounds.right);
       });
       assert.ok(room>=8, navigation + ' selection panel touches navigation, gap ' + room);
     };
     await testPosition();
     await page.setViewportSize({width:844,height:390});
-    await page.waitForFunction(()=>!document.getElementById('app-more-panel'));
+    await page.waitForFunction(()=>innerWidth===844 && document.querySelector('.topbar').offsetHeight<=64);
+    assert.ok(await more.isVisible());
     await testPosition();
     await bar.locator('.torrent-action-tabs button').last().focus();
     await page.keyboard.press('Escape');
@@ -166,14 +170,15 @@ async function check(browser, navigation, role) {
   assert.equal(await locate('#search').evaluate(n => n === document.activeElement), true);
   await filters.tap();
   await locate('#filter').focus();
-  await locate('[data-view=vpn]').tap();
-  await locate('[data-view=downloads]').tap();
+  await tapView('vpn');
+  await tapView('downloads');
   await page.waitForFunction(() => document.activeElement.id === 'filter');
   await locate('#search').fill('Open');
   await more.tap();
   await page.setViewportSize({width:1440,height:940});
   await page.waitForFunction(() => !document.getElementById('app-more-panel'));
   assert.equal(await locate('#app-navigation [data-view]').count(), 8);
+  assert.equal(await locate('html').getAttribute('data-app-navigation'), navigation);
   assert.equal((await visibleTabs()).length, role === 'viewer' ? 5 : 8);
   assert.equal(await locate('#search').inputValue(), 'Open');
   await page.setViewportSize(phone);

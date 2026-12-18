@@ -244,7 +244,7 @@
 #workspace #conversions .t-tab:hover {color:var(--text)}
 #workspace #conversions .t-tab[aria-selected=true] {color:var(--accent)}
 #workspace #conversions .t-tab:focus-visible {outline-offset:-3px}
-#conversions :is(.cv-count,.cv-block-label span) {
+#app-view-shortcuts .cv-count, #conversions :is(.cv-count,.cv-block-label span) {
   font-weight:650;
   color:inherit;
   font-size:.78rem;
@@ -254,7 +254,7 @@
   border-radius:99px;
   background:color-mix(in srgb,currentColor 10%,transparent);
 }
-#conversions .cv-count:empty {display:none}
+#app-view-shortcuts .cv-count:empty, #conversions .cv-count:empty {display:none}
 
 /* The controls line up above the results. Only a selection creates batch actions. */
 #conversions :is(.conversion-advice-controls,.cv-history-controls) {
@@ -675,7 +675,7 @@ label.conversion-pick {cursor:pointer}
   #conversion-refresh span {display:none}
   #conversions .conversion-navigation {background:var(--cv-solid);border-radius:10px 10px 0 0}
 }
-@media(min-height:640px) {
+@media(min-height:640px) and (min-width:761px) {
   :root:has(#conversions:not([hidden])) {
     --cv-top:var(--frame-top,64px);
     scroll-padding-top:calc(var(--cv-top) + 82px);
