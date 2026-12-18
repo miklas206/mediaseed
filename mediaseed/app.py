@@ -459,7 +459,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     @app.get("/healthz")
     def health():
-        return {"status": "healthy", "version": "0.1.78"}
+        return {"status": "healthy", "version": "0.1.79"}
 
     @app.get("/api/auth/status")
     async def status(request: Request):
@@ -934,6 +934,8 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     from mediaseed.uploader_bridge import install_uploader
     install_uploader(app,authorized,database,conversion_manager,storage_catalog,qbit,data,vpn_status=vpn_status)
+    from mediaseed.conversion_recheck import UploadRecheck
+    app.state.conversion_originals.recheck = UploadRecheck(data, database, app.state.native_uploader.database)
     if app.state.public_covers:
         films = app.state.public_covers.films
         films.tmdb = app.state.native_uploader.helper.metadata.tmdb

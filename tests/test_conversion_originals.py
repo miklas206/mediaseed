@@ -254,3 +254,67 @@ def test_downloads_early_confirmation_cannot_override_converted_original(tmp_pat
   row.update(seeding_time=180000)
   assert c.post('/api/torrents/remove',json=body).status_code==200
   assert len(deletes)==1
+
+
+@pytest.mark.parametrize('scenario', ['match','changed','wrong-proof','wrong-torrent','wrong-list','wrong-inode','no-hours','fresh-list'])
+def test_legacy_upload_recheck_keeps_all_guards(setup, scenario):
+ import os
+ from mediaseed.conversion_naming import converted_path
+ from mediaseed.conversion_recheck import UploadRecheck
+ from mediaseed.upload_engine.upload_helper import make_torrent
+ from mediaseed.cleanup import source_hashes
+ async def run():
+  m,root,job,video,seed,state,remove=await prepared(setup)
+  dest=Path(job['destination'])
+  entry=job['files'][0]
+  prior=converted_path(entry['name'],job['bitrate'],job['releaseTag'])
+  job['previousDestinations']=[str(dest.with_name(Path(prior).stem))]
+  new=dest/(dest.name+'.mkv')
+  video.rename(new)
+  nfo=new.with_suffix('.nfo')
+  video.with_suffix('.nfo').rename(nfo)
+  entry['output']=new.name
+  m.save(job)
+  receipt=dest/'.mediaseed-converted.json'
+  original=json.loads(receipt.read_text())
+  old=fingerprint(new)
+  original.update(files=[prior],identities={new.name:list(old)})
+  if scenario=='wrong-list':original['files']=['Other.mkv']
+  if scenario=='fresh-list':original['files']=[new.name]
+  if scenario=='wrong-inode':original['identities'][new.name][3]+=1
+  atomic(receipt,original)
+  for f,path in zip(seed['files'],[new,nfo]):f['path']=str(path)
+  upload='c'*24
+  data=root.parent/'data'
+  store=data/'uploader-seeding';store.mkdir(parents=True)
+  torrent=make_torrent([(new,new.name),(nfo,nfo.name)],dest.name,'https://tracker.invalid/announce')
+  (store/(upload+'.torrent')).write_bytes(torrent)
+  seed['hash']=source_hashes(content=torrent)[0] if scenario!='wrong-torrent' else 'f'*40
+  proof={'id':job['id'] if scenario!='wrong-proof' else 'a'*32,'originalFile':entry['name']}
+  with m.database() as db:
+   db.execute('UPDATE uploader_seeding SET document=?',(json.dumps(seed),))
+   db.execute('CREATE TABLE upload_jobs(id TEXT,state TEXT,result TEXT)')
+   db.execute('INSERT INTO upload_jobs VALUES(?,?,?)',(upload,'done',json.dumps({'mediaMode':'in_place','conversionProof':proof})))
+  if scenario=='changed':new.write_bytes(b'z'*old[0])
+  if scenario=='no-hours':state['rows'][0].update(seeding_time=0)
+  os.utime(new,ns=(old[1],old[1]+1000000))
+  remove.recheck=UploadRecheck(data,m.database,m.database)
+  if scenario in ('match','changed','fresh-list'):
+   result=await remove.preview(job['id'])
+   assert result['status']=='checking' and 'confirmation' not in result
+   task=remove.recheck.pending[job['id']][0]
+   assert (await remove.preview(job['id']))['status']=='checking'
+   assert remove.recheck.pending[job['id']][0] is task
+   await task
+  if scenario in ('match','fresh-list'):
+   remove.recheck=UploadRecheck(data,m.database,m.database)
+   plan=await remove.preview(job['id'])
+   assert plan['status']=='ready'
+   new.write_bytes(b'w'*old[0])
+   os.utime(new,ns=(old[1],old[1]+1000000))
+   with pytest.raises(HTTPException):await remove.remove(job['id'],RemoveOriginal(confirmed=True,confirmation=plan['confirmation']))
+   await remove.recheck.pending[job['id']][0]
+  with pytest.raises(HTTPException) as err:await remove.preview(job['id'])
+  assert err.value.status_code==409 and not state['deleteCalls'] and not state['stopCalls']
+  assert not remove.recheck.pending
+ asyncio.run(run())

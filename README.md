@@ -1,5 +1,13 @@
 # MediaSeed
 
+## 0.1.79 · Omdøbning og kontrol af uploadede film
+
+Ved klargøring i samme mappe følger filnavnet med i både konverteringshistorikken og kvitteringens filliste. Den eksisterende journal kan rulle begge ændringer tilbage ved fejl.
+
+**Fjern original** genkender også det tidligere genererede navn, hvis det kan knyttes til den registrerede omdøbning og den verificerede kopi. Hvis kun filmens ændringstid afviger ud over et eventuelt fælles skift af enhedsnummer, kan MediaSeed kontrollere hele den tidligere upload mod den lokalt gemte torrent. Det kræver én film, en dokumenteret kobling til konverteringen og samme filstørrelse og filnummer. Kontrollen læser filerne lokalt og kan tage flere minutter. Den fortsætter, når dialogen lukkes. Åbn den igen for at se resultatet.
+
+Ved fejl eller manglende bevis forbliver sletning fra Historik blokeret. Resultatet gemmes under MediaSeeds datamappe og kan kun genbruges for samme upload, kvittering og uændrede filer. Den normale godkendelse af en uændret kopi kræver fortsat ingen upload. Seedkrav og særskilt bekræftelse gælder stadig.
+
 ## 0.1.78 · Fjern original efter opfyldt seedkrav
 
 Under **Konvertering → Historik → Mere → Fjern original** viser MediaSeed, hvordan originalen opfylder kravet. Der kræves mindst 50 timers seeding eller den valgte krediterede ratio på mindst 1. En aktiv oprydningsregel skal også være opfyldt. MediaSeed bruger egne målinger. Kontrollér eventuelle særkrav på trackeren.

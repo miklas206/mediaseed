@@ -422,7 +422,13 @@
     });
     dialog.showModal();
     try {
-      const plan = await api('conversions/' + job.id + '/original');
+      let plan = await api('conversions/' + job.id + '/original');
+      while (dialog.open && plan.status === 'checking') {
+        status.textContent = t('Checking the converted copy against the upload · {percent}%. You can close this window. Nothing will be deleted.', { percent: plan.percent });
+        await new Promise(resolve => setTimeout(resolve, 5000));
+        if (!dialog.open) return;
+        plan = await api('conversions/' + job.id + '/original');
+      }
       if (!dialog.open) return;
       if (plan.status !== 'ready') {
         showProgress(plan);

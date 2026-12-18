@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import HTTPException
 from pydantic import BaseModel,ConfigDict,Field
 from mediaseed.conversion import STABLE, VIDEO, fingerprint
-from mediaseed.conversion_naming import output_name
+from mediaseed.conversion_naming import output_name, converted_path
 from mediaseed.moves import file_path,IDENTITY
 from mediaseed.cleanup import cleanup_identity, CleanupPolicy, SeedBlocked
 
@@ -126,7 +126,9 @@ class RemoveOriginal(BaseModel):
 
 
 class OriginalRemoval:
-    def __init__(self,manager):self.manager=manager
+    def __init__(self,manager):
+        self.manager=manager
+        self.recheck=None
     def job(self,identifier):
         job=next((j for j in self.manager.records() if j['id']==identifier),None)
         if not job:raise HTTPException(404,'Konverteringen findes ikke.')
@@ -186,12 +188,30 @@ class OriginalRemoval:
         receipt_path=file_path(destination,'.mediaseed-converted.json')
         receipt=json.loads(receipt_path.read_text())
         if receipt.get('id')!=identifier or receipt.get('verified') is not True:raise HTTPException(409,'Konverteringens kvittering kunne ikke bekræftes.')
-        if receipt.get('files') != [output_name(entry) for entry in job['files']]:
+        expected=[output_name(entry) for entry in job['files']]
+        # Older in-place uploads updated identities and job outputs but left the
+        # original generated name in the list. Only accept that precise rename.
+        legacy = False
+        if len(expected)==1 and job.get('previousDestinations') and job.get('releaseTag'):
+            prior=converted_path(job['files'][0]['name'],job['bitrate'],job['releaseTag'])
+            legacy=(receipt.get('files')==[prior] and prior!=expected[0]
+                    and job['previousDestinations'][-1]==str(destination.with_name(Path(prior).stem))
+                    and expected[0]==destination.name+'.mkv'
+                    and not os.path.lexists(destination/prior))
+        if (receipt.get('files') != expected and not legacy) or set(receipt.get('identities',{}))!=set(expected):
             raise HTTPException(409,'Konverteringens kvittering kunne ikke bekræftes.')
         outputs={}
+        recheck=None
         for entry in job['files']:
             name=output_name(entry);path=file_path(destination,name);identity=fingerprint(path)
-            pairs.append((receipt.get('identities',{}).get(name), identity, 'Den konverterede video er ændret eller mangler.'))
+            recorded=receipt['identities'][name]
+            if (self.recheck and len(expected)==1 and isinstance(recorded,list) and len(recorded)==4
+                    and recorded[1]!=identity[1] and type(recorded[1]) is int):
+                # Defer only the timestamp check to full piece verification.
+                # Device, size and inode still have to pass the normal checks.
+                recheck=(path,recorded)
+                recorded=[recorded[0],identity[1],*recorded[2:]]
+            pairs.append((recorded, identity, 'Den konverterede video er ændret eller mangler.'))
             if not identity[0] or any(f['identity'][2:] == identity[2:] for f in files):
                 raise HTTPException(409,'Den konverterede video er ændret eller mangler.')
             outputs[str(path)]=identity
@@ -212,6 +232,9 @@ class OriginalRemoval:
                     or any(client_root/Path(f['name'])==other or (client_root/Path(f['name'])).is_relative_to(other) for f in files)):
                 raise HTTPException(409,'En anden torrent bruger originalens filer eller mappe. Ingen filer slettes.')
         seed = seed_check(m.cleanup, fresh)
+        if recheck:
+            progress=self.recheck.check(job,*recheck,receipt)
+            if progress:return progress
         snapshot={'conversion':identifier,'hash':job['hash'],'added':job['added'],'source':str(root),'files':files,'outputs':outputs,'target':seed['target'],'rule':seed['rule'],'receipt':fingerprint(receipt_path)}
         token=hashlib.sha256(json.dumps(snapshot,sort_keys=True).encode()).hexdigest()
         return {'status':'ready','seed':seed,'confirmation':token,'name':original.get('name',job['name']),'sourceFolder':str(source_content),'deleteBytes':sum(f['identity'][0] for f in files),'fileCount':len(files),'files':[f['name'] for f in files[:30]],'convertedFolder':str(destination),'snapshot':snapshot,'storage':selected}
@@ -241,6 +264,7 @@ class OriginalRemoval:
         async with m.lock,m.cleanup.lock:
             plan=await self.preview(identifier)
             if plan['status'] in {'pending','removed'}:return plan
+            if plan['status']!='ready':raise HTTPException(409,'The converted video is still being checked.')
             if body.confirmation!=plan['confirmation']:raise HTTPException(409,'Filer eller torrentoplysninger er ændret. Åbn gennemgangen igen før sletning.')
             job=self.job(identifier)
             await self.stop_original(job)

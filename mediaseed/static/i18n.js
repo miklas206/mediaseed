@@ -1,6 +1,9 @@
 // Account language; English source keys and Danish translations.
 (() => {
 const messages = {
+  "Checking the converted copy against the upload · {percent}%. You can close this window. Nothing will be deleted.": "Kontrollerer kopien mod uploaden · {percent} %. Du kan lukke vinduet. Ingen filer bliver slettet.",
+  "The converted video could not be verified against its upload.": "Kopien kunne ikke bekræftes ud fra uploaden. Originalen bevares.",
+  "The converted video is still being checked.": "Kopien kontrolleres stadig. Vent med at fjerne originalen.",
   "Seeding goal met · {hours} of 50 hours": "Seedkrav opfyldt · {hours} af 50 timer",
   "Seeding goal met · credited ratio {ratio} of {target}": "Seedkrav opfyldt · krediteret ratio {ratio} af {target}",
   "The additional cleanup goal is also met.": "Oprydningsreglen er også opfyldt.",

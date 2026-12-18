@@ -102,17 +102,29 @@ class Edit:
     def apply(self,nfo_content=None):
         v=self.value;old,new=Path(v['old']),Path(v['new'])
         if fingerprint(old)!=v['identity']:raise ValueError('Filen ændrede sig før klargøringen')
+        record=json.loads(json.dumps(v['record']));job=json.loads(json.dumps(v['job']))
+        names=[output_name(entry) for entry in job['files']]
+        if (record.get('id')!=job['id'] or record.get('verified') is False
+                or record.get('files',names)!=names or len(set(names))!=len(names)
+                or set(record['identities'])!=set(names) or v['relative'] not in names):
+            raise ValueError('Konverteringens filliste kunne ikke bekræftes')
+        relative=new.relative_to(Path(job['destination'])).as_posix()
+        if relative!=v['relative'] and relative in names:
+            raise ValueError('Det nye filnavn er allerede registreret')
+        if json.loads(Path(v['receipt']).read_text())!=record:
+            raise ValueError('Konverteringens kvittering blev ændret under klargøringen')
         rename_exclusive(old,new)
         if nfo_content is not None:
             path=Path(v['nfo'])
             with path.open('xb') as stream:
                 stat=os.fstat(stream.fileno());v['nfoIdentity']=[stat.st_dev,stat.st_ino];atomic(self.journal,v)
                 stream.write(nfo_content);stream.flush();os.fsync(stream.fileno())
-        record=json.loads(json.dumps(v['record']));job=json.loads(json.dumps(v['job']))
-        relative=new.relative_to(Path(job['destination'])).as_posix()
-        record['identities'].pop(v['relative']);record['identities'][relative]=fingerprint(new)
-        for entry in job['files']:
-            if output_name(entry)==v['relative']:entry['output']=relative
+        if fingerprint(new)!=v['identity']:
+            raise ValueError('Filens identitet ændrede sig under omdøbningen')
+        # Preserve the order of the verified outputs, including multi-film jobs.
+        job['files'][names.index(v['relative'])]['output']=relative
+        record['files']=[output_name(entry) for entry in job['files']]
+        record['identities'][relative]=record['identities'].pop(v['relative'])
         receipt=Path(v['receipt'])
         if v.get('folderNew'):
             folder,renamed=Path(v['folderOld']),Path(v['folderNew'])
