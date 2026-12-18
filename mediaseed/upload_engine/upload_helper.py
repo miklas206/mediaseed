@@ -861,8 +861,13 @@ class UploadHelper:
                     for n in range(1, body.screenshot_count + 1):
                         fraction = n / (body.screenshot_count + 1)
                         command(["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe", "-ss", str(duration * fraction), "-i", str(target), "-frames:v", "1", "-vf", "scale=1280:-2", "-threads", "1", str(artifacts / f"screenshot-{index:03}-{n}.png")], timeout=120)
+            conversion_proof=self.in_place.credited_conversion(self.storage,inputs[0][0],body.source_credit) if body.media_mode=='in_place' and len(inputs)==1 else None
+            archived_nfos = []
+            if conversion_proof:
+                from mediaseed.conversion_nfo import archived
+                archived_nfos = archived(self.in_place.conversions.database, conversion_proof['id'], conversion_proof['originalFile'])
             nfos = set()
-            for directory in {root} | {p.parent for p, _ in inputs}:
+            for directory in ([] if archived_nfos else {root} | {p.parent for p, _ in inputs}):
                 for path in directory.iterdir():
                     if path.suffix.lower() == ".nfo" and path.is_file() and path.resolve() == path and path.stat().st_size <= 1024**2:
                         nfos.add(path)
@@ -870,13 +875,16 @@ class UploadHelper:
                             raise ValueError("Der er over 20 NFO-filer. Vælg en mere præcis mediemappe")
             for index, path in enumerate(sorted(nfos), 1):
                 shutil.copyfile(path, artifacts / f"original-{index:03}.nfo")
-            names,release_type,release_check,release_evidence=self.automatic_release([v for _,v in inputs],artifacts,[p.name for p in sorted(nfos)],body.release_type)
+            original_names = [p.name for p in sorted(nfos)]
+            for name, raw in archived_nfos:
+                original_names.append(name)
+                (artifacts / f'original-{len(original_names):03}.nfo').write_bytes(raw)
+            names,release_type,release_check,release_evidence=self.automatic_release([v for _,v in inputs],artifacts,original_names,body.release_type)
             if body.media_mode in {'release','in_place'}:
                 verified_title, verified_names = release_names(body, [dict(video, file=relative) for video, (_, relative) in zip(videos, inputs)], naming_metadata)
                 if verified_title != body.title or verified_names != release_files:
                     raise NamingError('De færdige filers spor svarer ikke til de planlagte navne. Pakken er ikke oprettet.')
             facts=body.model_copy(update={'title':body.title if body.media_mode in {'release','in_place'} else complete_title(body,videos),'release_type':release_type})
-            conversion_proof=self.in_place.credited_conversion(self.storage,inputs[0][0],body.source_credit) if body.media_mode=='in_place' and len(inputs)==1 else None
             if conversion_proof:videos[0]['originalFile']=conversion_proof['originalFile']
             checks = evaluate(facts, videos, len(names),conversion_verified=bool(conversion_proof))
             checks=[release_check if check['rule']=='1.9' else check for check in checks]

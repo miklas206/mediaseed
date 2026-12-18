@@ -564,6 +564,15 @@ async function scenario(browser, width, nav) {
     await dialog.locator('.conversion-advanced summary').click();
     await expect(dialog.locator('[data-option=audio]')).toHaveCount(0);
     await expect(dialog.locator('.cv-quality')).toContainText('E-AC-3 5.1');
+    for (const [key, checked] of Object.entries({attachments:true,archive_nfo:true,copy_nfo:false,copy_images:false,external_subtitles:true,chapters:true})) {
+      const field = dialog.locator('[data-option=' + key + ']');
+      assert.equal(await field.isChecked(),checked,key);
+    }
+    await dialog.locator('[data-option=copy_images]').scrollIntoViewIfNeeded();
+    if (process.env.NFO_SHOTS && process.env.BROWSER !== 'webkit') await page.screenshot({path:path.join(process.env.NFO_SHOTS, 'options-' + width + '.png')});
+    await dialog.locator('[data-option=copy_nfo]').check();
+    assert(await dialog.locator('[data-option=archive_nfo]').isChecked());
+    assert(!(await dialog.locator('[data-option=copy_images]').isChecked()));
     await dialog.locator('[data-option=preset]').selectOption('P4');
     await expect(dialog.locator('.conversion-options p').first()).toContainText('P4');
     await dialog.locator('[data-option=subtitles]').selectOption('languages');

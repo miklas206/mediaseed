@@ -659,7 +659,16 @@ form.onsubmit=async event=>{
  await submitReviewed(body);
 };
 await (async()=>{try{const identity=await fetch('/api/auth/me').then(r=>r.json());csrf=identity.csrf;const roots=await api('storage');for(const row of roots.locations)$('#upload-location').append(new Option(row.label,row.id));let preferred='';try{preferred=localStorage.getItem(locationPreference)||'';}catch{}if(roots.locations.some(r=>r.id===preferred))$('#upload-location').value=preferred;else if(roots.locations.some(r=>r.id==='tv'))$('#upload-location').value='tv';const destinations=await api('destinations');destinationLocations=destinations.locations;$('#upload-destination-section').hidden=!destinations.configured;if(destinations.configured)mainDestinationPicker=destinationPicker($('#upload-destination-picker'),{location:$('#upload-location').value},true);mediaControls();await Promise.all([browse(),refresh(),metadataStatus(),trackerStatus()]);
-window.MediaSeedUpload.handoff=async hint=>{showStep(1);$('#upload-location').value=hint.location;folder=hint.folder;await browse();for(const input of $('#upload-files').querySelectorAll('input'))input.checked=hint.files.includes(input.value);inferSelection();form.elements.title.value=hint.title;form.elements.source_credit.value=hint.source_credit;form.elements.source_type.value=hint.source_type;if(hint.tmdb)form.elements.tmdb.value=String(hint.tmdb);form.elements.media_mode.value='source';form.elements.include_nfo.checked=false;mediaControls();if(trackerConfigured){form.elements.torrent_mode.value='local';trackerControls();}renderSubtitles();updateSubmit();};
+window.MediaSeedUpload.handoff=async hint=>{showStep(1);$('#upload-location').value=hint.location;folder=hint.folder;selectionKey='';await browse();for(const input of $('#upload-files').querySelectorAll('input'))input.checked=hint.files.includes(input.value);inferSelection();form.elements.title.value=hint.title;form.elements.source_credit.value=hint.source_credit;form.elements.source_type.value=hint.source_type;if(hint.tmdb)form.elements.tmdb.value=String(hint.tmdb);const inPlace=hint.inPlace===true&&hint.files.length===1;
+ if(inPlace){
+  form.elements.release_owner.value='self';
+  form.elements.original_group.value='';
+  form.elements.release_format.value='';
+  ownershipControls();
+ }
+ form.elements.media_mode.value=inPlace?'in_place':'source';
+ form.elements.include_nfo.checked=inPlace;
+ mediaControls();if(trackerConfigured){form.elements.torrent_mode.value='local';trackerControls();}renderSubtitles();updateSubmit();};
 const about=MediaPreparation.explain(form,true,identity.version);
 draftStore=await MediaPreparation.enableDraft(identity,readDraft,recoverDraft,form,about,Boolean(activeJob)).catch(()=>null);
 if(activeJob)showStep(6);message(activeJob?'Din uploadpakke vises nedenfor.':'Klar. Vælg din video, og tryk Videre.');setInterval(()=>{if(!document.hidden&&!root.closest(".view").hidden)void refresh().catch(e=>message(e.message,true));},5000);}catch(e){message(e.message,true);throw e;}})();

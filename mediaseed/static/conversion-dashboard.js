@@ -615,6 +615,16 @@
     const details = element('details', undefined, 'conversion-job-details');
     details.append(element('summary', t('Details and location')));
     if (finished) details.append(metadata);
+    if (appRole === 'administrator' && job.status === 'complete' && job.sourceNfos?.length) {
+      job.sourceNfos.forEach((name, index) => {
+        const link = element('a', t('Download original NFO · {name}', { name }), 'conversion-path');
+        link.href = '/api/conversions/' + encodeURIComponent(job.id) + '/source-nfo/' + index;
+        link.download = name;
+        const row = element('p');
+        row.append(link);
+        details.append(row);
+      });
+    }
     details.open = expanded.has(job.id);
     details.addEventListener('toggle', () => {
       if (!details.isConnected) return;

@@ -9,6 +9,9 @@
     subtitle_languages: ['dan', 'eng'],
     chapters: true,
     attachments: true,
+    archive_nfo: true,
+    copy_nfo: false,
+    copy_images: false,
     external_subtitles: true,
   };
   function setText(node, value) {
@@ -139,12 +142,16 @@
     languages('subtitle_languages', 'Subtitle languages, e.g. dan, eng');
     check('external_subtitles', 'Include external subtitles matching the language selection');
     check('chapters', 'Keep chapters');
-    check('attachments', 'Keep attachments, images and NFO');
+    check('attachments', 'Keep embedded attachments and subtitle fonts');
+    set.append(element('strong', t('Source files')));
+    check('archive_nfo', 'Save the original NFO separately in History');
+    check('copy_nfo', 'Copy the original NFO to the movie folder');
+    check('copy_images', 'Copy matching images to the movie folder');
     set.append(
       element(
         'p',
         t(
-          'Audio is copied at original quality. Choosing languages requires tagged tracks. Attachments may include subtitle fonts.',
+          'The uploader creates a new MDTECH NFO. The original stays separate as source documentation.',
         ),
         'muted',
       ),

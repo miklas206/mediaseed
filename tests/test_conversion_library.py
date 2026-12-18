@@ -360,3 +360,15 @@ def test_disallowed_subfolder_source_and_substitution_preserve_files(setup, vali
     with pytest.raises(HTTPException):
         add(m, original)
     assert (replacement / "Release/Film.mkv").is_file()
+
+
+def test_library_archives_source_nfo_separately(setup, valid):
+    from mediaseed.conversion_nfo import archived
+    manager, root, *_ = setup
+    (root / "Release/Film.nfo").write_bytes(b"source")
+    (root / "Release/Film.jpg").write_bytes(b"image")
+    add(manager, scan(manager)["rows"])
+    job = manager.records()[0]
+    assert archived(manager.database, job['id'], 'Film.mkv') == [('Film.nfo', b'source')]
+    assert [f['name'] for f in job['companions']] == ['Film.da.srt']
+    assert '_source_nfos' not in job

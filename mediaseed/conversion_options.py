@@ -15,6 +15,9 @@ class ConversionOptions(BaseModel):
     subtitle_languages: list[Language]=Field(default_factory=lambda:['dan','eng'],min_length=1,max_length=12)
     chapters: bool=True
     attachments: bool=True
+    archive_nfo: bool=True
+    copy_nfo: bool=False
+    copy_images: bool=False
     external_subtitles: bool=True
 
 
@@ -45,7 +48,8 @@ def selected_streams(data,kind,value=None):
 
 def keep_companion(path,stem,value=None):
     options=options_dict(value)
-    if path.suffix.lower() not in {'.srt','.ass','.ssa','.sub','.idx','.vtt'}:return options['attachments']
+    if path.suffix.lower()=='.nfo':return options['copy_nfo']
+    if path.suffix.lower() not in {'.srt','.ass','.ssa','.sub','.idx','.vtt'}:return options['copy_images']
     if not options['external_subtitles'] or options['subtitles']=='none':return False
     if options['subtitles']=='all':return True
     labels=path.name[len(stem):].lower().split('.')[:-1]

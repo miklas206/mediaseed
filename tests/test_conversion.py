@@ -533,3 +533,85 @@ def test_completed_release_folder_rename_preserves_bytes_and_rolls_back_save_fai
     updated=shorten_completed(job,manager.save,name)
     assert Path(updated['destination']).name==name
     assert fingerprint(Path(updated['destination'])/output_name(job['files'][0]))==identity
+
+
+@pytest.mark.parametrize('archive,copy,images,attachments',[
+    (True,False,False,True),(False,True,False,False),(False,False,True,True),(True,True,True,False)])
+def test_independent_source_documentation_and_copy_options(setup,archive,copy,images,attachments):
+    from mediaseed.conversion_nfo import archived
+    m,root,queue,row,calls,database=setup
+    folder=root/'Release'
+    raw=b'\xffSOURCE ONLY\n'
+    (folder/'Film.nfo').write_bytes(raw)
+    (folder/'Film.2.nfo').write_bytes(b'another movie')
+    (folder/'Film.poster.jpg').write_bytes(b'picture')
+    (folder/'Other.nfo').write_bytes(b'other film')
+    (folder/'Film.link.nfo').symlink_to(folder/'Other.nfo')
+    options=dict(archive_nfo=archive,copy_nfo=copy,copy_images=images,attachments=attachments)
+    result=asyncio.run(m.create(choice(options=options)))
+    job=m.records()[0]
+    assert result['sourceNfos']==(['Film.nfo'] if archive else [])
+    files=[f['name'] for f in job['companions']]
+    assert ('Release/Film.nfo' in files)==copy
+    assert ('Release/Film.poster.jpg' in files)==images
+    assert 'Release/Film.da.srt' in files and len(files)==1+copy+images
+    assert job['options']['attachments']==attachments
+    assert 'SOURCE ONLY' not in (queue/(job['id']+'.request.json')).read_text()
+    (folder/'Film.nfo').unlink()
+    assert archived(database,job['id'],'Release/Film.mkv')==([('Film.nfo',raw)] if archive else [])
+
+
+def test_single_torrent_group_nfo_is_archived_without_copying_neighbour(setup):
+    from mediaseed.conversion_nfo import archived
+    m,root,*_=setup
+    (root/'Release/group.nfo').write_bytes(b'group')
+    (root/'Release/Other.nfo').write_bytes(b'other')
+    qb=m.qbit
+    async def files(path,method='GET',payload=None,files=None):
+        response=await qb(path,method,payload,files)
+        if path.endswith('/files'):
+            return httpx.Response(200,json=response.json()+[dict(name='Release/group.nfo',size=5,progress=1)])
+        return response
+    m.qbit=files
+    job=asyncio.run(m.create(choice()))
+    assert archived(m.database,job['id'],'Release/Film.mkv')==[('group.nfo',b'group')]
+    assert len(m.records()[0]['companions'])==1
+
+
+@pytest.mark.parametrize('extra', [
+    [dict(name='Release/Film.nfo',size=5,progress=0.5)],
+    [dict(name='Release/group.nfo',size=5,progress=1),dict(name='Release/Film2.mkv',size=2000,progress=0)],
+])
+def test_skip_partial_or_ambiguous_source_nfo(setup,extra):
+    m,root,*_=setup
+    (root/extra[0]['name']).write_bytes(b'group')
+    qb=m.qbit
+    async def files(path,method='GET',payload=None,files=None):
+        response=await qb(path,method,payload,files)
+        if path.endswith('/files'):
+            return httpx.Response(200,json=response.json()+extra)
+        return response
+    m.qbit=files
+    assert asyncio.run(m.create(choice()))['sourceNfos']==[]
+
+
+def test_source_nfo_download_requires_admin_and_survives_upgrade(tmp_path):
+    root=tmp_path/'downloads';root.mkdir()
+    data=tmp_path/'data'
+    app=create_app(data,'http://testserver',downloads_dir=root)
+    ident='c'*32
+    job=dict(id=ident,created=123,status='complete',hash='d'*40,name='Film',bitrate=30,
+             originalBytes=800,destination=str(root),files=[{'name':'film.mkv'}])
+    app.state.conversions.save(job,[('film.mkv','Ægte.nfo',b'\xffsource')])
+    app=create_app(data,'http://testserver',downloads_dir=root)
+    path='/api/conversions/'+ident+'/source-nfo/0'
+    with TestClient(app) as c:
+        assert c.get(path).status_code==401
+        login_for_history(c)
+        r=c.get(path)
+        assert r.status_code==200 and r.content==b'\xffsource'
+        assert 'attachment' in r.headers['content-disposition'] and 'no-store' in r.headers['cache-control']
+        assert c.get(path[:-1]+'1').status_code==404
+        route=next(r for r in app.routes if getattr(r,'path','').endswith('/source-nfo/{position}'))
+        app.dependency_overrides[route.dependant.dependencies[0].call]=lambda:{'role':'viewer'}
+        assert c.get(path).status_code==403

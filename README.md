@@ -1,5 +1,13 @@
 # MediaSeed
 
+## 0.1.80 · Original NFO og egen upload
+
+Ved nye konverteringer gemmer MediaSeed som standard en tilhørende NFO separat i databasen. Administratorer kan hente den under **Konvertering → Historik → Detaljer og placering**, også efter fjernelse af originalen. Arkivet har plads til op til 20 NFO-filer pr. job på højst 1 MiB hver. Ældre konverteringer får ingen automatisk efterregistrering.
+
+Under **Gennemgå valg** kan du uafhængigt vælge at arkivere originalens NFO, kopiere den til filmmappen eller kopiere billeder. De to kopivalg er som standard slået fra. Indbyggede vedhæftninger som skrifttyper, kapitler og eksterne undertekster er fortsat slået til ved en ny installation. Eksisterende valg for disse bevares.
+
+**Klargør upload** foreslår nu nyt navn og egen MDTECH-NFO til en enkelt konverteret film. Du gennemgår valgene før klargøring. Ved bekræftet kildekreditering kan uploaderen bruge den arkiverede NFO som separat bilag. Kun den nye NFO følger med filmen i torrenten som standard. Pakker med flere film og mux-job beholder deres hidtidige valg. Genvejen offentliggør ingenting.
+
 ## 0.1.79 · Omdøbning og kontrol af uploadede film
 
 Ved klargøring i samme mappe følger filnavnet med i både konverteringshistorikken og kvitteringens filliste. Den eksisterende journal kan rulle begge ændringer tilbage ved fejl.

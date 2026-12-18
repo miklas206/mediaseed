@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from mediaseed import conversion_nfo
 from mediaseed.moves import IDENTITY, file_path
 from mediaseed.conversion_titles import describe_files, film_order, identify
 from mediaseed.conversion_naming import converted_stem, converted_path, output_name, library_label, library_folder
@@ -80,6 +81,7 @@ class Conversions:
         self.analysis_lock = asyncio.Lock()
         self.artwork = None
         with database() as db:
+            conversion_nfo.initialize(db)
             db.execute('CREATE TABLE IF NOT EXISTS media_conversions (id TEXT PRIMARY KEY, created REAL NOT NULL, status TEXT NOT NULL, document TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS media_conversion_preferences (owner TEXT PRIMARY KEY, document TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS media_conversion_history_hidden (id TEXT PRIMARY KEY, cleared REAL NOT NULL)')
@@ -120,8 +122,11 @@ class Conversions:
             db.execute("INSERT OR IGNORE INTO media_conversion_history_hidden SELECT id,? FROM media_conversions WHERE status IN ('complete','cancelled','error') AND COALESCE(json_extract(document,'$.convertedRemoval.status'),'') != 'pending'",(time.time(),))
             return db.total_changes-before
 
-    def save(self, job):
+    def save(self, job, source_nfos=()):
         with self.database() as db:
+            if source_nfos:
+                job['sourceNfos']=[name for _,name,_ in source_nfos]
+                conversion_nfo.store(db,job['id'],source_nfos)
             db.execute('INSERT INTO media_conversions VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,document=excluded.document',
                        (job['id'], job['created'], job['status'], json.dumps(job)))
             if job.get('pc') and job['status']=='complete':
@@ -175,8 +180,10 @@ class Conversions:
         files = await self.read('files', {'hash': identifier})
         if not 1 <= len(files) <= 20000: raise HTTPException(409, 'Torrent file list is unavailable or too large')
         videos = []
+        video_count = 0
         for index, entry in enumerate(files):
             if Path(str(entry.get('name', ''))).suffix.lower() not in VIDEO: continue
+            video_count += 1
             source = file_path(root, entry['name'])
             if entry.get('progress') != 1 or type(entry.get('size')) is not int:
                 continue
@@ -184,6 +191,10 @@ class Conversions:
             except (OSError, ValueError): continue
             if identity[0] != entry['size']: continue
             videos.append({'index': index, 'name': entry['name'], 'size': entry['size'], 'identity': identity})
+        row=dict(row)
+        row['_video_count']=video_count
+        row['_nfo_files']={f['name']:(f.get('size') if f.get('progress')==1 else None) for f in files
+                           if str(f.get('name','')).lower().endswith('.nfo')}
         return row, root, videos, selected
 
     async def create(self, choice):
@@ -229,16 +240,32 @@ class Conversions:
             if len(set(n.casefold() for n in names)) != len(names):
                 raise HTTPException(409, 'Converted video names would collide')
             companions = {}
+            source_nfos = []
+            options = options_dict(choice.options.model_dump() if choice.options else None)
+            listed = row.get('_nfo_files', {})
+            # A release-group NFO may have a different name. Never infer ownership
+            # from a neighbouring file in a shared directory or a multi-film pack.
+            sole_nfo = next(iter(listed)) if len(listed)==row.get('_video_count')==1 else None
             extensions = {'.srt','.ass','.ssa','.sub','.idx','.vtt','.nfo','.jpg','.jpeg','.png'}
             for entry in chosen:
                 video_path = file_path(source_root, entry['name'])
                 for count, path in enumerate(video_path.parent.iterdir()):
                     if count >= 2000: raise HTTPException(409, 'Too many companion files in the video folder')
-                    if (path.suffix.lower() in extensions and path.name.startswith(video_path.stem+'.')
-                            and not path.is_symlink() and path.is_file()
-                            and keep_companion(path,video_path.stem,choice.options.model_dump() if choice.options else None)):
-                        relative = path.relative_to(source_root).as_posix()
-                        output = Path(entry['output']).with_suffix('').as_posix()+path.name[len(video_path.stem):]
+                    if path.suffix.lower() not in extensions or path.is_symlink() or not path.is_file():continue
+                    relative = path.relative_to(source_root).as_posix()
+                    matches = path.name.startswith(video_path.stem+'.')
+                    if path.suffix.lower()=='.nfo':
+                        matches = path.stem.casefold()==video_path.stem.casefold()
+                        if not matches and relative!=sole_nfo:continue
+                        if relative in listed and listed[relative] is None:continue
+                        if not (options['archive_nfo'] or options['copy_nfo']):continue
+                        if relative in listed and listed[relative]!=path.stat().st_size:
+                            raise HTTPException(409,'A source NFO changed. Review the selection again.')
+                        if options['archive_nfo']:conversion_nfo.capture(source_nfos,path,entry['name'])
+                    elif not matches:continue
+                    if keep_companion(path,video_path.stem,options):
+                        suffix = path.name[len(video_path.stem):] if matches and path.suffix.lower()!='.nfo' else '.nfo'
+                        output = Path(entry['output']).with_suffix('').as_posix()+suffix
                         companions[relative] = {'name': relative, 'output': output, 'identity': fingerprint(path)}
             all_names = names+[f['output'] for f in companions.values()]
             if len({n.casefold() for n in all_names}) != len(all_names):
@@ -262,7 +289,7 @@ class Conversions:
                    'source': str(source_root), 'work': str(work), 'destination': str(target),
                    'releaseTag': choice.release_tag, 'files': chosen, 'companions': list(companions.values()), 'error': None, 'originalBytes': sum(f['size'] for f in chosen)}
             if choice.options is not None:job['options']=choice.options.model_dump()
-            self.save(job)  # Recovery can recreate a missing request after a crash.
+            self.save(job,source_nfos)  # Recovery can recreate a missing request after a crash.
             atomic(self.queue/(identifier+'.request.json'), job)
             return self.public(job)
 
@@ -372,7 +399,7 @@ class Conversions:
         source = job['hash'] if job.get('sourceVideoCount') == 1 else None
         film = self.film(current, source=source, enqueue=False) if current else {}
         return {k: job[k] for k in ('id', 'created', 'status', 'hash', 'name', 'bitrate', 'error', 'originalBytes')} | {
-            'film': film,
+            'film': film, 'sourceNfos':job.get('sourceNfos',[]),
             'filmOrder': [identify(f.get('name')) for f in files[:30]] if len(files)>1 else [],
             'fileCount': len(job['files']), 'progress': job.get('progress', 0),
             'outputBytes': job.get('outputBytes'), 'potentialSavingBytes': max(0, job['originalBytes']-job.get('outputBytes', job['originalBytes'])),
@@ -547,6 +574,7 @@ def install_conversions(app, authorized, database, qbit, storage, cleanup, queue
     from mediaseed.conversion_pc import install_routes as install_pcs
     install_pcs(app,authorized,manager.pc)
     app.state.conversions = manager
+    conversion_nfo.install(app,authorized,manager)
     from mediaseed.conversion_originals import OriginalRemoval,RemoveOriginal
     originals=OriginalRemoval(manager);app.state.conversion_originals=originals
     from mediaseed.conversion_copies import install_copy_removal

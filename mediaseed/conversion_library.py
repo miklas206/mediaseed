@@ -16,6 +16,7 @@ from typing import Annotated, Literal
 from fastapi import Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from mediaseed import conversion_nfo
 from mediaseed.conversion import VIDEO, TERMINAL, STABLE, atomic, fingerprint
 from mediaseed.conversion_naming import converted_path, library_folder
 from mediaseed.moves import file_path
@@ -560,6 +561,7 @@ class Library:
 
     def plan(self, body, who):
         manager = self.manager
+        policy = manager.preferences(who)['options']
         root, scope = self.root(body.location)
         _, out = manager.storage.directory(body.destination, writable=True)
         library = out if body.destination == "converted-movies" else out / "Konverteret"
@@ -627,16 +629,26 @@ class Library:
                 )
             taken.add(str(target).casefold())
             companions = []
+            source_nfos = []
             for sidecar in path.parent.iterdir():
                 suffix = sidecar.name[len(path.stem) :]
                 if (
                     not sidecar.name.startswith(path.stem + ".")
                     or sidecar.suffix.lower()
-                    not in {".srt", ".ass", ".ssa", ".vtt", ".idx", ".sub"}
+                    not in {".srt", ".ass", ".ssa", ".vtt", ".idx", ".sub", ".nfo", ".jpg", ".jpeg", ".png"}
                     or not readable(sidecar.name)
                     or sidecar.is_symlink()
                     or not sidecar.is_file()
                 ):
+                    continue
+                if sidecar.suffix.lower() == ".nfo":
+                    if sidecar.stem != path.stem:
+                        continue
+                    if policy['archive_nfo']:
+                        conversion_nfo.capture(source_nfos, sidecar, name)
+                    if not policy['copy_nfo']:
+                        continue
+                if sidecar.suffix.lower() in {'.jpg','.jpeg','.png'} and not policy['copy_images']:
                     continue
                 output = Path(entry["output"]).stem + suffix
                 if len(output.encode()) > 255 or len(companions) >= 100:
@@ -665,6 +677,7 @@ class Library:
                     destination=str(target),
                     releaseTag=body.release_tag,
                     companions=companions,
+                    _source_nfos=source_nfos,
                     error=None,
                     originalBytes=row["bytes"],
                     libraryScope=scope,
@@ -706,6 +719,10 @@ class Library:
                 if any(tuple(j["files"][0]["identity"]) in active for j in jobs):
                     raise HTTPException(409, "Refresh your library selection")
                 for job in jobs:
+                    entries = job.pop('_source_nfos', [])
+                    if entries:
+                        job['sourceNfos'] = [name for _,name,_ in entries]
+                        conversion_nfo.store(db,job['id'],entries)
                     if job.get("pc"):
                         manager.pc.offer(db, job)
                 db.executemany(
