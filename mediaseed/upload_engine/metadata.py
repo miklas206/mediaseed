@@ -77,11 +77,31 @@ class Tmdb:
     def read(self,path,credential,language=None):
         if not re.fullmatch(r'/3/(?:configuration|movie/\d+|tv/\d+(?:/external_ids|/season/\d+(?:/episode/\d+)?)?)',path):
             raise MetadataError('Ugyldig metadataforespørgsel')
-        headers={'Accept':'application/json','User-Agent':'MediaUpload/0.1.10 (local upload preparation)'}
-        params={}
+        return self._get(path, credential, {'language':language} if language else {})
+
+    def search_posters(self, kind, title, year, language='en-US'):
+        """A narrow read-only capability. API keys stay inside the upload service."""
+        if (kind not in ('movie','tv') or language not in ('en-US','da-DK')
+                or type(title) is not str or not 1<=len(title)<=144
+                or any(c in title for c in '/\\?#&=\r\n')
+                or year is None and kind=='movie'
+                or year is not None and (type(year) is not int or not 1888<=year<=2100)):
+            raise MetadataError('Ugyldig plakatsøgning')
+        params={'query':title,'language':language,'include_adult':'false'}
+        if year:
+            params['primary_release_year' if kind=='movie' else 'first_air_date_year']=str(year)
+        try:
+            credential=json.loads(self.credential.read_text())['credential']
+            if not isinstance(credential,str) or not re.fullmatch(r'[A-Za-z0-9._-]{32,4096}',credential):
+                raise ValueError()
+        except (OSError,ValueError,TypeError,KeyError):
+            raise MetadataError('Kontrollér TMDB-tilknytning under Upload.') from None
+        return self._get('/3/search/'+kind,credential,params)
+
+    def _get(self,path,credential,params):
+        headers={'Accept':'application/json','User-Agent':'MediaSeed (local media metadata)'}
         if re.fullmatch('[a-fA-F0-9]{32}',credential):params['api_key']=credential
         else:headers['Authorization']='Bearer '+credential
-        if language:params['language']=language
         url='https://api.themoviedb.org'+path+('?' + urllib.parse.urlencode(params) if params else '')
         try:
             with self.opener.open(urllib.request.Request(url,headers=headers),timeout=5) as response:

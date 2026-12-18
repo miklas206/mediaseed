@@ -100,6 +100,8 @@ async function intercept(page, data) {
       return route.fulfill({ path: file, headers: { 'content-security-policy': csp } });
     }
     const key = url.pathname.slice(5);
+    if (/^covers\/[a-f0-9]{64}$/.test(key))
+      return route.fulfill({ path: path.join(root, 'mediaseed.svg') });
     const post = request.method() !== 'GET',
       body = request.postData() ? request.postDataJSON() : null;
     if (post) data.writes.push({ key, body });
@@ -153,6 +155,7 @@ async function intercept(page, data) {
         const rows = data.files.map((f) => ({
           id: f.hash,
           name: f.name,
+          film: f.film,
           folder: 'Film',
           bytes: 39 * G,
           header: { totalBps: 42e6, videoBps: 32e6, codec: 'hevc', height: 2160 },
@@ -173,7 +176,7 @@ async function intercept(page, data) {
         if (key.startsWith('conversions/torrents/'))
           return reply({
             name: 'Film 1',
-            files: [{ index: 0, name: filename, size: 39 * G }],
+            files: data.pack || [{ index: 0, name: filename, size: 39 * G }],
             destinationStorage: { location: 'converted-movies', folder: '' },
           });
         if (post) data.errors.push('Unexpected write ' + key);
@@ -247,6 +250,89 @@ async function aligned(page, view) {
     .toBeLessThan(1.6);
   await onScreen(selected);
 }
+async function packScenario(page, data, width) {
+  const l = (s) => page.locator(s);
+  const years = [2007, 2009, 2011, 2014, 2017];
+  const indexes = [2, 20, 14, 8, 26];
+  const names = ['Night Sky', 'Moonrise', 'The View from the Other Side of the Moon', 'Planets', 'North Star'];
+  const files = indexes.map((index, i) => ({
+    ...data.files[0],
+    title: 'Night.Sky.PENTALOGY.NORDiC.REMUX.2160p.DV.HDR',
+    index,
+    name: 'Set/' + names[i].replaceAll(' ', '.') + '.' + years[i] + '.2160p.x265.mkv',
+    film: {
+      displayTitle: names[i], releaseYear: years[i], position: i + 1, count: 5, chronological: true,
+      cover: '/api/covers/' + String(i + 1).repeat(64), cover_source: 'TMDB',
+      cover_link: 'https://www.themoviedb.org/movie/' + (i + 1),
+    },
+    size: 39 * G, duration: 8100, savingBytes: (7 + i) * G,
+  }));
+  data.pack = files;
+  data.files = [...files].reverse();
+  data.jobs[0].film = files[0].film;
+  data.jobs[0].fileCount = 5;
+  data.jobs[0].filmOrder = files.map((row) => row.film);
+  await intercept(page, data);
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  await openView(page, 'conversions');
+  const list = l('#conversion-recommendations article');
+  const dates = l('#conversion-recommendations .cv-year');
+  await expect(dates).toHaveText(years.map(String));
+  await expect(list.first().locator('.cv-cover img')).toBeVisible();
+  await expect(list.nth(1).locator('.cv-number')).toHaveText(language === 'da' ? '2 af 5' : '2 of 5');
+  await geometry(page, 'film package');
+  const query = l('#conversion-advice-search');
+  await query.fill('moonrise 2009');
+  await expect(list).toHaveCount(1);
+  await list.first().locator('summary').click();
+  await expect(list.first().locator('a')).toHaveAttribute('href', files[1].film.cover_link);
+  await expect(list.first().locator('details')).toContainText(files[1].name);
+  await list.first().locator('button').click();
+  const dialog = l('#media-conversion-dialog');
+  await expect(dialog.locator('.cv-year')).toHaveText(years.map(String));
+  await expect(dialog.locator('.conversion-file input:checked')).toHaveValue('20');
+  await geometry(page, 'pack choices');
+  const gaps = await dialog.locator('.conversion-file').evaluateAll((files) => {
+    const rects = files.map((row) => {
+      const blocks = [...row.querySelectorAll('input,.cv-film strong,.cv-film-facts,.cv-cover')].map((el) => el.getBoundingClientRect());
+      return { top: Math.min(...blocks.map((r) => r.top)), bottom: Math.max(...blocks.map((r) => r.bottom)) };
+    });
+    return rects.slice(1).map((r, i) => r.top - rects[i].bottom);
+  });
+  assert(gaps.every((gap) => gap >= 8), 'The poster and the next video must be separated ' + gaps);
+  await page.keyboard.press('Escape');
+  await query.fill('night sky pentalogy');
+  await expect(list).toHaveCount(5);
+  const sort = l('#conversion-advice-sort');
+  await sort.selectOption('saving');
+  await expect(dates).toHaveText([...years].reverse().map(String));
+  for (const i of [1, 0, 3, 4, 2]) await list.nth(i).locator('input').check();
+  await sort.selectOption('title');
+  await expect(list.first().locator('.cv-film strong')).toHaveText('Moonrise');
+  await sort.selectOption('year');
+  await expect(dates).toHaveText(years.map(String));
+  await expect(l('#conversion-recommendations :checked')).toHaveCount(5);
+  await l('#conversion-queue-selected').click();
+  const review = l('.cv-editor[open] .cv-review');
+  await expect(review.locator('.cv-year')).toHaveText(years.map(String));
+  await expect(review).toHaveAttribute('open', '');
+  await geometry(page, 'review order');
+  assert.deepEqual(data.writes, []);
+  await l('.cv-editor[open] [type=submit]').click();
+  await aligned(page, 'queue');
+  assert.deepEqual(data.writes.map((w) => w.body.indexes), [indexes]);
+  await l('#conversion-active .conversion-job-details > summary').click();
+  await expect(l('#conversion-active .cv-job-order li')).toHaveCount(5);
+  await geometry(page, 'queue order');
+  await l('#cv-tab-library').click();
+  await l('#cl-sort').selectOption('year');
+  await expect(l('#cl-rows .cv-year').first()).toBeVisible();
+  await geometry(page, 'library posters');
+  assert.deepEqual(data.errors, []);
+  assert.deepEqual(await page.evaluate(() => window.violations), []);
+  console.log(engine, language, width, 'ordered package passed');
+}
+
 async function scenario(browser, width, nav) {
   const data = testData();
   const page = await browser.newPage({
@@ -280,6 +366,10 @@ async function scenario(browser, width, nav) {
     );
   }, nav);
   try {
+    if (process.env.FILM_PACKAGE === '1') {
+      await packScenario(page, data, width);
+      return;
+    }
     await intercept(page, data);
     await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await openView(page, 'conversions');

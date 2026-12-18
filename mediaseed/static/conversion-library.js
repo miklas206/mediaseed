@@ -173,7 +173,7 @@
     const el = element("article", undefined, "cl-row");
     el.dataset.item = row.id;
     const text = element("div", undefined, "cl-description");
-    const title = element("strong", row.name.split("/").pop());
+    const title = MediaSeedFilms.label(row.film, row.name.split("/").pop());
     const info = row.header;
     const meta = element("div", undefined, "cl-metadata");
     meta.append(element("span", bytes(row.bytes)));
@@ -208,15 +208,22 @@
       checkbox.value = row.id;
       checkbox.onchange = () => {
         checkbox.checked
-          ? selected.set(row.id, row.name)
+          ? selected.set(row.id, row)
           : selected.delete(row.id);
         select();
       };
       label.append(checkbox, title);
       text.append(label);
     } else text.append(title);
-    if (row.folder) text.append(element("small", row.folder, "muted"));
-    text.append(meta);
+    if (row.film) {
+      const file = element("details", undefined, "cl-file");
+      file.append(element("summary", t("File name")), element("p", row.name, "conversion-path muted"));
+      MediaSeedFilms.credit(file, row.film);
+      text.append(meta, file);
+    } else {
+      if (row.folder) text.append(element("small", row.folder, "muted"));
+      text.append(meta);
+    }
     el.append(text);
     // Keep the primary row and its focus target stationary when the file actions open.
     let details;
@@ -381,8 +388,13 @@
           (el) => el.parentElement.dataset.item,
         ),
       );
+      const filesOpen = new Set(
+        [...$("rows").querySelectorAll(".cl-file[open]")].map((el) => el.closest("[data-item]").dataset.item),
+      );
       $("rows").replaceChildren(...items);
       for (const item of items) {
+        const path = item.querySelector(".cl-file");
+        if (path && filesOpen.has(item.dataset.item)) path.open = true;
         const skip = item.querySelector(".cl-skip");
         if (skip && open.has(item.dataset.item)) showSkips(item, true);
         if (old && old.dataset.item === item.dataset.item) {
@@ -573,7 +585,11 @@
       return;
     $("review").open = selected.size === 1;
     $("review-list").replaceChildren(
-      ...Array.from(selected.values(), (name) => element("li", name)),
+      ...Array.from(selected.values(), (row) => {
+        const item = element("li", MediaSeedFilms.name(row.film, row.name));
+        item.title = row.name;
+        return item;
+      }),
     );
     $("share").checked = false;
     select();
@@ -661,7 +677,7 @@
   $("all").onchange = () => {
     for (const row of current.rows) {
       if (!$("all").checked) selected.delete(row.id);
-      else if (selected.size < 25) selected.set(row.id, row.name);
+      else if (selected.size < 25) selected.set(row.id, row);
     }
     select();
   };

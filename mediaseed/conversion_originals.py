@@ -3,7 +3,7 @@ import asyncio,hashlib,json,time
 from pathlib import Path
 from fastapi import HTTPException
 from pydantic import BaseModel,ConfigDict,Field
-from mediaseed.conversion import fingerprint
+from mediaseed.conversion import VIDEO, fingerprint
 from mediaseed.conversion_naming import output_name
 from mediaseed.moves import file_path,IDENTITY
 from mediaseed.upload_seeding import SEEDING,unchanged
@@ -44,6 +44,9 @@ class OriginalRemoval:
         m.storage.directory(selected['location'],selected['folder'],writable=True)
         entries=await m.read('files',{'hash':job['hash']})
         if not entries or len(entries)>20000:raise HTTPException(409,'Originaltorrentens filliste kunne ikke bekræftes.')
+        selected_names = {f['name'] for f in job['files']}
+        if any(Path(e['name']).suffix.lower() in VIDEO and e['name'] not in selected_names for e in entries):
+            raise HTTPException(409,'Pakken indeholder andre videoer. Hele originaltorrenten bevares.')
         files=[]
         for entry in entries:
             path=file_path(root,entry['name']);identity=fingerprint(path)

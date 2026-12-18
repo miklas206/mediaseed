@@ -13,6 +13,7 @@ from fastapi import Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from mediaseed.moves import IDENTITY, file_path
+from mediaseed.conversion_titles import describe_files, film_order, identify
 from mediaseed.conversion_naming import converted_stem, converted_path, output_name, library_label, library_folder
 from mediaseed.conversion_options import ConversionOptions,options_dict,keep_companion
 
@@ -77,6 +78,7 @@ class Conversions:
         self.queue = Path(queue) if queue else None
         self.lock = asyncio.Lock()
         self.analysis_lock = asyncio.Lock()
+        self.artwork = None
         with database() as db:
             db.execute('CREATE TABLE IF NOT EXISTS media_conversions (id TEXT PRIMARY KEY, created REAL NOT NULL, status TEXT NOT NULL, document TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS media_conversion_preferences (owner TEXT PRIMARY KEY, document TEXT NOT NULL)')
@@ -193,7 +195,9 @@ class Conversions:
                 raise HTTPException(409, 'Finish or cancel pending conversions first')
             row, source_root, videos, source_storage = await self.inspect(choice.torrent_hash)
             indexes = set(choice.indexes)
-            chosen = [f for f in videos if f['index'] in indexes]
+            # Keep the reviewed order, including non-contiguous torrent file indexes.
+            by_index = {f['index']: f for f in videos}
+            chosen = [by_index[i] for i in choice.indexes if i in by_index]
             if len(indexes) != len(choice.indexes) or len(chosen) != len(indexes):
                 raise HTTPException(422, 'Choose available complete video files')
             if set(choice.audio_tracks)-indexes:
@@ -263,6 +267,7 @@ class Conversions:
             work.mkdir(mode=0o700)
             self.queue.mkdir(mode=0o700, parents=True, exist_ok=True)
             job = {'audioAc3': True, 'id': identifier, 'created': time.time(), 'status': 'queued', 'hash': row['hash'],
+                   'sourceVideoCount': len(videos),
                    'added': row.get('added_on'), 'name': str(row.get('name', ''))[:500], 'bitrate': choice.bitrate,
                    'source': str(source_root), 'work': str(work), 'destination': str(target),
                    'releaseTag': choice.release_tag, 'files': chosen, 'companions': list(companions.values()), 'error': None, 'originalBytes': sum(f['size'] for f in chosen)}
@@ -271,7 +276,24 @@ class Conversions:
             atomic(self.queue/(identifier+'.request.json'), job)
             return self.public(job)
 
-    def advised_excluded(self):
+    def film(self, name, label=None, *, source=None, enqueue=True):
+        info = dict(label or identify(name))
+        if self.artwork and not info.get('extra'):
+            # One release poster is misleading on every member of a box set.
+            artwork = self.artwork.existing(source) if source and not info.get('count') else {}
+            info.update(artwork or self.artwork.lookup(name, enqueue=enqueue))
+        return info
+
+    def video_choices(self, identifier, videos):
+        labels = describe_files(videos)
+        result = []
+        for v in videos:
+            item = {k:v[k] for k in ('index','name','size')}
+            item['film'] = self.film(v['name'], labels[None, v['index']], source=identifier)
+            result.append(item)
+        return sorted(result, key=film_order)
+
+    def advised_excluded(self, completed=None):
         with self.database() as db:
             jobs=[json.loads(row[0]) for row in db.execute("SELECT document FROM media_conversions WHERE status != 'cancelled'")]
         excluded=set()
@@ -287,7 +309,9 @@ class Conversions:
                     path=file_path(Path(job['destination']),output_name(entry))
                     try:fingerprint(path)
                     except FileNotFoundError:continue
-                    excluded.add(job['hash']);break
+                    if completed is None or job.get('kind') in ('library', 'mux') or not entry.get('identity'):
+                        excluded.add(job['hash']);break
+                    completed.add((job['hash'], entry['index'], tuple(entry['identity'])))
             except (OSError,ValueError,KeyError,HTTPException):
                 excluded.add(job['hash']) # Unavailable storage is not deletion.
         return excluded
@@ -297,16 +321,23 @@ class Conversions:
             raise HTTPException(409, self.readiness()['reason'])
         async with self.analysis_lock:
             rows=await self.read('info', {'filter':'completed','limit':500})
-            excluded=self.advised_excluded()
+            completed = set()
+            excluded = self.advised_excluded(completed)
             candidates=[r for r in rows if r.get('progress')==1 and r.get('state') in STABLE and r.get('hash') not in excluded
                         and self.storage.describe(str(r.get('save_path','')).rstrip('/'))]
             if any(r['id']=='movies' for r in self.storage.locations):
                 candidates=[r for r in candidates if self.storage.describe(str(r.get('save_path','')).rstrip('/'))['location']=='movies']
             candidates.sort(key=lambda r:int(r.get('size') or r.get('total_size') or 0),reverse=True)
             entries=[];failures=0
-            for row in candidates[:40]:
+            scanned = 0
+            for row in candidates[:80]:
+                if scanned >= 40 or len(entries) >= 120:
+                    break
                 try:
                     _,root,videos,_=await self.inspect(row['hash'])
+                    if videos and all((row['hash'], v['index'], tuple(v['identity'])) in completed for v in videos):
+                        continue
+                    scanned += 1
                     for video in videos:
                         if len(entries)>=120:break
                         entries.append({'hash':row['hash'],'title':str(row.get('name','Video'))[:500],
@@ -321,11 +352,16 @@ class Conversions:
         try:inventory=json.loads((self.queue/'analysis-inventory.json').read_text())
         except (OSError,ValueError):return {'rows':[],'total':0,'pending':0,'scanned':False}
         rows=[];pending=0;errors=inventory.get('failures',0)
-        excluded=self.advised_excluded()
+        completed = set()
+        excluded = self.advised_excluded(completed)
+        labels = describe_files(inventory['files'])
         from mediaseed.conversion_library import ledger
         with self.database() as db:active_files=ledger(db,library_only=True)
         for entry in inventory['files']:
-            if entry['hash'] in excluded or tuple(entry.get('identity',())) in active_files:continue
+            identity = tuple(entry.get('identity', ()))
+            if (entry['hash'] in excluded or identity in active_files
+                    or (entry['hash'],entry['index'],identity) in completed):
+                continue
             try:data=json.loads((self.queue/('analysis-'+cache_key(entry)+'.json')).read_text())
             except (OSError,ValueError):pending+=1;continue
             if data.get('error'):errors+=1;continue
@@ -333,13 +369,21 @@ class Conversions:
                 if fingerprint(Path(entry['path']))!=entry['identity']:errors+=1;continue
                 result=estimate(entry,data['metadata'],bitrate)
             except (OSError,ValueError,KeyError):errors+=1;continue
-            rows.append({**{k:entry[k] for k in ('hash','title','index','name')},**result})
+            info = labels[entry['hash'], entry['index']]
+            film = self.film(entry['name'], info, source=entry['hash'])
+            rows.append({**{k:entry[k] for k in ('hash','title','index','name')}, 'film':film, **result})
         rows.sort(key=lambda r:r['savingBytes'],reverse=True)
         return {'rows':rows,'total':len(inventory['files']),'pending':pending,'errors':errors,'scanned':True,
                 'at':inventory['at'],'truncated':inventory['truncated']}
 
     def public(self, job):
+        files = job['files']
+        current = job.get('currentFile') or (files[0].get('name') if files else '')
+        source = job['hash'] if job.get('sourceVideoCount') == 1 else None
+        film = self.film(current, source=source, enqueue=False) if current else {}
         return {k: job[k] for k in ('id', 'created', 'status', 'hash', 'name', 'bitrate', 'error', 'originalBytes')} | {
+            'film': film,
+            'filmOrder': [identify(f.get('name')) for f in files[:30]] if len(files)>1 else [],
             'fileCount': len(job['files']), 'progress': job.get('progress', 0),
             'outputBytes': job.get('outputBytes'), 'potentialSavingBytes': max(0, job['originalBytes']-job.get('outputBytes', job['originalBytes'])),
             'destination': job['destination'], 'originalsRetained': job.get('originalRemoval',{}).get('status')!='removed',
@@ -541,7 +585,7 @@ def install_conversions(app, authorized, database, qbit, storage, cleanup, queue
     @app.get('/api/conversions/torrents/{identifier}')
     async def files(identifier: str, session=dependency):
         row, _, videos, selected = await manager.inspect(identifier)
-        return {'name': row.get('name'), 'files': [{k:v[k] for k in ('index','name','size')} for v in videos],
+        return {'name': row.get('name'), 'files': manager.video_choices(identifier, videos),
                 'storage': selected, 'destinationStorage': {'location': selected['location'], 'folder': ''}}
 
     @app.get('/api/conversions/torrents/{identifier}/audio/{index}')

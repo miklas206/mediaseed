@@ -1,5 +1,11 @@
 # MediaSeed
 
+## 0.1.75 · En plakat og en titel pr. film
+
+**Konvertering → Find film** viser titler, udgivelsesår og spilletid fra de enkelte videoer. Film i samme pakke står samlet med den ældste først. Søg på film eller pakkenavn, eller vælg år, titel eller besparelse. Gennemgangen viser rækkefølgen, før du lægger filmene i kø. Når en film er færdig, kan de resterende film stadig foreslås. En delvis konvertering spærrer for at slette hele originalpakken via jobbet.
+
+MediaSeed bruger den eksisterende forbindelse under **Upload → TMDB-tilknytning** til at finde manglende plakater i Downloads og Konvertering. På en frisk installation er denne del valgfri. Kun en renset titel, eventuelt årstal og om der søges på en film eller serie sendes til TMDB. Plakater og negative svar gemmes lokalt i et afgrænset lager. Manglende forbindelse, tvetydige resultater eller manglende billeder blokerer hverken valg eller konvertering. Originale navne, filindeks og målfiler bevares.
+
 ## 0.1.74 · Luft i menuknappen
 
 På de smalleste telefoner har navnet på den valgte side mere plads til kanten, også mens menuen er åben. Topbjælken har samme højde som før.

@@ -1,6 +1,20 @@
 // Account language; English source keys and Danish translations.
 (() => {
 const messages = {
+  "This product uses the TMDB API but is not endorsed or certified by TMDB.": "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+  "Sort suggestions": "Sortér forslag",
+  "By download": "Efter pakke",
+  "Oldest first": "Ældste først",
+  "Title A–Z": "Titel A–Å",
+  "Most space saved": "Størst besparelse",
+  "{position} of {total}": "{position} af {total}",
+  "View on TMDB ↗": "Vis på TMDB ↗",
+  "Video order": "Rækkefølge",
+  "File name": "Filnavn",
+  "Videos from the same download are converted in the order shown.": "Film fra samme pakke konverteres i den viste rækkefølge.",
+  "When TMDB is connected, MediaSeed looks up missing covers by title and year. File paths and tracker details stay on the server.": "Når TMDB er tilknyttet, søger MediaSeed efter manglende plakater ud fra titel og år. Filstier og trackeroplysninger bliver på serveren.",
+  "This download includes other videos. The entire original torrent is kept.": "Pakken indeholder andre videoer. Hele originaltorrenten bevares.",
+  "View on TMDB": "Vis på TMDB",
   "Checking the original and the converted copy…": "Kontrollerer originalen og den færdige konverterede kopi…",
   "Torrent removed from the client ✓": "Torrent fjernet fra klienten ✓",
   "Waiting for confirmation from the torrent client…": "Afventer bekræftelse fra torrentklienten…",

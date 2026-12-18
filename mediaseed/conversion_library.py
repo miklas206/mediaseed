@@ -400,11 +400,20 @@ class Library:
             selected = {"queued", "failed"}
         else:
             selected = {view}
+        from mediaseed.conversion_titles import identify
         needle = query.casefold().strip()
-        rows = [
-            r for r in rows if r["state"] in selected and needle in r["name"].casefold()
-        ]
-        if order == "size":
+        def matches(row):
+            if row["state"] not in selected:
+                return False
+            if not needle or needle in row["name"].casefold():
+                return True
+            film = identify(row["name"])
+            return needle in (film["displayTitle"] + " " + str(film["releaseYear"] or "")).casefold()
+
+        rows = [r for r in rows if matches(r)]
+        if order == "year":
+            rows.sort(key=lambda r: (identify(r["name"])["releaseYear"] or 9999, r["name"].casefold()))
+        elif order == "size":
             rows.sort(key=lambda r: -r["bytes"])
         elif order == "rate":
             rows.sort(key=lambda r: -(r["header"] or {}).get("totalBps", 0))
@@ -431,7 +440,7 @@ class Library:
             page=page,
             pages=pages,
             rows=[
-                {k: v for k, v in row.items() if k != "identity"}
+                {k: v for k, v in row.items() if k != "identity"} | {"film": self.manager.film(row["name"])}
                 for row in rows[(page - 1) * 30 : page * 30]
             ],
         )
@@ -585,7 +594,9 @@ class Library:
         taken = {str(j["destination"]).casefold() for j in active}
         seen = set()
         jobs = []
-        for row in selected.values():
+        # Follow the order shown at review, never the order of the filesystem walk.
+        for key in body.items:
+            row = selected[key]
             path = file_path(root, row["name"])
             if fingerprint(path) != row["identity"] or tuple(row["identity"]) in seen:
                 raise ValueError()
@@ -795,7 +806,7 @@ def install_routes(app, authorized, library):
         view: Literal["remaining", "skipped", "queued", "complete"] = "remaining",
         page: int = Query(default=1, ge=1, le=5000),
         query: str = Query(default="", max_length=120),
-        order: Literal["name", "size", "rate"] = "name",
+        order: Literal["name", "size", "rate", "year"] = "name",
         session=user,
     ):
         return await asyncio.to_thread(

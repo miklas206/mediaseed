@@ -75,6 +75,8 @@ class PublicCovers:
         with sqlite3.connect(self.path) as db:
             db.execute('CREATE TABLE IF NOT EXISTS artwork (hash TEXT PRIMARY KEY, name TEXT NOT NULL, retry REAL NOT NULL, metadata TEXT)')
         self.path.chmod(0o600)
+        from mediaseed.tmdb_artwork import FilmPosters
+        self.films = FilmPosters(self)
 
     def metadata(self, identifier):
         with sqlite3.connect(self.path) as db:
@@ -103,6 +105,7 @@ class PublicCovers:
                 return False
             db.execute('INSERT OR REPLACE INTO manual_refresh VALUES (?,?)', (identifier, time.time()))
             db.execute('UPDATE artwork SET retry=0 WHERE hash=?', (identifier,))
+        self.films.refresh(torrent.get('name', ''))
         return True
 
     async def run(self, torrents):
@@ -112,6 +115,10 @@ class PublicCovers:
             path = self.covers.path(identifier)
             name = str(torrent.get('name', ''))[:500]
             if path is None or path.is_file() or not name:
+                continue
+            # A tracker image on the original hash always wins. Public artwork
+            # is independent of tracker, swarm and credit information.
+            if self.films.lookup(name, torrent=True):
                 continue
             with sqlite3.connect(self.path) as db:
                 previous = db.execute('SELECT name,retry FROM artwork WHERE hash=?', (identifier,)).fetchone()

@@ -7,10 +7,10 @@ function seedPoster(row, large = false) {
   if (row.cover && /^\/api\/covers\/[a-f0-9]{40,64}$/.test(row.cover)) {
     const image = document.createElement('img'); image.src = row.cover; image.alt = ''; image.loading = 'lazy';
     image.onerror = () => { image.closest('a')?.remove(); image.remove(); };
-    if (row.cover_link && /^https:\/\/(?:itunes\.apple\.com\/movie\/id\d+|www\.tvmaze\.com\/shows\/\d+)$/.test(row.cover_link)) {
+    if (row.cover_link && /^https:\/\/(?:itunes\.apple\.com\/movie\/id\d+|www\.tvmaze\.com\/shows\/\d+|www\.themoviedb\.org\/(?:movie|tv)\/[1-9]\d*)$/.test(row.cover_link)) {
       const link = element('a'); link.href = row.cover_link; link.target = '_blank'; link.rel = 'noopener noreferrer';
-      link.title = 'Cover: ' + row.cover_source; link.setAttribute('aria-label', row.cover_source === 'Apple iTunes' ? 'Se filmen på iTunes' : 'Se serien på TVmaze');
-      link.append(image, element('span', row.cover_source === 'Apple iTunes' ? 'Se på iTunes' : 'TVmaze', 'poster-attribution')); holder.append(link);
+      link.title = 'Cover: ' + row.cover_source; link.setAttribute('aria-label', row.cover_source === 'TMDB' ? t('View on TMDB') : row.cover_source === 'Apple iTunes' ? 'Se filmen på iTunes' : 'Se serien på TVmaze');
+      link.append(image, element('span', row.cover_source === 'TMDB' ? 'TMDB' : row.cover_source === 'Apple iTunes' ? 'Se på iTunes' : 'TVmaze', 'poster-attribution')); holder.append(link);
     } else holder.append(image);
   }
   return holder;

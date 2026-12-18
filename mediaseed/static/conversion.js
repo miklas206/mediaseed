@@ -1,3 +1,87 @@
+/* Labels and artwork are presentational. Only original IDs go to the server. */
+window.MediaSeedFilms = (() => {
+  function name(info, fallback) {
+    if (!info?.displayTitle) return fallback;
+    return info.displayTitle + (info.releaseYear ? ' (' + info.releaseYear + ')' : '');
+  }
+
+  function art(info) {
+    const holder = element('span', undefined, 'cv-cover');
+    holder.setAttribute('aria-hidden', 'true');
+    const order = info.position ? String(info.position).padStart(2, '0') : '';
+    holder.append(element('span', order || (info.displayTitle || '').slice(0, 1).toUpperCase()));
+    if (info.cover && /^\/api\/covers\/(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(info.cover)) {
+      const image = element('img');
+      image.alt = '';
+      image.width = 52;
+      image.height = 78;
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      image.onerror = () => image.remove();
+      image.src = info.cover;
+      holder.append(image);
+    }
+    return holder;
+  }
+
+  function label(info, fallback, runtime = '') {
+    if (!info?.displayTitle) return element('strong', fallback);
+    const group = element('span', undefined, 'cv-film'),
+      words = element('span', undefined, 'cv-film-copy'),
+      title = element('strong', info.displayTitle);
+    const facts = element('span', undefined, 'cv-film-facts');
+    if (info.releaseYear) facts.append(element('span', String(info.releaseYear), 'cv-year'));
+    if (info.count > 1)
+      facts.append(element('span', t('{position} of {total}', { position: info.position, total: info.count }), 'cv-number'));
+    if (runtime) facts.append(element('span', runtime));
+    words.append(title);
+    if (facts.childElementCount) words.append(facts);
+    if (info.variant) words.append(element('span', info.variant, 'cv-variant'));
+    group.append(art(info), words);
+    return group;
+  }
+
+  function credit(parent, info) {
+    if (info?.cover_source !== 'TMDB' || !/^https:\/\/www\.themoviedb\.org\/(?:movie|tv)\/[1-9]\d*$/.test(info.cover_link)) return;
+    const link = element('a', t('View on TMDB ↗'), 'cv-tmdb-link');
+    link.href = info.cover_link;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    parent.append(link);
+  }
+
+  function compare(a, b) {
+    return (a.film?.releaseYear || 9999) - (b.film?.releaseYear || 9999) ||
+      (a.film?.position || 0) - (b.film?.position || 0) ||
+      String(a.film?.displayTitle || a.title).localeCompare(b.film?.displayTitle || b.title, locale(), { numeric: true }) ||
+      a.index - b.index;
+  }
+
+  function ordered(rows, order = 'pack') {
+    // All members of a download stay together even when their savings differ.
+    if (order === 'saving') return rows.sort((a, b) => b.savingBytes - a.savingBytes);
+    if (order === 'year') return rows.sort(compare);
+    if (order === 'title')
+      return rows.sort((a, b) => name(a.film, a.title).localeCompare(name(b.film, b.title), locale(), { numeric: true }));
+    const groups = new Map();
+    for (const row of rows) {
+      if (!groups.has(row.hash)) groups.set(row.hash, []);
+      groups.get(row.hash).push(row);
+    }
+    return [...groups.values()].flatMap((group) => group.sort(compare));
+  }
+
+  function matches(row, query) {
+    if (!query) return true;
+    const wanted = [row.title, row.name, row.film?.displayTitle, row.film?.releaseYear,
+      ...(row.filmOrder || []).map((film) => name(film, ''))].join(' ').toLocaleLowerCase();
+    const clean = (s) => s.replace(/[()._:·\s-]+/g, ' ').trim();
+    return wanted.includes(query) || clean(wanted).includes(clean(query));
+  }
+  return { name, label, art, credit, ordered, matches };
+})();
+
+
 /* Video copies have their own destination. Original torrent controls stay separate. */
 (() => {
   const {
@@ -33,13 +117,14 @@
     status.textContent = t('Loading…');
     panel.append(status);
     document.body.append(panel);
-    let timer,
+    let timer, posterTimer,
       sending = false,
       saving = false;
     panel.addEventListener(
       'close',
       () => {
         clearTimeout(timer);
+        clearTimeout(posterTimer);
         panel.remove();
       },
       { once: true },
@@ -66,10 +151,33 @@
         input.type = 'checkbox';
         input.value = file.index;
         input.checked = Array.isArray(row.indexes) && row.indexes.includes(file.index);
-        label.append(input, element('span', file.name), element('small', bytes(file.size)));
+        label.append(input, MediaSeedFilms.label(file.film, file.name, file.film ? bytes(file.size) : ''));
+        if (!file.film) label.append(element('small', bytes(file.size)));
+        label.title = file.name;
         files.append(label);
         chosen.push(input);
       }
+      // Update images in place. Never replace the choices or change their order.
+      let attempts = 0;
+      async function fillPosters() {
+        if (!panel.open || sending) return;
+        try {
+          const result = await api('conversions/torrents/' + row.hash);
+          if (!panel.open || sending) return;
+          const byIndex = new Map(result.files.map((file) => [file.index, file]));
+          info.files.forEach((file, i) => {
+            const next = byIndex.get(file.index);
+            if (file.film?.coverPending && next?.name === file.name && next.size === file.size && next.film?.cover) {
+              chosen[i].parentNode.querySelector('.cv-cover')?.replaceWith(MediaSeedFilms.art(next.film));
+              file.film = next.film;
+            }
+          });
+          if (++attempts < 6 && result.files.some((f) => f.film?.coverPending))
+            posterTimer = setTimeout(fillPosters, 4000);
+        } catch { /* Optional artwork must never block a conversion. */ }
+      }
+      if (info.files.some((file) => file.film?.coverPending))
+        posterTimer = setTimeout(fillPosters, 2500);
       const rate = element('select');
       for (const value of [20, 30, 40]) rate.append(new Option(value + ' Mbit/s', String(value)));
       rate.value = row.bitrate || preferences.bitrate || 30;
@@ -128,12 +236,24 @@
       files.addEventListener('change', sync);
       sync();
       form.append(
-        element('h3', info.name),
+        element('h3', info.files.length === 1 ? MediaSeedFilms.name(info.files[0].film, info.name)
+          : info.files[0]?.film ? info.name.replace(/[._]+/g, ' ').split(/\b(?:nordic|remux|uhd|blu-ray|web-dl|bluray|\d{3,4}p)\b/i)[0].trim() || info.name
+            : info.name),
         element('p', t('Creates a lossy copy. Originals keep seeding.'), 'muted'),
         workerStatus,
         files,
         fields,
       );
+      if (info.files.some((file) => file.film)) {
+        const original = element('details', undefined, 'cv-filenames');
+        original.append(element('summary', t('File name')), element('p', info.name, 'conversion-path muted'));
+        for (const file of info.files) {
+          const line = element('p', file.name, 'conversion-path muted');
+          MediaSeedFilms.credit(line, file.film);
+          original.append(line);
+        }
+        files.after(original);
+      }
       const options = MediaSeedConversionOptions.mount(form, preferences.options);
       const save = MediaSeedConversionOptions.button('Save as default', async () => {
         if (save.disabled || appRole === 'viewer' || !tag.reportValidity() || !options.valid()) return;

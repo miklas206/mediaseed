@@ -253,6 +253,8 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
         app.state.subtitles.start_worker()
         workers = [asyncio.create_task(cleanup.run()), asyncio.create_task(credit.run()), asyncio.create_task(move_manager.run()), asyncio.create_task(conversion_manager.run())]
         workers.append(asyncio.create_task(app.state.upload_seeding.run()))
+        if app.state.public_covers:
+            workers.append(asyncio.create_task(app.state.public_covers.films.run()))
         if hub_url:
             workers.append(asyncio.create_task(publications.run()))
         if vpn_url:
@@ -454,7 +456,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     @app.get("/healthz")
     def health():
-        return {"status": "healthy", "version": "0.1.74"}
+        return {"status": "healthy", "version": "0.1.75"}
 
     @app.get("/api/auth/status")
     async def status(request: Request):
@@ -603,6 +605,10 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
                         if artwork:
                             public["cover_source"] = artwork["source"]
                             public["cover_link"] = artwork["link"]
+                    elif app.state.public_covers:
+                        poster = app.state.public_covers.films.lookup(row.get('name'), torrent=True)
+                        if poster.get('cover'):
+                            public.update(poster)
                 if not public.get("tracker_name") and public["tracker_provider"] == "nordicbytes":
                     public["tracker_name"] = "NordicBytes"
                 source = source_records.get(identifier.lower())
@@ -925,6 +931,10 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     from mediaseed.uploader_bridge import install_uploader
     install_uploader(app,authorized,database,conversion_manager,storage_catalog,qbit,data,vpn_status=vpn_status)
+    if app.state.public_covers:
+        films = app.state.public_covers.films
+        films.tmdb = app.state.native_uploader.helper.metadata.tmdb
+        conversion_manager.artwork = films
 
     async def send_library(session,payload):
         if not hub_url:

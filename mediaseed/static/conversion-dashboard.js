@@ -268,6 +268,7 @@
     firstPage('conversion-recommendations');
     if (latestAdvice) recommendations(latestAdvice);
   };
+  $('conversion-advice-sort').onchange = $('conversion-advice-search').oninput;
   $('conversion-history-search').oninput = () => {
     firstPage('conversion-completed');
     if (latestJobs) jobs(latestJobs);
@@ -534,7 +535,7 @@
         .filter(Boolean)
         .join(' · '),
     );
-    setText(card.querySelector('.cv-file'), job.currentFile || '');
+    setText(card.querySelector('.cv-file'), job.film?.displayTitle && job.kind !== 'mux' ? '' : job.currentFile || '');
     card.querySelector('.cv-stale').hidden = !(job.updated && Date.now() / 1000 - job.updated > 30);
   }
   function jobSignature({ updated, progress, fps, speed, etaSeconds, currentFile, worker, ...stable }) {
@@ -547,7 +548,10 @@
       deleted = job.convertedRemoval?.status === 'removed',
       deleting = job.convertedRemoval?.status === 'pending';
     const heading = element('div', undefined, 'conversion-job-heading');
-    heading.append(element('h3', job.name));
+    const named = job.kind !== 'mux' && job.film?.displayTitle;
+    const headline = element('h3', named ? MediaSeedFilms.name(job.film, job.name) : job.name);
+    if (named && job.film.cover) headline.prepend(MediaSeedFilms.art(job.film));
+    heading.append(headline);
     card.append(heading);
     const mux = job.kind === 'mux';
     if (finished) {
@@ -620,6 +624,17 @@
           'muted',
         ),
       );
+    if (named) {
+      details.append(element('p', job.name, 'conversion-path muted'));
+      if (job.filmOrder?.length > 1) {
+        const order = element('ol', undefined, 'cv-job-order');
+        order.setAttribute('aria-label', t('Video order'));
+        for (const film of job.filmOrder) order.append(element('li', MediaSeedFilms.name(film, '')));
+        if (job.fileCount > job.filmOrder.length) order.append(element('li', '…'));
+        details.append(order);
+      }
+      MediaSeedFilms.credit(details, job.film);
+    }
     details.append(element('p', job.destination, 'conversion-path muted'));
     if (job.originalRemoval?.message)
       details.append(
@@ -752,7 +767,7 @@
       clear = $('conversion-clear-history');
     clear.hidden = !mutate() || !finished.length;
     const query = $('conversion-history-search').value.trim().toLocaleLowerCase();
-    const matching = finished.filter((j) => !query || j.name.toLocaleLowerCase().includes(query));
+    const matching = finished.filter((j) => MediaSeedFilms.matches(j, query));
     for (const [key, label] of Object.entries(historyGroups)) {
       const count = matching.filter((j) => key === 'all' || historyGroup(j) === key).length;
       let option = filters.querySelector('[value="' + key + '"]');
@@ -808,7 +823,7 @@
       };
       label.append(check);
     }
-    label.append(element('strong', row.title));
+    label.append(MediaSeedFilms.label(row.film, row.title, row.duration ? duration(row.duration) : ''));
     const sizes = element('div', undefined, 'cv-sizes');
     sizes.append(
       element(
@@ -838,6 +853,10 @@
         }),
       ),
     );
+    if (row.film && row.title !== row.name) {
+      details.querySelector('summary').after(element('p', row.title, 'conversion-path muted'));
+    }
+    MediaSeedFilms.credit(details, row.film);
     card.append(label, sizes, details);
     if (mutate()) {
       const edit = btn('Settings', () =>
@@ -852,7 +871,7 @@
         ),
       );
       edit.setAttribute('aria-haspopup', 'dialog');
-      edit.setAttribute('aria-label', t('Settings for {name}', { name: row.title }));
+      edit.setAttribute('aria-label', t('Settings for {name}', { name: MediaSeedFilms.name(row.film, row.title) }));
       card.append(edit);
     }
     return card;
@@ -885,8 +904,9 @@
             .join(' · '),
     );
     setText($('conversion-find-count'), choices.length);
-    const filtered = choices.filter(
-      (r) => !query || (r.title + ' ' + r.name).toLocaleLowerCase().includes(query),
+    const filtered = MediaSeedFilms.ordered(
+      choices.filter((row) => MediaSeedFilms.matches(row, query)),
+      $('conversion-advice-sort').value,
     );
     const empty = query
       ? 'No films match your search.'
@@ -943,6 +963,7 @@
       }
       pages.clear();
       historyFilter = 'all';
+      $('conversion-advice-sort').value = 'pack';
       $('conversion-history-search').value = $('conversion-advice-search').value = '';
       $('conversion-history-filters').replaceChildren();
       $('conversion-history-state').textContent = '';
@@ -1045,7 +1066,9 @@
   $('conversion-queue-selected').onclick = async () => {
     if (!selected.size || !mutate() || document.querySelector('dialog[open]')) return;
     const rate = Number($('conversion-advice-rate').value);
-    const review = new Map(selected);
+    const review = new Map(
+      MediaSeedFilms.ordered([...selected.values()]).map((row) => [row.hash + ':' + row.index, row]),
+    );
     const dialog = element('dialog', undefined, 'media-conversion-dialog cv-editor');
     const close = dialogHeader(dialog, 'Review selection');
     const status = notice();
@@ -1070,7 +1093,8 @@
         list = element('ul');
       function updateList() {
         const rows = [...review.values()];
-        if (rows.length === 1) summary.open = true;
+        const together = new Set(rows.map((row) => row.hash)).size < rows.length;
+        if (rows.length === 1 || together) summary.open = true;
         summary.replaceChildren(
           element(
             'summary',
@@ -1081,7 +1105,14 @@
           ),
           list,
         );
-        list.replaceChildren(...rows.map((row) => element('li', row.name || row.title)));
+        if (together) list.before(element('p', t('Videos from the same download are converted in the order shown.'), 'muted'));
+        list.replaceChildren(...rows.map((row) => {
+          const item = element('li');
+          if (row.film) item.append(MediaSeedFilms.label(row.film, row.title));
+          else item.textContent = row.name || row.title;
+          item.title = row.name || row.title;
+          return item;
+        }));
       }
       updateList();
       const submit = element('button', t('Add to queue'), 'primary');
