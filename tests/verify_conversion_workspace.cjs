@@ -347,6 +347,16 @@ async function scenario(browser, width, nav) {
       assert((await l('.conversion-navigation').boundingBox()).y < 0);
       await page.touchscreen.tap(box.x + 14, box.y + 22);
       await expect(shortcuts.locator('button')).toHaveCount(4);
+      const labelFits = await menu.evaluate((button) => {
+        const bounds = button.getBoundingClientRect();
+        const lines = button.querySelectorAll('.app-menu-title > *');
+        return lines.length === 2 && [...lines].every((line) => {
+          const rect = line.getBoundingClientRect();
+          return rect.width > 0 && rect.right <= bounds.right - 8 &&
+            rect.left >= bounds.left + 8 && line.scrollWidth <= line.clientWidth + 1;
+        });
+      });
+      assert(labelFits, 'The open menu needs readable labels with room for its outline');
       await expect(shortcuts.locator('[aria-current=page]')).toHaveText(await l('#cv-tab-find').textContent());
       await escape();
       await expect(menu).toBeFocused();

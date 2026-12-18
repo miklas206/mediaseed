@@ -1,5 +1,9 @@
 # MediaSeed
 
+## 0.1.74 · Luft i menuknappen
+
+På de smalleste telefoner har navnet på den valgte side mere plads til kanten, også mens menuen er åben. Topbjælken har samme højde som før.
+
 ## 0.1.73 · Én fast menu på telefonen
 
 Tryk på menuen ved logoet for at skifte side. I Konvertering står den valgte fane i toppen. Du kan vælge Find film, Bibliotek, Kø og Historik direkte i menuen, også langt nede i listen. Fanerne på selve siden ruller væk med indholdet. Telefonen bruger den samme bjælke på højkant og på langs. Dit valg af menu på computeren er bevaret.
