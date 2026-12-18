@@ -1,5 +1,11 @@
 # MediaSeed
 
+## 0.1.76 · Find plakaten trods et forkert år i filnavnet
+
+MediaSeed prøver først filmens titel og år. Giver det ingen resultater, prøver serveren samme rensede titel uden årsfilter. Den bruger kun en plakat ved ét entydigt titelmatch og højst ét års forskel. Film med samme navn, manglende år i filnavnet, serier og usikre svar udløser ingen gæt. Filnavne, visningsår fra filerne og rækkefølgen i konvertering bevares.
+
+Opdateringen gør tidligere resultatløse opslag klar til en ny prøve én gang. Allerede fundne plakater, trackerbilleder og den gemte TMDB-adgang bevares. Billedlageret klargøres automatisk ved ny installation og opdatering.
+
 ## 0.1.75 · En plakat og en titel pr. film
 
 **Konvertering → Find film** viser titler, udgivelsesår og spilletid fra de enkelte videoer. Film i samme pakke står samlet med den ældste først. Søg på film eller pakkenavn, eller vælg år, titel eller besparelse. Gennemgangen viser rækkefølgen, før du lægger filmene i kø. Når en film er færdig, kan de resterende film stadig foreslås. En delvis konvertering spærrer for at slette hele originalpakken via jobbet.

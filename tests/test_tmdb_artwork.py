@@ -11,7 +11,8 @@ from fastapi.testclient import TestClient
 
 from mediaseed.app import create_app
 from mediaseed.covers import Covers
-from mediaseed.tmdb_artwork import unique_match
+from mediaseed.tmdb_artwork import unique_match, find_poster, poster_key
+from mediaseed.conversion_titles import poster_identity
 from mediaseed.upload_engine.metadata import MetadataError, Tmdb
 from test_conversion import login_for_history
 
@@ -29,7 +30,7 @@ class Api:
     def configured(self):
         return True
 
-    def search_posters(self, *args):
+    def search_posters(self, *args, **kwargs):
         self.calls.append(args)
         return {'results': self.rows, 'total_pages': 1}
 
@@ -218,3 +219,168 @@ def test_english_alternative_must_match_the_same_localized_record(tmp_path,secon
     asyncio.run(films.tick())
     assert [a[-1] for a in films.tmdb.calls] == ['da-DK','en-US']
     assert bool(films.lookup(TITLE).get('cover')) is visible
+
+
+class YearApi(Api):
+    def __init__(self, broad, strict=None, translated=None):
+        super().__init__()
+        self.strict = strict if strict is not None else self.page()
+        self.broad = broad
+        self.translated = translated
+
+    @staticmethod
+    def page(*rows, **fields):
+        return {'results': list(rows), 'total_pages': 1, 'page': 1, 'total_results': len(rows), **fields}
+
+    def search_posters(self, kind, title, year, language, *, omit_release_year=False):
+        self.calls.append((kind, title, year, language, omit_release_year))
+        if language == 'en-US':
+            return self.translated
+        return self.broad if omit_release_year else self.strict
+
+
+@pytest.mark.parametrize('year', [2006, 2007, 2008])
+def test_one_complete_title_match_within_one_year(year):
+    api = YearApi(YearApi.page(MOVIE))
+    assert find_poster(api, 'movie', 'Northern Light', year)[0] == MOVIE['id']
+    assert api.calls == [('movie', 'Northern Light', year, 'da-DK', False),
+                         ('movie', 'Northern Light', year, 'da-DK', True)]
+
+
+@pytest.mark.parametrize('broad', [
+    YearApi.page(), YearApi.page(MOVIE, dict(MOVIE, id=1, release_date='1980-11-22')),
+    YearApi.page(MOVIE, dict(MOVIE, id=1, poster_path=None)),
+    YearApi.page(MOVIE, MOVIE), YearApi.page(MOVIE, total_pages=2),
+    YearApi.page(MOVIE, page=2), YearApi.page(MOVIE, total_results=2),
+    YearApi.page(MOVIE, total_pages=False), YearApi.page(MOVIE, None),
+    YearApi.page(dict(MOVIE, release_date='2008-05-06')),
+    YearApi.page(dict(MOVIE, release_date='2004-03-01')),
+    YearApi.page(dict(MOVIE, release_date='2007-02-29')),
+    YearApi.page(dict(MOVIE, release_date='2007')), YearApi.page(dict(MOVIE, release_date=None)),
+    YearApi.page(dict(MOVIE, adult=True)), YearApi.page(dict(MOVIE, poster_path=None)),
+    YearApi.page(dict(MOVIE, poster_path='/../bad.jpg')), YearApi.page(dict(MOVIE,id=True)),
+    YearApi.page(dict(MOVIE, original_title='Northern Lights')), {'results': [MOVIE]}, None
+])
+def test_no_guess_for_unverified_broader_matches(broad):
+    api = YearApi(broad)
+    assert find_poster(api,'movie','Northern Light',2006) is None
+    assert len(api.calls) <= 3
+
+
+@pytest.mark.parametrize('strict', [
+    YearApi.page(MOVIE), YearApi.page(MOVIE, dict(MOVIE, id=2)),
+    YearApi.page(dict(MOVIE, poster_path=None)), YearApi.page(dict(MOVIE, adult=True)),
+    YearApi.page(total_pages=2), YearApi.page(total_results=1), {}, {'results': []},
+    {'results': None, 'total_pages':1}
+])
+def test_broader_search_requires_empty_complete_year_results(strict):
+    api = YearApi(YearApi.page(MOVIE), strict=strict)
+    result = find_poster(api, 'movie','Northern Light',2007)
+    assert bool(result) == (strict == YearApi.page(MOVIE))
+    assert len(api.calls)==1
+
+
+def test_empty_series_does_not_change_release_year():
+    api = YearApi(YearApi.page(MOVIE))
+    assert not find_poster(api,'tv','Northern Light',2006)
+    assert api.calls==[('tv','Northern Light',2006,'da-DK',False)]
+
+
+@pytest.mark.parametrize('translated_id', [127, 190])
+def test_localized_title_across_years_requires_same_movie(translated_id):
+    localized = dict(MOVIE,original_title='Nordlicht')
+    other = dict(localized,title='Northern Light',id=translated_id)
+    api = YearApi(YearApi.page(localized),translated=YearApi.page(other))
+    result = find_poster(api,'movie','Northern Light',2006)
+    assert bool(result) == (translated_id == MOVIE['id'])
+    assert [r[-2:] for r in api.calls] == [('da-DK',False),('da-DK',True),('en-US',True)]
+
+
+def test_broader_request_keeps_known_year_and_reuses_clean_title(tmp_path):
+    requests = []
+    class Transport:
+        def open(self, request, timeout):
+            requests.append(request)
+            page = YearApi.page() if len(requests)==1 else YearApi.page(MOVIE)
+            return io.BytesIO(json.dumps(page).encode())
+    tmdb = Tmdb(tmp_path, opener=Transport())
+    tmdb.credential.write_text(json.dumps({'credential':'f'*32}))
+    identity = poster_identity('Northern in Light 2006 1080p HULU WEB-DL DDP 5 1 H 264-EXAMPLE',torrent=True)
+    assert identity == ('movie','Northern in Light',2006)
+    name = 'Northern Light 2006 1080p HULU WEB-DL DDP 5 1 H 264-EXAMPLE'
+    assert find_poster(tmdb,*poster_identity(name,torrent=True))[0]==127
+    assert len(requests)==2
+    for i,request in enumerate(requests):
+        url = urlsplit(request.full_url)
+        assert url.netloc=='api.themoviedb.org' and url.path=='/3/search/movie'
+        params=parse_qs(url.query)
+        assert params['query']==['Northern Light'] and params['include_adult']==['false']
+        assert params.get('primary_release_year')==(None if i else ['2006'])
+    for kind,title,year in [('movie','Northern Light',None),('movie','bad/path',2007),('tv','Nordlys',2006)]:
+        with pytest.raises(MetadataError):
+            tmdb.search_posters(kind,title,year,omit_release_year=True)
+    assert len(requests)==2
+
+
+def test_one_time_retry_of_old_miss_preserves_prior_posters_and_new_cooldown(tmp_path):
+    import time
+    root=tmp_path/'cover-cache'
+    root.mkdir()
+    original='Northern.Light.2006.1080p.WEB-DL.mkv'
+    key=poster_key(poster_identity(original))
+    hit=poster_key(poster_identity(TITLE))
+    old_retry=time.time()+83000
+    with sqlite3.connect(root/'public-artwork.sqlite') as db:
+        db.execute('CREATE TABLE film_posters (key TEXT PRIMARY KEY, tmdb INTEGER, retry REAL NOT NULL)')
+        db.executemany('INSERT INTO film_posters VALUES (?,?,?)', [(key,None,old_retry),(hit,127,old_retry)])
+    covers=Covers(tmp_path,None,None,None)
+    covers.path(hit).write_bytes(SAMPLE)
+    films=covers.public.films
+    assert films.lookup(TITLE)['cover_source']=='TMDB'
+    assert films.cache[hit]==(127,old_retry)
+    films.tmdb=YearApi(YearApi.page())
+    assert films.lookup(original)['coverPending'] and asyncio.run(films.tick())
+    assert len(films.tmdb.calls)==2
+    restarted=Covers(tmp_path,None,None,None).public.films
+    restarted.tmdb=YearApi(YearApi.page(MOVIE))
+    assert restarted.lookup(original)=={} and not asyncio.run(restarted.tick())
+    assert not restarted.tmdb.calls
+    assert restarted.lookup(TITLE)==films.lookup(TITLE)
+    async def download(url,path):
+        path.write_bytes(SAMPLE)
+    restarted.covers.download=download
+    restarted.refresh(original)
+    assert asyncio.run(restarted.tick())
+    assert restarted.lookup(original)['cover_source']=='TMDB'
+    assert restarted.lookup(original)==Covers(tmp_path,None,None,None).public.films.lookup(original)
+    assert restarted.lookup(original)['cover']!=restarted.lookup(TITLE)['cover']
+
+
+def test_api_serves_matching_poster_after_retry_preserving_original_names(tmp_path):
+    from test_app import sign_in
+    name='Northern Light 2006 1080p HULU WEB-DL DDP 5 1 H 264-EXAMPLE'
+    def handler(request):
+        if request.url.path=='/api/v2/auth/login':
+            return httpx.Response(200,text='Ok.')
+        assert request.url.path=='/api/v2/torrents/info'
+        return httpx.Response(200,json=[{'hash':ch*40,'name':name,'progress':.42} for ch in 'ab'])
+    app=create_app(tmp_path,'http://testserver',qbit_password='test',transport=httpx.MockTransport(handler))
+    client=TestClient(app)
+    sign_in(client)
+    films=app.state.public_covers.films
+    films.tmdb=YearApi(YearApi.page(MOVIE))
+    async def download(url,path):
+        path.write_bytes(SAMPLE)
+    films.covers.download=download
+    films.covers.path('b'*40).write_bytes(SAMPLE+b'tracker')
+    before=client.get('/api/torrents').json()
+    assert 'cover' not in before[0] and before[1]['cover'].endswith('b'*40)
+    assert asyncio.run(films.tick())
+    after=client.get('/api/torrents').json()
+    assert after[1]==before[1] and after[0]['name']==name
+    assert after[0]['cover_link']=='https://www.themoviedb.org/movie/127'
+    assert client.get(after[0]['cover']).content==SAMPLE
+    assert TestClient(app).get(after[0]['cover']).status_code==401
+    film=app.state.conversions.film(name+'.mkv', source='a'*40)
+    assert film['cover']==after[0]['cover'] and film['releaseYear']==2006
+    assert len(films.tmdb.calls)==2 and not films.pending

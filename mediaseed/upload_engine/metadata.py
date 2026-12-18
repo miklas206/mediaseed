@@ -79,16 +79,17 @@ class Tmdb:
             raise MetadataError('Ugyldig metadataforespørgsel')
         return self._get(path, credential, {'language':language} if language else {})
 
-    def search_posters(self, kind, title, year, language='en-US'):
+    def search_posters(self, kind, title, year, language='en-US', *, omit_release_year=False):
         """A narrow read-only capability. API keys stay inside the upload service."""
         if (kind not in ('movie','tv') or language not in ('en-US','da-DK')
                 or type(title) is not str or not 1<=len(title)<=144
                 or any(c in title for c in '/\\?#&=\r\n')
+                or type(omit_release_year) is not bool or omit_release_year and kind!='movie'
                 or year is None and kind=='movie'
                 or year is not None and (type(year) is not int or not 1888<=year<=2100)):
             raise MetadataError('Ugyldig plakatsøgning')
         params={'query':title,'language':language,'include_adult':'false'}
-        if year:
+        if year and not omit_release_year:
             params['primary_release_year' if kind=='movie' else 'first_air_date_year']=str(year)
         try:
             credential=json.loads(self.credential.read_text())['credential']

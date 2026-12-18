@@ -8,6 +8,7 @@ import re
 import sqlite3
 import time
 from collections import OrderedDict
+from datetime import date
 from threading import Lock
 
 from mediaseed.conversion_titles import poster_identity
@@ -48,6 +49,82 @@ def unique_match(results, kind, title, year):
     return (identifier, url) if url else None
 
 
+def _complete_page(result):
+    """Only broaden or choose from a complete, internally consistent page."""
+    if not isinstance(result, dict):
+        return False
+    rows = result.get('results')
+    pages = result.get('total_pages')
+    total = result.get('total_results', len(rows) if isinstance(rows, list) else None)
+    page = result.get('page', 1)
+    return (isinstance(rows, list) and len(rows) <= 20
+            and type(page) is int and page == 1
+            and type(pages) is int and (pages == 1 or (pages == 0 and not rows))
+            and type(total) is int and total == len(rows))
+
+
+def _nearby_movie(result, title, year):
+    # Check uniqueness across ALL years before considering the distance.
+    # An older remake or a second exact title without a poster is ambiguous.
+    if not _complete_page(result):
+        return None
+    rows = result['results']
+    if not all(isinstance(row, dict) for row in rows):
+        return None
+    match = unique_match(result, 'movie', title, None)
+    if not match:
+        return None
+    candidates = [row for row in rows if row.get('id') == match[0]]
+    if len(candidates) != 1:
+        return None
+    released = candidates[0].get('release_date')
+    if not isinstance(released, str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', released):
+        return None
+    try:
+        actual = date.fromisoformat(released).year
+    except ValueError:
+        return None
+    return match if abs(actual - year) <= 1 else None
+
+
+def find_poster(tmdb, kind, title, year):
+    """Keep the original request first. A year mismatch is a film-only retry."""
+    def search(language, *, wider=False):
+        if wider:
+            return tmdb.search_posters(kind, title, year, language, omit_release_year=True)
+        return tmdb.search_posters(kind, title, year, language)
+
+    result = search('da-DK')
+    wider = (kind == 'movie' and type(year) is int and _complete_page(result)
+             and not result['results'])
+    if wider:
+        result = search('da-DK', wider=True)
+
+    def choose(page):
+        if wider:
+            return _nearby_movie(page, title, year)
+        return unique_match(page, kind, title, year)
+
+    match = choose(result)
+    if match:
+        return match
+    # Some movies have both a non-English original and a localized Danish title.
+    # An English label may help only when the very same record comes back.
+    if not _complete_page(result) or len(result['results']) != 1:
+        return None
+    row = result['results'][0]
+    if (not isinstance(row, dict) or row.get('adult') or not row.get('poster_path')
+            or type(row.get('id')) is not int):
+        return None
+    names = ('name', 'original_name') if kind == 'tv' else ('title', 'original_title')
+    if any(isinstance(row.get(key), str) and title_key(row[key]) == title_key(title) for key in names):
+        return None
+    english = choose(search('en-US', wider=wider))
+    if english and english[0] == row['id']:
+        return english
+    return None
+
+
 def poster_key(identity):
     kind, title, year = identity
     return hashlib.sha256(f'mediaseed/poster/1/{kind}/{title_key(title)}/{year}'.encode()).hexdigest()
@@ -65,6 +142,11 @@ class FilmPosters:
         self.active = None
         with sqlite3.connect(self.db) as db:
             db.execute('CREATE TABLE IF NOT EXISTS film_posters (key TEXT PRIMARY KEY, tmdb INTEGER, retry REAL NOT NULL)')
+            # Prior versions cached an empty exact-year lookup for a day.
+            # Retry misses once on upgrade without touching hits or tracker art.
+            if db.execute('PRAGMA user_version').fetchone()[0] == 0:
+                db.execute('UPDATE film_posters SET retry=0 WHERE tmdb IS NULL')
+                db.execute('PRAGMA user_version=1')
             rows = db.execute('SELECT key,tmdb,retry FROM film_posters ORDER BY rowid DESC LIMIT ?', (MAX_RECORDS,))
             self.cache = OrderedDict((key, (tmdb, retry)) for key, tmdb, retry in reversed(rows.fetchall()))
 
@@ -122,19 +204,7 @@ class FilmPosters:
         try:
             identifier, retry = None, NEGATIVE_TTL
             try:
-                # The original title is included alongside the localized Danish name.
-                result = await asyncio.to_thread(self.tmdb.search_posters, *identity, 'da-DK')
-                match = unique_match(result, *identity)
-                # Search results may use a localized title AND a third-language original.
-                # Retry in English only for a single otherwise-unmatched candidate.
-                rows = result.get('results') if isinstance(result, dict) else None
-                if (not match and isinstance(rows, list) and len(rows) == 1
-                        and isinstance(rows[0], dict) and not rows[0].get('adult')
-                        and rows[0].get('poster_path') and result.get('total_pages') == 1):
-                    result_en = await asyncio.to_thread(self.tmdb.search_posters, *identity, 'en-US')
-                    english = unique_match(result_en, *identity)
-                    if english and english[0] == rows[0].get('id'):
-                        match = english
+                match = await asyncio.to_thread(find_poster, self.tmdb, *identity)
                 if match:
                     tmdb, url = match
                     path = self.covers.path(key)
