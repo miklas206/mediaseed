@@ -405,6 +405,9 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
     async def raw_qbit(path, method="GET", payload=None, files=None):
         if method == "POST" and conversion_manager is not None:
             conversion_manager.guard(path, payload)
+            if path == "/api/v2/torrents/delete":
+                from mediaseed.conversion_originals import guard_original_delete
+                await guard_original_delete(conversion_manager, payload)
         if method == "POST" and move_manager is not None:
             move_manager.guard(path, ({"hashes": payload["target"] + "|" + payload["source"]}
                                        if path == "/api/v2/torrents/exchange" else payload))
@@ -456,7 +459,7 @@ def create_app(data_dir=None, base_url=None, qbit_url=None, qbit_password=None, 
 
     @app.get("/healthz")
     def health():
-        return {"status": "healthy", "version": "0.1.77"}
+        return {"status": "healthy", "version": "0.1.78"}
 
     @app.get("/api/auth/status")
     async def status(request: Request):

@@ -17,6 +17,10 @@ MAX_CLEANUP_RULES = 500
 OBSERVATION_BATCH = 100  # Stay below MediaVPN's 12 KiB RPC payload bound.
 
 
+class SeedBlocked(HTTPException):
+    """Rejected locally before the delete RPC was sent."""
+
+
 class CleanupPolicy(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
     mode: Literal["never", "time", "ratio", "both", "either"] = "never"
@@ -338,7 +342,11 @@ class CleanupManager:
                 continue
             observed = {**row, **self.credit.observe(row)} if self.credit else row
             if reached(rule, observed):
-                await self.qbit("/api/v2/torrents/delete", "POST", {"hashes": identifier, "deleteFiles": "true" if rule["delete_files"] else "false"})
+                try:
+                    await self.qbit("/api/v2/torrents/delete", "POST", {"hashes": identifier, "deleteFiles": "true" if rule["delete_files"] else "false"})
+                except SeedBlocked:
+                    # Keep this rule for the next tick without delaying other torrents.
+                    continue
                 # Deletion is accepted asynchronously by qBittorrent. Drop the
                 # policy now so a later re-import never inherits this action.
                 self.forget(identifier)

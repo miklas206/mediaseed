@@ -1,5 +1,11 @@
 # MediaSeed
 
+## 0.1.78 · Fjern original efter opfyldt seedkrav
+
+Under **Konvertering → Historik → Mere → Fjern original** viser MediaSeed, hvordan originalen opfylder kravet. Der kræves mindst 50 timers seeding eller den valgte krediterede ratio på mindst 1. En aktiv oprydningsregel skal også være opfyldt. MediaSeed bruger egne målinger. Kontrollér eventuelle særkrav på trackeren.
+
+Kopien skal være verificeret og ligge uden for den mappe, der slettes. Du kan uploade og seede den senere. En ændring af mediepuljens enhedsnummer accepteres kun, når både original og kopi viser samme skift på mergerfs, og stier, størrelse, ændringstid og filnumre stadig stemmer. Den endelige kontrol kræver uændrede filer siden gennemgangen. En pakke med andre videoer bevares. Fjernelse fra Historik kræver fortsat din bekræftelse. Tidlig bekræftelse i Downloads kan ikke omgå seedkravet for en færdig konverterings original.
+
 ## 0.1.77 · Original lyd og videokvalitet
 
 Konvertering beholder alle originale lydspor, også TrueHD Atmos og Dolby Digital Plus Atmos. På både serveren og ved samling af en pc-konvertering kontrollerer MediaSeed hvert originalspors komprimerede lyd med SHA-256, før kopien kan godkendes. Det tager ekstra læsetid. Tidligere valg om at frasortere lyd gælder ikke længere. Opdatér både appen og konverteringstjenesten.

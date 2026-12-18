@@ -1,6 +1,13 @@
 // Account language; English source keys and Danish translations.
 (() => {
 const messages = {
+  "Seeding goal met · {hours} of 50 hours": "Seedkrav opfyldt · {hours} af 50 timer",
+  "Seeding goal met · credited ratio {ratio} of {target}": "Seedkrav opfyldt · krediteret ratio {ratio} af {target}",
+  "The additional cleanup goal is also met.": "Oprydningsreglen er også opfyldt.",
+  "Original seeding progress could not be verified. No files were deleted.": "Originalens seeding kunne ikke bekræftes. Ingen filer blev slettet.",
+  "The original needs 50 hours of seeding or the selected credited ratio. Check progress in Downloads.": "Originalen skal seede i 50 timer eller nå den valgte krediterede ratio. Se fremskridtet i Downloads.",
+  "The original has not met its additional cleanup goal. Check the rule in Downloads.": "Originalen har endnu ikke opfyldt sin oprydningsregel. Se reglen i Downloads.",
+  "The original and copy could not be matched to the same storage pool.": "MediaSeed kunne ikke bekræfte, at originalen og kopien er på samme mediedrev efter genmontering.",
   "All original audio tracks are required. Reload the conversion settings.": "Alle originale lydspor skal bevares. Genindlæs konverteringsindstillingerne.",
   "Original audio could not be verified. No copy was published.": "Den originale lyd kunne ikke verificeres. Kopien blev ikke udgivet.",
   "P7 takes the most time and aims to preserve fine detail.": "P7 tager længst tid og prioriterer fine detaljer.",

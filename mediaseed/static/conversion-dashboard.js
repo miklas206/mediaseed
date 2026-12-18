@@ -438,6 +438,15 @@
           ),
         ),
       );
+      if (plan.seed) {
+        const { seconds, ratio, target } = plan.seed;
+        const number = (v) => v.toLocaleString(MediaAppI18n.locale(), {maximumFractionDigits: 3});
+        const proof = seconds >= 180000
+          ? t('Seeding goal met · {hours} of 50 hours', {hours: number(Math.floor(seconds / 3600))})
+          : t('Seeding goal met · credited ratio {ratio} of {target}', {ratio: number(ratio), target: number(target)});
+        content.append(element('p', proof, 'conversion-saving'));
+        if (plan.seed.rule) content.append(element('p', t('The additional cleanup goal is also met.'), 'muted'));
+      }
       content.append(
         element('p', plan.sourceFolder, 'conversion-path'),
         element('p', t('{count} files', { count: plan.fileCount }) + ' · ' + bytes(plan.deleteBytes)),
