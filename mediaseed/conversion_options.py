@@ -22,6 +22,11 @@ def options_dict(value=None):
     return ConversionOptions.model_validate(value or {}).model_dump()
 
 
+def protected_options(value=None):
+    # Old jobs/preferences can still be read. Audio exclusions cannot reach an encoder.
+    return {**options_dict(value), 'audio': 'all', 'audio_tracks': None}
+
+
 def language(value):
     value=str(value or 'und').lower()
     return {'da':'dan','dk':'dan','en':'eng','de':'deu','ger':'deu','fre':'fra','fr':'fra','no':'nor','nb':'nob','nn':'nno','sv':'swe'}.get(value,value)
@@ -31,15 +36,10 @@ def selected_streams(data,kind,value=None):
     options=options_dict(value)
     streams=[s for s in data['streams'] if s['codec_type']==kind]
     if kind=='attachment':return streams if options['attachments'] else []
-    key='audio' if kind=='audio' else 'subtitles'
-    if options[key]=='none':return []
-    if options[key]=='all':return streams
-    if kind=='audio' and options[key]=='tracks':
-        indexes=options['audio_tracks'] or []
-        if not indexes or len(set(indexes))!=len(indexes) or any(i>=len(streams) for i in indexes):
-            raise ValueError('Ingen lydspor: vælg eksisterende lydspor i filen')
-        return [s for i,s in enumerate(streams) if i in indexes]
-    wanted={language(v) for v in options['audio_languages' if kind=='audio' else 'subtitle_languages']}
+    if kind=='audio':return streams
+    if options['subtitles']=='none':return []
+    if options['subtitles']=='all':return streams
+    wanted={language(v) for v in options['subtitle_languages']}
     return [s for s in streams if language(s.get('tags',{}).get('language')) in wanted]
 
 

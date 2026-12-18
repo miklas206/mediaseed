@@ -580,6 +580,20 @@
     .addEventListener("click", () => {
       if (visible()) void open();
     });
+  const quality = element("p", undefined, "muted");
+  $("rate").closest(".cv-fields").after(quality);
+  function compare() {
+    const rate = Number($("rate").value);
+    quality.textContent = MediaSeedConversionOptions.targetNote(rate, !!$("pc").value)
+      + " " + t("All original audio, including Atmos, is kept.")
+      + " " + t("If needed, we add a lossy E-AC-3 5.1 backup at 768 kbit/s in the main language. No new Atmos or stereo upmix.");
+    const rows = [...selected.values()];
+    $("review-list").querySelectorAll(".cv-quality").forEach((line, i) => {
+      line.textContent = MediaSeedConversionOptions.qualityLine(rows[i]?.header, rate);
+    });
+  }
+  $("rate").addEventListener("change", compare);
+  $("pc").addEventListener("change", compare);
   $("pick-link").onclick = () => {
     if (busy || !mutate() || !selected.size || dialog.open || !visible())
       return;
@@ -588,11 +602,13 @@
       ...Array.from(selected.values(), (row) => {
         const item = element("li", MediaSeedFilms.name(row.film, row.name));
         item.title = row.name;
+        item.append(element("p", undefined, "cv-quality"));
         return item;
       }),
     );
     $("share").checked = false;
     select();
+    compare();
     dialog.showModal();
     dialog.scrollTop = 0;
     if (!current?.ready) void refresh();

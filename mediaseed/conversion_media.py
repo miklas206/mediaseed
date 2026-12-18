@@ -53,10 +53,11 @@ def command(source,target,bitrate,data,reader=None,options=None):
           '--colormatrix','auto','--transfer','auto','--colorprim','auto','--chromaloc','auto',
           '--metadata','copy','--avsync','vfr']
     for kind,flag in (('audio','audio'),('subtitle','sub')):
+        # The worker remuxes Matroska audio from the original in one pass with the backup.
+        if kind == 'audio' and str(source).lower().endswith(('.mkv','.webm')):
+            continue
         selected=selected_streams(data,kind,policy)
         original=[s for s in data['streams'] if s['codec_type']==kind]
-        if kind=='audio' and original and policy['audio']=='languages' and not selected:
-            raise ValueError('Ingen lydspor matcher de valgte sprog')
         if selected:
             indexes=[str(i+1) for i,stream in enumerate(original) if stream in selected]
             args+=['--'+flag+'-copy',','.join(indexes),'--'+flag+'-metadata','copy','--'+flag+'-disposition','copy']
@@ -66,7 +67,7 @@ def command(source,target,bitrate,data,reader=None,options=None):
     if dv and policy['dolby_vision']:args+=['--dolby-vision-profile','8.1','--dolby-vision-rpu','copy']
     return args
 
-def validate(original,result,options=None,ac3=False):
+def validate(original,result,options=None,eac3=False):
     policy=options_dict(options)
     before,after=video(original),video(result)
     for field in ('width','height','pix_fmt','color_transfer','color_primaries','color_space'):
@@ -89,10 +90,18 @@ def validate(original,result,options=None,ac3=False):
                        for s in (selected_streams(data,kind,policy) if expected else [s for s in data['streams'] if s['codec_type']==kind]))
     for kind in ('audio','subtitle','attachment'):
         expected=tracks(original,kind,True)
-        if kind=='audio' and ac3:
+        if kind=='audio' and eac3:
             from mediaseed.conversion_audio import extra_signature
             signature=extra_signature(original,policy)
-            if signature:expected[signature]+=1
+            if signature:
+                expected[signature]+=1
+                extra = [s for s in result['streams'] if s['codec_type']=='audio'][-1:]
+                from mediaseed.conversion_audio import RATE
+                if (not extra or extra[0].get('codec_name') != 'eac3'
+                        or extra[0].get('channel_layout') not in ('5.1', '5.1(side)')
+                        or extra[0].get('sample_rate') != '48000'
+                        or int(extra[0].get('bit_rate', 0)) != RATE):
+                    raise ValueError('Kontrol fejlede for E-AC-3 audio.')
         if expected!=tracks(result,kind):raise ValueError('Kontrol fejlede: '+kind+'-spor ændret.')
     chapters=original.get('chapters',[]) if policy['chapters'] else []
     if len(chapters)!=len(result.get('chapters',[])):

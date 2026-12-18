@@ -254,6 +254,44 @@ window.MediaSeedFilms = (() => {
         }
         files.after(original);
       }
+      const target = element('p', undefined, 'muted'),
+        preview = element('div', undefined, 'cv-quality');
+      form.append(target, preview);
+      const cache = new Map();
+      function compare() {
+        target.textContent = MediaSeedConversionOptions.targetNote(Number(rate.value));
+        preview.replaceChildren();
+        const indexes = chosen.flatMap((input, i) => input.checked ? [i] : []);
+        if (!indexes.length && chosen.length === 1) indexes.push(0);
+        if (!info.qualityAvailable || !indexes.length) return;
+        const chooser = element('select');
+        if (indexes.length > 1) {
+          for (const i of indexes) {
+            const file = info.files[i];
+            chooser.append(new Option(MediaSeedFilms.name(file.film, file.name), i));
+          }
+          preview.append(field('Compare video', chooser));
+        }
+        const line = element('p');
+        line.setAttribute('role', 'status');
+        preview.append(line);
+        async function read() {
+          const file = info.files[Number(chooser.value || indexes[0])];
+          line.textContent = t('Loading…');
+          if (!cache.has(file.index))
+            cache.set(file.index, api('conversions/torrents/' + row.hash + '/quality/' + file.index).catch(() => null));
+          const result = await cache.get(file.index);
+          if (file !== info.files[Number(chooser.value || indexes[0])]) return;
+          const quality = result?.name === file.name && result.size === file.size ? result.quality : null;
+          line.textContent = MediaSeedConversionOptions.qualityLine(quality, rate.value);
+          if (!quality) cache.delete(file.index);
+        }
+        chooser.onchange = read;
+        void read();
+      }
+      files.addEventListener('change', compare);
+      rate.addEventListener('change', compare);
+      compare();
       const options = MediaSeedConversionOptions.mount(form, preferences.options);
       const save = MediaSeedConversionOptions.button('Save as default', async () => {
         if (save.disabled || appRole === 'viewer' || !tag.reportValidity() || !options.valid()) return;

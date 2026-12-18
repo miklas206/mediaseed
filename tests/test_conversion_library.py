@@ -149,10 +149,12 @@ def test_queue_receipt_restart_and_history_cleanup_do_not_recommend_completed_mo
         dict(
             id=job["id"],
             verified=True,
+            audioVerified=True,
+            measured=[{"audioCount": 1}],
             files=[video.name],
             identities={video.name: fingerprint(video)},
             companionIdentities={sub.name: fingerprint(sub)},
-            audioAc3=True,
+            audioEac3=True,
         ),
     )
     atomic(queue / (job["id"] + ".status.json"), dict(id=job["id"], state="ready"))

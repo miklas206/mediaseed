@@ -920,3 +920,8 @@ label.conversion-pick {cursor:pointer}
   :is(#conversions,.media-conversion-dialog) .cv-cover {--poster-w:38px}
   :is(#conversions,.media-conversion-dialog) .cv-film-facts {gap:4px 6px}
 }
+
+.media-conversion-dialog .cv-quality {display:grid;gap:8px;min-width:0;font-size:.84rem;line-height:1.55;overflow-wrap:anywhere}
+.media-conversion-dialog .cv-quality:empty {display:none}
+.media-conversion-dialog .cv-review li:has(> .cv-quality) {display:block}
+.media-conversion-dialog .cv-review li > .cv-quality {margin:.3rem 0 .7rem;color:var(--muted)}

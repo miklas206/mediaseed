@@ -4,10 +4,11 @@ import hashlib
 import json
 import shutil
 import subprocess
+import threading
 from pathlib import Path
 
 from mediaseed.conversion import atomic, fingerprint
-from mediaseed.conversion_audio import append_ac3
+from mediaseed.conversion_audio import append_eac3, verify_originals
 from mediaseed.conversion_media import dovi, probe, restore_flags, validate, video
 from mediaseed.conversion_naming import output_name
 from mediaseed.conversion_options import options_dict
@@ -137,9 +138,11 @@ def prepare(job, incoming, size, checksum):
     res = subprocess.run(args, capture_output=True, timeout=timeout, check=False)
     if res.returncode not in (0, 1):
         raise ValueError()
-    append_ac3(before, target)
+    append_eac3(before, target)
     restore_flags(before, target)
-    validate(before, probe(target), ac3=True)
+    after = probe(target)
+    validate(before, after, eac3=True)
+    stats = verify_originals(source, target, before, after, incoming.parent, threading.Event(), incoming.parent / '.cancel')
     if (
         target.stat().st_size >= entry["size"]
         or fingerprint(source) != entry["identity"]
@@ -170,6 +173,8 @@ def prepare(job, incoming, size, checksum):
             "companionIdentities": companions,
             "bitrate": job["bitrate"],
             "options": options_dict(),
-            "audioAc3": True,
+            "audioEac3": True,
+            "audioVerified": True,
+            "measured": [stats],
         },
     )

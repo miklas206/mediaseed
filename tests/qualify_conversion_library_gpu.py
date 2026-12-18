@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory(prefix="mediaseed-gpu-qualification-") as folde
         {
             "ready": True,
             "at": time.time(),
-            "capabilities": ["conversion-options-v1", "conversion-audio-v2"],
+            "capabilities": ["conversion-options-v1", "conversion-audio-v2", "audio-copy-sha256"],
         },
     )
 
@@ -186,11 +186,11 @@ with tempfile.TemporaryDirectory(prefix="mediaseed-gpu-qualification-") as folde
     view = restarted.library.listing("local", "user")
     assert view["counts"]["complete"] == 1 and not view["rows"]
     assert {"audio", "subtitle", "video"} <= {s["codec_type"] for s in streams}
-    assert {"aac", "ac3"} <= {
+    assert {"aac"} == {
         s["codec_name"] for s in streams if s["codec_type"] == "audio"
     }
     print(
-        "HEVC, original + AC3, subtitle, video and audio decode, separate copy, no repeats",
+        "HEVC, original mono without upmix, subtitle, video and audio decode, separate copy, no repeats",
         final["originalBytes"],
         final["outputBytes"],
         view["counts"],

@@ -624,6 +624,17 @@
           'muted',
         ),
       );
+    if (!mux && job.audioVerified) {
+      details.append(element('p', t('Original audio verified · E-AC-3 backups added {count}', {count: job.backupCount})));
+      for (const [i, stats] of (job.measured || []).entries()) {
+        const rate = MediaSeedConversionOptions.mbps;
+        const name = MediaSeedFilms.name(job.filmOrder?.[i], String(i + 1));
+        details.append(element('p', (job.fileCount > 1 ? name + ' · ' : '') +
+          t('Video {from} → {to} Mbit/s · Total {total} Mbit/s', {
+            from: rate(stats.sourceVideoBps), to: rate(stats.videoBps), total: rate(stats.totalBps),
+          }) + (stats.backupAdded ? ' · + E-AC-3 5.1' : ''), 'muted'));
+      }
+    }
     if (named) {
       details.append(element('p', job.name, 'conversion-path muted'));
       if (job.filmOrder?.length > 1) {
@@ -1111,6 +1122,7 @@
           if (row.film) item.append(MediaSeedFilms.label(row.film, row.title));
           else item.textContent = row.name || row.title;
           item.title = row.name || row.title;
+          if (row.quality) item.append(element('p', MediaSeedConversionOptions.qualityLine(row.quality, rate), 'cv-quality'));
           return item;
         }));
       }
@@ -1118,6 +1130,7 @@
       const submit = element('button', t('Add to queue'), 'primary');
       submit.type = 'submit';
       form.append(summary, element('p', t('Creates a lossy copy. Originals keep seeding.'), 'muted'), fields);
+      form.append(element('p', MediaSeedConversionOptions.targetNote(rate), 'muted'));
       const options = MediaSeedConversionOptions.mount(form, preferences.options);
       let sending = false,
         timer,

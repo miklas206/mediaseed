@@ -17,9 +17,10 @@ from pathlib import Path
 from mediaseed.conversion import atomic, fingerprint
 from mediaseed.conversion_naming import output_name
 from mediaseed.conversion_decoder import select_decoder
-from mediaseed.conversion_options import options_dict
+from mediaseed.conversion_options import protected_options
 from mediaseed.conversion_media import command, probe, restore_flags, validate, video
-from mediaseed.conversion_audio import append_ac3
+from mediaseed.conversion_audio import AudioIntegrityError, append_eac3, verify_originals
+from mediaseed.conversion_mux_media import Interrupted
 
 STOP = threading.Event()
 
@@ -40,8 +41,8 @@ def contained(path, roots):
 
 def process(queue, job, roots):
     identifier = job['id']
-    base_options=options_dict(job.get('options'))
-    ac3=job.get('audioAc3',False)
+    base_options=protected_options(job.get('options'))
+    measurements=[]
     if not re.fullmatch('[a-f0-9]{32}', identifier): raise ValueError('Invalid identity')
     work, source = Path(job['work']), Path(job['source'])
     if (job['bitrate'] not in (20,30,40) or not contained(source, roots)
@@ -62,15 +63,22 @@ def process(queue, job, roots):
     for index, entry in enumerate(job['files']):
         from mediaseed.moves import file_path
         options={**base_options}
-        if 'audioTracks' in entry:options.update(audio='tracks',audio_tracks=entry['audioTracks'])
         current_file=entry['name'];metrics={}
         original = file_path(source, entry['name'])
         if fingerprint(original) != entry['identity']: raise ValueError('Original changed')
         target = file_path(result, output_name(entry))
         target.parent.mkdir(parents=True, exist_ok=True)
         before = probe(original)
+        def check_copy(path):
+            after = probe(path)
+            validate(before, after, options=options, eac3=True)
+            measurements.append(verify_originals(original, path, before, after, work, STOP, cancellation))
+            if fingerprint(original) != entry['identity']: raise ValueError('Original changed')
         if target.exists():
-            validate(before, probe(target),options=options,ac3=ac3);continue
+            status('verifying', 100*index/len(job['files']))
+            try: check_copy(target)
+            except Interrupted: break
+            continue
         if cancelled(): break
         partial = work/('partial-'+str(index)+'.mkv')
         partial.unlink(missing_ok=True)
@@ -102,12 +110,11 @@ def process(queue, job, roots):
             if cancelled(): break
             if child.returncode != 0: raise ValueError('Encoding failed')
         status('verifying', 100*(index+.9)/len(job['files']))
-        if ac3:
-            append_ac3(before,partial,options,cancelled)
-            if cancelled():break
+        append_eac3(before,partial,options,cancelled,original)
+        if cancelled():break
         restore_flags(before, partial,options=options)
-        validate(before, probe(partial),options=options,ac3=ac3)
-        if fingerprint(original) != entry['identity']: raise ValueError('Original changed')
+        try: check_copy(partial)
+        except Interrupted: break
         partial.rename(target)
     if cancelled():
         if cancellation.exists():
@@ -126,7 +133,8 @@ def process(queue, job, roots):
     identities = {output_name(f): fingerprint(file_path(result, output_name(f))) for f in job['files']}
     if sum(v[0] for v in identities.values()) >= job['originalBytes']:
         raise ValueError('The converted result does not save space')
-    atomic(result/'.mediaseed-converted.json', {'id':identifier, 'verified':True, 'files':list(identities), 'identities':identities, 'companionIdentities':companions, 'bitrate':job['bitrate'],'options':base_options,'audioAc3':ac3})
+    atomic(result/'.mediaseed-converted.json', {'id':identifier, 'verified':True, 'files':list(identities), 'identities':identities, 'companionIdentities':companions, 'bitrate':job['bitrate'],'options':base_options,'audioEac3':True,
+        'audioVerified':True, 'measured':measurements})
     status('ready',100)
 
 
@@ -134,17 +142,20 @@ def gpu_test(scratch=None):
     # Test on the writable queue filesystem; /tmp is a small hardened tmpfs.
     with tempfile.TemporaryDirectory(dir=scratch) as folder:
         original, target = Path(folder)/'source.mkv', Path(folder)/'result.mkv'
-        subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=s=256x144:r=24:d=0.5','-f','lavfi','-i','sine=duration=0.5','-c:v','ffv1','-c:a','pcm_s16le',str(original)],check=True,capture_output=True,timeout=30)
+        subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=s=256x144:r=24:d=0.5','-f','lavfi','-i','anullsrc=r=48000:cl=5.1:d=0.5','-c:v','ffv1','-c:a','flac',str(original)],check=True,capture_output=True,timeout=30)
         subprocess.run(command(original,target,20,probe(original)),check=True,capture_output=True,timeout=60)
+        append_eac3(probe(original),target,original=original)
         restore_flags(probe(original),target)
-        validate(probe(original),probe(target))
+        validate(probe(original),probe(target),eac3=True)
         # A compressed HEVC input is needed to exercise NVDEC, not just NVENC.
         decoded=Path(folder)/'nvdec.mkv'
         before=probe(target)
         subprocess.run(command(target,decoded,20,before),check=True,capture_output=True,timeout=60)
-        append_ac3(before,decoded)
+        append_eac3(before,decoded,original=target)
         restore_flags(before,decoded)
-        validate(before,probe(decoded),ac3=True)
+        after=probe(decoded)
+        validate(before,after,eac3=True)
+        verify_originals(target, decoded, before, after, Path(folder), STOP, Path(folder)/'cancel')
 
 
 def main():
@@ -160,7 +171,7 @@ def main():
             ready=False
         def heartbeat():
             while not STOP.is_set():
-                atomic(queue/'worker.json', {'at':time.time(),'ready':ready,'capabilities':['conversion-options-v1','conversion-audio-v2']})
+                atomic(queue/'worker.json', {'at':time.time(),'ready':ready,'capabilities':['conversion-options-v1','conversion-audio-v2','audio-copy-sha256']})
                 STOP.wait(5)
         threading.Thread(target=heartbeat,daemon=True).start()
         def analysis():
@@ -196,7 +207,7 @@ def main():
                             continue
                         logging.exception('Conversion %s failed; originals preserved',identifier)
                         detail=str(error)
-                        code='no_saving' if 'does not save space' in detail else 'space' if 'space' in detail else 'validation' if 'Kontrol' in detail else 'selection' if 'Ingen lydspor' in detail else 'failed'
+                        code='audio_integrity' if isinstance(error,AudioIntegrityError) else 'no_saving' if 'does not save space' in detail else 'space' if 'space' in detail else 'validation' if 'Kontrol' in detail else 'selection' if 'Ingen lydspor' in detail else 'failed'
                         atomic(queue/(identifier+'.status.json'), {'id':identifier,'state':'error','progress':0,'errorCode':code})
                     if STOP.is_set(): break
             STOP.wait(2)

@@ -3,6 +3,8 @@ import fcntl
 import json
 import logging
 import os
+import re
+import hashlib
 import shutil
 import signal
 import subprocess
@@ -54,12 +56,17 @@ def execute(args, work, stop, cancellation, progress=None, timeout=21600):
 
 
 def stream_hash(path, indexes, work, stop, cancellation):
-    args = ['ffmpeg', '-v', 'error', '-nostdin', '-i', str(path)]
+    args = ['ffmpeg', '-v', 'error', '-xerror', '-nostdin', '-protocol_whitelist', 'file', '-i', str(path)]
     for index in indexes:
         args += ['-map', '0:'+str(index)]
     result = execute(args+['-c', 'copy', '-f', 'streamhash', '-hash', 'sha256', '-'], work, stop, cancellation)
-    hashes = [line.split('SHA256=', 1)[1].strip() for line in result.splitlines() if 'SHA256=' in line]
-    if len(hashes) != len(indexes) or any(len(h) != 64 for h in hashes):
+    hashes = []
+    for line in result.splitlines():
+        match = re.fullmatch(r'(\d+),[av],SHA256=([a-f0-9]{64})', line.strip())
+        if not match or int(match[1]) != len(hashes) or match[2] == hashlib.sha256(b'').hexdigest():
+            raise ValueError('Invalid or empty stream hash')
+        hashes.append(match[2])
+    if len(hashes) != len(indexes):
         raise ValueError('Missing stream hash')
     return hashes
 
@@ -172,7 +179,6 @@ def process(queue, job, stop):
                 raise ValueError('Insufficient working space')
             status('muxing', 0)
             def progress(log):
-                import re
                 values = re.findall(r'Progress: (\d+)%', log)
                 if values:
                     status('muxing', min(89, int(values[-1])*.89))
@@ -181,9 +187,11 @@ def process(queue, job, stop):
             after = probe(partial)
             old_index, new_index, new_audio = validate_headers(before, donor_data, after, audio)
             # Full compressed bitstream equality proves video/HDR/DV and donor Atmos data are copied.
-            expected = [*stream_hash(picture, [old_index], work, stop, cancellation),
-                        *stream_hash(donor, [audio['index']], work, stop, cancellation)]
-            actual = stream_hash(partial, [new_index, new_audio], work, stop, cancellation)
+            original_audio = [s['index'] for s in before['streams'] if s['codec_type'] == 'audio']
+            retained_audio = [s['index'] for s in after['streams'] if s['codec_type'] == 'audio'][1:]
+            source = stream_hash(picture, [old_index, *original_audio], work, stop, cancellation)
+            expected = [source[0], *stream_hash(donor, [audio['index']], work, stop, cancellation), *source[1:]]
+            actual = stream_hash(partial, [new_index, new_audio, *retained_audio], work, stop, cancellation)
             if expected != actual:
                 raise ValueError('Kontrol: compressed bitstream changed')
             if not metadata(partial)['audio'][0]['label'] == audio['label']:
@@ -207,7 +215,7 @@ def process(queue, job, stop):
             atomic(result/'.mediaseed-converted.json', {'id': identifier, 'kind': 'mux', 'verified': True,
                    'files': [target.name], 'identities': {target.name: fingerprint(target)},
                    'companionIdentities': companions, 'proposal': proposal['id'], 'delayMs': job['delayMs'],
-                   'videoHash': actual[0], 'audioHash': actual[1]})
+                   'videoHash': actual[0], 'audioHash': actual[1], 'audioVerified': True})
             status('ready', 100)
         except Interrupted:
             if cancellation.exists():

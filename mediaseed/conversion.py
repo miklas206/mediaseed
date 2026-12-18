@@ -1,5 +1,6 @@
 """Opt-in conversion of completed torrent videos; originals and policies stay intact."""
 import asyncio
+import subprocess
 import json
 import os
 import re
@@ -15,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from mediaseed.moves import IDENTITY, file_path
 from mediaseed.conversion_titles import describe_files, film_order, identify
 from mediaseed.conversion_naming import converted_stem, converted_path, output_name, library_label, library_folder
-from mediaseed.conversion_options import ConversionOptions,options_dict,keep_companion
+from mediaseed.conversion_options import ConversionOptions,options_dict,keep_companion,protected_options
 
 VIDEO = {'.mkv', '.mp4', '.m4v', '.avi', '.mov', '.ts', '.m2ts', '.webm'}
 TERMINAL = {'complete', 'cancelled'}
@@ -35,7 +36,6 @@ def atomic(path, document):
 
 
 def audio_metadata(path):
-    import subprocess
     try:
         result=subprocess.run(['ffprobe','-v','error','-select_streams','a','-show_streams','-of','json',str(path)],
             capture_output=True,text=True,check=True,timeout=60)
@@ -96,11 +96,11 @@ class Conversions:
         with self.database() as db:
             row=db.execute('SELECT document FROM media_conversion_preferences WHERE owner=?',(owner,)).fetchone()
         value=ConversionPreferences.model_validate_json(row[0]).model_dump() if row else ConversionPreferences().model_dump()
-        if value['options']['audio'] in ('none','tracks'):
-            value['options'].update(audio='all',audio_tracks=None)
+        value['options'].update(audio='all', audio_tracks=None)
         return value
 
     def save_preferences(self,owner,value):
+        value = value.model_copy(update={'options':value.options.model_copy(update={'audio':'all', 'audio_tracks':None})})
         with self.database() as db:
             db.execute('INSERT INTO media_conversion_preferences VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET document=excluded.document',(owner,value.model_dump_json()))
         return value.model_dump()
@@ -134,6 +134,8 @@ class Conversions:
                 value = json.loads((self.queue/'worker.json').read_text())
                 if not 0 <= time.time()-value['at'] < 45:
                     reason = 'The conversion worker is offline. Originals are preserved.'
+                elif value.get('ready') is True and 'audio-copy-sha256' not in value.get('capabilities', []):
+                    reason = 'Update the conversion worker to verify every original audio track.'
                 elif value.get('ready') is True:
                     return {'ready': True, 'reason': '', 'encoder': 'NVIDIA HEVC','capabilities':value.get('capabilities',[])}
                 else:
@@ -188,8 +190,8 @@ class Conversions:
         if not self.readiness()['ready']: raise HTTPException(409, self.readiness()['reason'])
         if 'conversion-audio-v2' not in self.readiness().get('capabilities',[]):
             raise HTTPException(409, 'Update the conversion worker before using conversion options. Existing jobs are preserved.')
-        if choice.options is not None and choice.options.audio in ('none','tracks'):
-            raise HTTPException(422, 'Vælg hovedlyd til AC-3-kompatibilitetssporet.')
+        if choice.audio_tracks or (choice.options and (choice.options.audio != 'all' or choice.options.audio_tracks)):
+            raise HTTPException(422, 'All original audio tracks are required. Reload the conversion settings.')
         async with self.lock, self.cleanup.lock:
             if len([j for j in self.records() if j['status'] not in TERMINAL]) >= 50:
                 raise HTTPException(409, 'Finish or cancel pending conversions first')
@@ -200,18 +202,6 @@ class Conversions:
             chosen = [by_index[i] for i in choice.indexes if i in by_index]
             if len(indexes) != len(choice.indexes) or len(chosen) != len(indexes):
                 raise HTTPException(422, 'Choose available complete video files')
-            if set(choice.audio_tracks)-indexes:
-                raise HTTPException(422, 'Lydvalg skal tilhøre de valgte videofiler')
-            for entry in chosen:
-                if entry['index'] in choice.audio_tracks:
-                    tracks=choice.audio_tracks[entry['index']]
-                    try:
-                        from mediaseed.conversion_options import selected_streams
-                        data=await asyncio.to_thread(audio_metadata,file_path(source_root,entry['name']))
-                        selected_streams(data,'audio',{'audio':'tracks','audio_tracks':tracks})
-                    except (ValueError, OSError):
-                        raise HTTPException(422, 'Vælg mindst ét eksisterende lydspor pr. fil') from None
-                    entry['audioTracks']=tracks
             from mediaseed.conversion_mux_jobs import source_hashes
             identities={tuple(e['identity']) for e in chosen}
             if any((row['hash'] in source_hashes(j) or
@@ -266,7 +256,7 @@ class Conversions:
                 raise HTTPException(409, 'Converted library folder must not be a symbolic link')
             work.mkdir(mode=0o700)
             self.queue.mkdir(mode=0o700, parents=True, exist_ok=True)
-            job = {'audioAc3': True, 'id': identifier, 'created': time.time(), 'status': 'queued', 'hash': row['hash'],
+            job = {'audioEac3': True, 'id': identifier, 'created': time.time(), 'status': 'queued', 'hash': row['hash'],
                    'sourceVideoCount': len(videos),
                    'added': row.get('added_on'), 'name': str(row.get('name', ''))[:500], 'bitrate': choice.bitrate,
                    'source': str(source_root), 'work': str(work), 'destination': str(target),
@@ -388,6 +378,10 @@ class Conversions:
             'outputBytes': job.get('outputBytes'), 'potentialSavingBytes': max(0, job['originalBytes']-job.get('outputBytes', job['originalBytes'])),
             'destination': job['destination'], 'originalsRetained': job.get('originalRemoval',{}).get('status')!='removed',
             'audioAc3': bool(job.get('audioAc3')),
+            'audioEac3': bool(job.get('audioEac3')),
+            'backupCount': job.get('backupCount', 0),
+            'audioVerified': job.get('audioVerified', False),
+            'measured': job.get('measured', [])[:30],
             'audioTracks': {str(f['index']):f['audioTracks'] for f in job['files'] if 'audioTracks' in f},
             'convertedRemoval':{k:v for k,v in job.get('convertedRemoval',{}).items() if k in {'status','message','requestedAt','removedAt'}},
             'originalRemoval':{k:v for k,v in job.get('originalRemoval',{}).items() if k in {'status','message','requestedAt','removedAt'}},'options':options_dict(job.get('options')),
@@ -430,6 +424,7 @@ class Conversions:
                         if key in status: job[key] = status[key]
                     if state == 'error':
                         job['error'] = {'mux':'Muxing eller kontrollen af lyd/billede fejlede. Begge originaler er bevaret. Analysér igen eller kontrollér mux-loggen.',
+                                        'audio_integrity':'Original audio could not be verified. No copy was published.',
                                         'selection':'Ingen lydspor matcher de valgte sprog. Originalen er bevaret. Vælg andre sprog eller alle lydspor.',
                                         'no_saving':'The converted copy is not smaller. Originals are preserved; cancel this job to release its temporary space.',
                                         'space':'Not enough working space. Originals are preserved.',
@@ -467,14 +462,24 @@ class Conversions:
         if existing.resolve(strict=True)!=existing or (existing/'.mediaseed-converted.json').is_symlink():
             raise ValueError('Output directory changed')
         receipt = json.loads((existing/'.mediaseed-converted.json').read_text())
-        if job.get('options') is not None and options_dict(receipt.get('options'))!=options_dict(job['options']):
+        if job.get('options') is not None and options_dict(receipt.get('options'))!=protected_options(job['options']):
             raise ValueError('Output settings do not match the requested options')
-        if job.get('audioAc3') and receipt.get('audioAc3') is not True:
-            raise ValueError('Missing AC-3 verification')
+        if job.get('audioEac3') and receipt.get('audioEac3') is not True:
+            raise ValueError('Missing E-AC-3 policy verification')
         if receipt.get('id') != job['id'] or receipt.get('verified') is not True:
             raise ValueError('Missing verified receipt')
         if receipt.get('files') != [output_name(f) for f in job['files']]:
             raise ValueError('Wrong output manifest')
+        if job.get('kind') != 'mux':
+            # New jobs require a verification receipt even across an interrupted publication.
+            if receipt.get('audioVerified') is not True:
+                raise ValueError('Missing original audio verification')
+            measured = receipt.get('measured', [])
+            if len(measured) != len(job['files']):
+                raise ValueError('Missing per-file verification')
+            if not all(isinstance(row, dict) and type(row.get('audioCount')) is int
+                       and row['audioCount'] >= 0 for row in measured):
+                raise ValueError('Invalid per-file verification')
         total = 0
         for name in receipt['files']:
             path = file_path(existing, name)
@@ -492,6 +497,17 @@ class Conversions:
                 raise ValueError('Missing mux evidence')
         if total <= 0 or (job.get('kind')!='mux' and total >= job['originalBytes']): raise ValueError('Output does not save space')
         if not target.exists(): output.rename(target)
+        if job.get('kind') != 'mux':
+            job.update(audioVerified=True, measured=measured[:30])
+            if receipt.get('audioEac3'):
+                job.pop('audioAc3', None)
+                job.update(audioEac3=True, backupCount=sum(bool(m.get('backupAdded')) for m in measured))
+            if 'options' in job:
+                job['options'] = protected_options(job['options'])
+            for item in job['files']:
+                item.pop('audioTracks', None)
+        else:
+            job['audioVerified'] = receipt.get('audioVerified') is True
         job.update(status='complete', progress=100, outputBytes=total, error=None)
 
     async def run(self):
@@ -582,11 +598,41 @@ def install_conversions(app, authorized, database, qbit, storage, cleanup, queue
     async def analyze(session=dependency):
         return await manager.analyze()
 
+    inspections = asyncio.Semaphore(2)
+
     @app.get('/api/conversions/torrents/{identifier}')
     async def files(identifier: str, session=dependency):
         row, _, videos, selected = await manager.inspect(identifier)
         return {'name': row.get('name'), 'files': manager.video_choices(identifier, videos),
-                'storage': selected, 'destinationStorage': {'location': selected['location'], 'folder': ''}}
+                'qualityAvailable': True, 'storage': selected,
+                'destinationStorage': {'location': selected['location'], 'folder': ''}}
+
+    @app.get('/api/conversions/torrents/{identifier}/quality/{index}')
+    async def file_quality(identifier: str, index: int, session=dependency):
+        from mediaseed.conversion_advice import cache_key, metadata
+        from mediaseed.conversion_quality import SCHEMA, comparison
+        async with inspections:
+            _, root, videos, _ = await manager.inspect(identifier)
+            entry = next((v for v in videos if v['index'] == index), None)
+            if entry is None:
+                raise HTTPException(404, 'Choose available complete video files')
+            path = file_path(root, entry['name'])
+            info = None
+            if manager.queue:
+                key = cache_key(dict(entry, path=str(path)))
+                try:
+                    saved = json.loads((manager.queue/('analysis-'+key+'.json')).read_text())
+                    if saved.get('schema') == SCHEMA:
+                        info = saved.get('metadata')
+                except (OSError, ValueError):
+                    pass
+            try:
+                info = info or await asyncio.to_thread(metadata, path)
+                if fingerprint(path) != entry['identity']:
+                    raise ValueError()
+                return {'name': entry['name'], 'size': entry['size'], 'quality': comparison(info, entry['size'])}
+            except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
+                raise HTTPException(409, 'Could not read the original bitrate.') from None
 
     @app.get('/api/conversions/torrents/{identifier}/audio/{index}')
     async def audio_files(identifier: str, index: int, session=dependency):

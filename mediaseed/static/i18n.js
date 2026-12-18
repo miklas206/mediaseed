@@ -1,6 +1,27 @@
 // Account language; English source keys and Danish translations.
 (() => {
 const messages = {
+  "All original audio tracks are required. Reload the conversion settings.": "Alle originale lydspor skal bevares. Genindlæs konverteringsindstillingerne.",
+  "Original audio could not be verified. No copy was published.": "Den originale lyd kunne ikke verificeres. Kopien blev ikke udgivet.",
+  "P7 takes the most time and aims to preserve fine detail.": "P7 tager længst tid og prioriterer fine detaljer.",
+  "P5 balances speed and detail. Fine textures may look softer than with P7.": "P5 afvejer fart og detaljer. Fine mønstre kan blive blødere end med P7.",
+  "P4 prioritises speed. Fast movement and grain can lose more detail.": "P4 prioriterer fart. Hurtige bevægelser og filmkorn kan miste flere detaljer.",
+  "The preset does not change the video target. Resolution and frame rate stay the same.": "Profilen ændrer hverken målet for videobitrate, opløsning eller billedfrekvens.",
+  "If needed, we add a lossy E-AC-3 5.1 backup at 768 kbit/s in the main language. No new Atmos or stereo upmix.": "Mangler der E-AC-3 på hovedsproget, får surroundlyd et ekstra 5.1-spor på 768 kbit/s med kvalitetstab og uden Atmos. Stereo forbliver stereo.",
+  "Original bitrate unavailable": "Originalens videobitrate er ukendt",
+  "Video {from} → target {to} Mbit/s": "Video {from} → mål {to} Mbit/s",
+  "About {size}": "Ca. {size}",
+  "No backup needed": "Intet ekstra lydspor",
+  "A higher target cannot restore detail.": "Et højere mål kan ikke genskabe detaljer.",
+  "H.265 target {rate} Mbit/s.": "H.265 med mål på {rate} Mbit/s.",
+  "H.265 target {rate} Mbit/s, limit {limit} Mbit/s.": "H.265 med mål på {rate} Mbit/s og loft på {limit} Mbit/s.",
+  "The actual bitrate varies. Lower targets save more space and can reduce detail. Audio adds to the total.": "Bitraten varierer. Lavere mål sparer mere plads og kan koste detaljer. Lyden kommer oveni.",
+  "Compare video": "Sammenlign video",
+  "Original audio verified · E-AC-3 backups added {count}": "Original lyd verificeret · {count} ekstra E-AC-3-spor",
+  "Video {from} → {to} Mbit/s · Total {total} Mbit/s": "Video {from} → {to} Mbit/s · I alt {total} Mbit/s",
+  "Update the conversion worker to verify every original audio track.": "Opdatér konverteringstjenesten for at kontrollere alle originale lydspor.",
+  "Could not read the original bitrate.": "Originalens bitrate kunne ikke læses.",
+
   "This product uses the TMDB API but is not endorsed or certified by TMDB.": "This product uses the TMDB API but is not endorsed or certified by TMDB.",
   "Sort suggestions": "Sortér forslag",
   "By download": "Efter pakke",

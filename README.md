@@ -1,5 +1,13 @@
 # MediaSeed
 
+## 0.1.77 · Original lyd og videokvalitet
+
+Konvertering beholder alle originale lydspor, også TrueHD Atmos og Dolby Digital Plus Atmos. På både serveren og ved samling af en pc-konvertering kontrollerer MediaSeed hvert originalspors komprimerede lyd med SHA-256, før kopien kan godkendes. Det tager ekstra læsetid. Tidligere valg om at frasortere lyd gælder ikke længere. Opdatér både appen og konverteringstjenesten.
+
+Har filmen surroundlyd fra 5.1 og opefter, tilføjes ét almindeligt E-AC-3 5.1-spor på 768 kbit/s og 48 kHz, hvis et passende E-AC-3-spor mangler på hovedsproget. Det er en komprimeret reserve uden Atmos. Originalernes rækkefølge og standardvalg bevares. Et fremmedsproget spor eller et identificeret kommentarspor tæller ikke som reserve. Mangler sprogmærker, kan sprog ikke skelnes sikkert.
+
+I **Gennemgå valg** viser hver målt film kildens videobitrate, målet og forventet filstørrelse. Vælg 20, 30 eller 40 Mbit/s til H.265. Serverens loft er henholdsvis 30, 45 og 60 Mbit/s. Lavere mål kan koste detaljer. P7 prioriterer detaljer, P5 afvejer fart og kvalitet, og P4 prioriterer hastighed. Ingen profil garanterer tabsfrit billede. Historik viser de faktiske målinger for op til 30 videoer pr. job. Manglende målinger vises med en streg.
+
 ## 0.1.76 · Find plakaten trods et forkert år i filnavnet
 
 MediaSeed prøver først filmens titel og år. Giver det ingen resultater, prøver serveren samme rensede titel uden årsfilter. Den bruger kun en plakat ved ét entydigt titelmatch og højst ét års forskel. Film med samme navn, manglende år i filnavnet, serier og usikre svar udløser ingen gæt. Filnavne, visningsår fra filerne og rækkefølgen i konvertering bevares.

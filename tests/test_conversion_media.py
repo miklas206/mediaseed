@@ -21,7 +21,7 @@ def media():
 def test_gpu_preserves_tracks_and_rejects_missing_dovi():
     original=media();args=command(Path('in.mkv'),Path('out.mkv'),20,original)
     assert '--avhw' in args and '--avsw' not in args
-    assert args[0]=='nvencc' and '--dolby-vision-rpu' in args and '--audio-copy' in args
+    assert args[0]=='nvencc' and '--dolby-vision-rpu' in args and '--audio-copy' not in args
     assert '--seek' not in args and '--seekto' not in args and '--trim' not in args
     assert validate(original,media()) is None
     result=media();result['_rpu_frames']=0
@@ -58,22 +58,22 @@ def test_strip_dolby_vision_retains_hdr10_and_validates_absence():
     with pytest.raises(ValueError,match='HDR'):validate(original,result,options)
 
 
-def test_language_track_selection_and_flags(monkeypatch):
+@pytest.mark.parametrize('mode',['none','languages','tracks','all'])
+def test_all_originals_survive_legacy_filters_and_keep_flags(monkeypatch,mode):
     import copy
     from mediaseed.conversion_media import restore_flags
     original=media()
     original['streams'].append({'codec_type':'audio','codec_name':'aac','channels':2,'tags':{'language':'dan'},'disposition':{'default':0,'forced':1}})
-    options={'audio':'languages','audio_languages':['dan'],'subtitles':'none','attachments':False,'chapters':False}
+    options={'audio':mode,'audio_tracks':[1],'audio_languages':['dan'],'subtitles':'none','attachments':False,'chapters':False}
     args=command('in','out',20,original,options=options)
-    assert args[args.index('--audio-copy')+1]=='2'
+    assert args[args.index('--audio-copy')+1]=='1,2'
     assert '--sub-copy' not in args and '--attachment-copy' not in args and '--chapter-copy' not in args
-    result=copy.deepcopy(original);result['streams']=[s for s in result['streams'] if s['codec_type']=='video' or s.get('tags',{}).get('language')=='dan' and s['codec_type']=='audio']
+    result=copy.deepcopy(original)
+    result['streams']=[s for s in result['streams'] if s['codec_type']!='subtitle']
     validate(original,result,options)
-    with pytest.raises(ValueError,match='audio'):validate(original,original,options)
+    result['streams'].pop(1)
+    with pytest.raises(ValueError,match='audio'):validate(original,result,options)
     observed=[]
     monkeypatch.setattr('mediaseed.conversion_media.subprocess.run',lambda args,**kwargs:observed.append(args) or type('Result',(),{'returncode':0})())
     restore_flags(original,'out',options)
-    assert 'track:a1' in observed[0] and 'track:a2' not in observed[0] and 'flag-forced=1' in observed[0]
-    with pytest.raises(ValueError,match='Ingen lydspor'):command('in','out',20,original,options={'audio':'languages','audio_languages':['fra']})
-    args=command('in','out',20,original,options={'audio':'none'})
-    assert '--audio-copy' not in args
+    assert 'track:a1' in observed[0] and 'track:a2' in observed[0] and 'flag-forced=1' in observed[0]

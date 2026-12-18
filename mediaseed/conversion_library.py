@@ -3,7 +3,6 @@
 import asyncio
 import hashlib
 import json
-import math
 import os
 import re
 import shutil
@@ -20,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from mediaseed.conversion import VIDEO, TERMINAL, STABLE, atomic, fingerprint
 from mediaseed.conversion_naming import converted_path, library_folder
 from mediaseed.moves import file_path
+from mediaseed.conversion_quality import SCHEMA, comparison, describe
 
 LIMIT = 10000
 ALLOWED_FORMATS = "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi,mpegts,mpeg"
@@ -204,10 +204,8 @@ def metadata(path, identity):
                 "3000000",
                 "-probesize",
                 "5000000",
-                "-select_streams",
-                "V:0",
-                "-show_entries",
-                "stream=codec_name,bit_rate,width,height:stream_tags=BPS,BPS-eng:format=duration",
+                "-show_streams",
+                "-show_format",
                 "-of",
                 "json",
                 "/proc/self/fd/" + str(source.fileno()),
@@ -217,23 +215,10 @@ def metadata(path, identity):
             timeout=14,
             check=True,
         )
-    data = json.loads(result.stdout)
-    stream = data["streams"][0]
-    duration = float(data["format"]["duration"])
-    if not math.isfinite(duration) or not 0 < duration <= 7 * 86400:
-        raise ValueError()
-    tags = stream.get("tags", {})
-    raw = stream.get("bit_rate") or tags.get("BPS") or tags.get("BPS-eng")
-    video = int(raw) if raw and str(raw).isdecimal() and len(str(raw)) < 15 else None
+    header = describe(json.loads(result.stdout))
     if fingerprint(path) != identity:
         raise ValueError()
-    return dict(
-        totalBps=round(identity[0] * 8 / duration),
-        videoBps=video or None,
-        codec=stream.get("codec_name", ""),
-        height=stream.get("height"),
-        duration=round(duration, 2),
-    )
+    return comparison(header, identity[0])
 
 
 def ledger(db, library_only=False):
@@ -462,7 +447,7 @@ class Library:
                     "SELECT id,header FROM conversion_library_headers WHERE location=?",
                     (location,),
                 )
-                if key not in ids or raw == "{}"
+                if key not in ids or json.loads(raw).get("schema") != SCHEMA
             ]
             db.executemany("DELETE FROM conversion_library_headers WHERE id=?", stale)
         return snapshot
@@ -473,12 +458,13 @@ class Library:
         results = []
         for row in entries:
             try:
-                header = metadata(file_path(root, row["name"]), row["identity"])
+                header = {**metadata(file_path(root, row["name"]), row["identity"]), "schema": SCHEMA}
             except (
                 HTTPException,
                 OSError,
                 KeyError,
                 IndexError,
+                StopIteration,
                 TypeError,
                 ArithmeticError,
                 ValueError,
@@ -666,7 +652,7 @@ class Library:
                     created=time.time(),
                     status="queued",
                     kind="library",
-                    audioAc3=True,
+                    audioEac3=True,
                     hash="",
                     added=None,
                     name=name,

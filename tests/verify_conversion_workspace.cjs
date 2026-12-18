@@ -36,6 +36,7 @@ function testData() {
     savingLowBytes: 14 * G,
     savingHighBytes: 16 * G,
     currentMbps: 79,
+    quality: {videoBps: 68.98e6, sizes: {20: 25 * G, 30: 35 * G, 40: 45 * G}, mainAudio: 'Dolby TrueHD Atmos 7.1', extraBps: 768000},
     codec: 'hevc',
     recommended: true,
   }));
@@ -59,6 +60,8 @@ function testData() {
     potentialSavingBytes: 15 * G,
     destination: '/film/' + filename,
   }));
+  Object.assign(jobs[2], {audioVerified: true, backupCount: 1,
+    measured: [{videoBps: 29700000, sourceVideoBps: 58000000, totalBps: 36000000, backupAdded: true}]});
   jobs[0].progress = 31;
   jobs[0].currentFile = filename;
   jobs[3].originalRemoval = { status: 'removed' };
@@ -135,7 +138,7 @@ async function intercept(page, data) {
           ready: data.ready,
           reason: data.ready ? '' : 'Offline',
           jobs: data.jobs,
-          capabilities: ['conversion-options-v1', 'conversion-audio-v2'],
+          capabilities: ['conversion-options-v1', 'conversion-audio-v2', 'audio-copy-sha256'],
         });
       case 'conversions/preferences':
         return reply({ release_tag: 'Test', bitrate: 30, options: { dolby_vision: false } });
@@ -158,7 +161,7 @@ async function intercept(page, data) {
           film: f.film,
           folder: 'Film',
           bytes: 39 * G,
-          header: { totalBps: 42e6, videoBps: 32e6, codec: 'hevc', height: 2160 },
+          header: { totalBps: 42e6, sizes: {20: 17 * G, 30: 24 * G, 40: 32 * G}, extraBps: 0, videoBps: 32e6, codec: 'hevc', height: 2160 },
         }));
         const failed = q.get('view') === 'queued';
         return reply({
@@ -173,9 +176,11 @@ async function intercept(page, data) {
         });
       }
       default:
+        if (key.includes('/quality/'))
+          return reply({name: filename, size: 39 * G, quality: {videoBps: 58e6, sizes: {20: 17 * G, 30: 24 * G, 40: 32 * G}, mainAudio: 'Dolby TrueHD Atmos 7.1', extraBps: 768000}});
         if (key.startsWith('conversions/torrents/'))
           return reply({
-            name: 'Film 1',
+            name: 'Film 1', qualityAvailable: true,
             files: data.pack || [{ index: 0, name: filename, size: 39 * G }],
             destinationStorage: { location: 'converted-movies', folder: '' },
           });
@@ -316,7 +321,12 @@ async function packScenario(page, data, width) {
   const review = l('.cv-editor[open] .cv-review');
   await expect(review.locator('.cv-year')).toHaveText(years.map(String));
   await expect(review).toHaveAttribute('open', '');
+  await expect(review.locator('.cv-quality')).toHaveCount(5);
+  await expect(review.locator('.cv-quality').first()).toContainText('Dolby TrueHD Atmos 7.1 · + E-AC-3 5.1');
   await geometry(page, 'review order');
+  if (process.env.QUALITY_SHOTS) {
+    await page.screenshot({path: path.join(process.env.QUALITY_SHOTS, 'review-' + width + '.png')});
+  }
   assert.deepEqual(data.writes, []);
   await l('.cv-editor[open] [type=submit]').click();
   await aligned(page, 'queue');
@@ -489,7 +499,8 @@ async function scenario(browser, width, nav) {
     await expect(l('#cl-back')).toBeFocused();
     await expect(l('#cl-review li')).toHaveCount(1);
     await expect(l('#cl-review li')).toBeVisible();
-    await expect(l('#cl-review li')).toHaveText(filename);
+    await expect(l('#cl-review li')).toContainText(filename);
+    await expect(l('#cl-review li .cv-quality')).toContainText('32 →');
     await onScreen(l('#cl-output'));
     await geometry(page, 'library settings');
     await click('#cl-back');
@@ -551,13 +562,17 @@ async function scenario(browser, width, nav) {
     await dialog.locator('.conversion-file').waitFor();
     await geometry(page, 'single');
     await dialog.locator('.conversion-advanced summary').click();
-    await dialog.locator('[data-option=audio]').selectOption('languages');
-    await dialog.locator('[data-option=audio_languages]').fill('invalid language');
+    await expect(dialog.locator('[data-option=audio]')).toHaveCount(0);
+    await expect(dialog.locator('.cv-quality')).toContainText('E-AC-3 5.1');
+    await dialog.locator('[data-option=preset]').selectOption('P4');
+    await expect(dialog.locator('.conversion-options p').first()).toContainText('P4');
+    await dialog.locator('[data-option=subtitles]').selectOption('languages');
+    await dialog.locator('[data-option=subtitle_languages]').fill('invalid language');
     await dialog.locator('.conversion-advanced summary').click();
     await dialog.locator('.cv-actions button').first().click();
-    await expect(dialog.locator('[data-option=audio_languages]')).toBeVisible();
-    await expect(dialog.locator('[data-option=audio_languages]')).toBeFocused();
-    await onScreen(dialog.locator('[data-option=audio_languages]'));
+    await expect(dialog.locator('[data-option=subtitle_languages]')).toBeVisible();
+    await expect(dialog.locator('[data-option=subtitle_languages]')).toBeFocused();
+    await onScreen(dialog.locator('[data-option=subtitle_languages]'));
     await escape();
     assert.deepEqual(data.writes, []);
     await l('#cv-tab-find').focus();

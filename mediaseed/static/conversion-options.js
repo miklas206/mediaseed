@@ -118,22 +118,19 @@
       ['P5', 'Balanced · P5'],
       ['P4', 'Faster · P4'],
     ]);
+    const presetHelp = element('p', undefined, 'muted');
+    function explain() {
+      presetHelp.textContent = t({
+        P7: 'P7 takes the most time and aims to preserve fine detail.',
+        P5: 'P5 balances speed and detail. Fine textures may look softer than with P7.',
+        P4: 'P4 prioritises speed. Fast movement and grain can lose more detail.',
+      }[controls.preset.value]) + ' ' + t('The preset does not change the video target. Resolution and frame rate stay the same.');
+    }
+    explain();
+    controls.preset.addEventListener('change', explain);
+    set.append(presetHelp);
     check('dolby_vision', 'Keep Dolby Vision (profile 7 becomes 8.1)');
-    set.append(
-      element(
-        'p',
-        t(
-          'Faster presets can reduce quality at the same bitrate. Resolution and frame rate are preserved. HDR is never converted to SDR.',
-        ),
-        'muted',
-      ),
-    );
-    select('audio', 'Audio tracks', [
-      ['all', 'Keep all audio tracks'],
-      ['languages', 'Selected languages only'],
-      ['none', 'No audio'],
-    ]);
-    languages('audio_languages', 'Audio languages, e.g. dan, eng');
+    set.append(element('p', t('If needed, we add a lossy E-AC-3 5.1 backup at 768 kbit/s in the main language. No new Atmos or stereo upmix.'), 'muted'));
     select('subtitles', 'Embedded subtitles', [
       ['all', 'Keep all subtitles'],
       ['languages', 'Selected languages only'],
@@ -154,7 +151,6 @@
     );
     function sync() {
       for (const [mode, key] of [
-        ['audio', 'audio_languages'],
         ['subtitles', 'subtitle_languages'],
       ]) {
         controls[key].disabled = controls[mode].value !== 'languages';
@@ -162,20 +158,13 @@
       }
       controls.external_subtitles.disabled = controls.subtitles.value === 'none';
     }
-    controls.audio.onchange = sync;
     controls.subtitles.onchange = sync;
     sync();
     const details = element('details', undefined, 'conversion-advanced');
     const recap = element('p', undefined, 'cv-recap muted');
     function describe() {
       recap.textContent =
-        t(
-          controls.audio.value === 'none'
-            ? 'No audio included.'
-            : controls.audio.value === 'all'
-              ? 'All original audio, including Atmos, is kept.'
-              : 'Only selected audio languages are kept. Check the language of your Atmos track.',
-        ) +
+        t('All original audio, including Atmos, is kept.') +
         ' ' +
         t(
           controls.dolby_vision.checked
@@ -196,8 +185,7 @@
     parent.append(details, recap);
     return {
       valid: () => Object.values(controls).every((input) => input.reportValidity()),
-      value: () =>
-        Object.fromEntries(
+      value: () => ({ audio: 'all', ...Object.fromEntries(
           Object.entries(controls).map(([key, input]) => [
             key,
             input.type === 'checkbox'
@@ -208,8 +196,29 @@
                   : input.value.split(',').map((v) => v.trim())
                 : input.value,
           ]),
-        ),
+        ) }),
     };
+  }
+  function mbps(bps) {
+    return bps ? (bps / 1e6).toLocaleString(MediaAppI18n.locale(), {maximumFractionDigits: 2}) : '–';
+  }
+  function qualityLine(info, target) {
+    if (!info?.sizes) return t('Original bitrate unavailable');
+    const parts = [
+      info.videoBps
+        ? t('Video {from} → target {to} Mbit/s', {from: mbps(info.videoBps), to: target})
+        : t('Original bitrate unavailable'),
+      t('About {size}', {size: bytes(info.sizes[target])}),
+      info.mainAudio,
+      info.extraBps ? '+ E-AC-3 5.1 · 768 kbit/s' : info.extraBps === 0 ? t('No backup needed') : '',
+    ];
+    if (info.videoBps && target * 1e6 >= info.videoBps)
+      parts.push(t('A higher target cannot restore detail.'));
+    return parts.filter(Boolean).join(' · ');
+  }
+  function targetNote(rate, pc = false) {
+    return t(pc ? 'H.265 target {rate} Mbit/s.' : 'H.265 target {rate} Mbit/s, limit {limit} Mbit/s.', {rate, limit: rate * 1.5})
+      + ' ' + t('The actual bitrate varies. Lower targets save more space and can reduce detail. Audio adds to the total.');
   }
   function summary(options) {
     const value = { ...defaults, dolby_vision: true, ...options };
@@ -225,7 +234,7 @@
     ].join(' · ');
   }
   window.MediaSeedConversionOptions = {
-    mount,
+    mount, qualityLine, targetNote, mbps,
     summary,
     button,
     setText,
