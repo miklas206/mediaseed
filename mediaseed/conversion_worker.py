@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 from fractions import Fraction
+from mediaseed.conversion_progress import FrameRate
 from mediaseed.conversion_advice import analyze_inventory
 from pathlib import Path
 
@@ -98,8 +99,8 @@ def process(queue, job, roots):
         reader=select_decoder(video(before))
         worker_label='Server · NVIDIA · '+('GPU-afkodning' if reader=='avhw' else 'CPU-afkodning')
         status('encoding', 100*index/len(job['files']))
-        file_started=time.time()
-        last_count, changed = None, file_started
+        rate = FrameRate()
+        last_count, changed = None, time.time()
         log_path = work/'encoder.log'
         # A previous film (or a failed attempt) may already have written frame counters.
         log_start = log_path.stat().st_size if log_path.exists() else 0
@@ -117,10 +118,12 @@ def process(queue, job, roots):
                         tail=stream.read()
                         frames=re.findall(rb'\b(\d+)(?:/\d+)? frames:',tail)
                     if frames:
-                        count=int(frames[-1]);elapsed=max(1,time.time()-file_started)
+                        count=int(frames[-1])
+                        fps = rate.sample(time.monotonic(), count)
                         if last_count != count:
                             last_count, changed = count, time.time()
-                        metrics={'stage':'video','lastActivity':changed,'stagePercent':min(99.9,100*count/expected),'fps':round(count/elapsed,1),'etaSeconds':round(max(0,expected-count)/(count/elapsed)) if count else None}
+                        metrics={'stage':'video','lastActivity':changed,'stagePercent':min(99.9,100*count/expected),'fps':round(fps,1) if fps else None,
+                                 'etaSeconds':round(max(0,expected-count)/fps) if fps else None}
                         status('encoding',100*(index+.9*min(1,count/expected))/len(job['files']))
                     time.sleep(1)
             finally: terminate(child)

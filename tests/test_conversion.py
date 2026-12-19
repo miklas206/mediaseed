@@ -680,3 +680,17 @@ def test_stage_read_rate_requires_continuous_progress_and_resets(tmp_path):
     meter.stage = 'metadata'
     for i in range(8):
         assert meter.read_rate(60 + i * 3, i * 50, 900) is None
+
+
+def test_video_estimate_excludes_encoder_setup_and_resets_after_stall():
+    from mediaseed.conversion_progress import FrameRate
+    rate = FrameRate()
+    for i in range(12):
+        assert rate.sample(90 + i, 50 + 35 * i) is None
+    assert rate.sample(102, 470) == 35
+    assert rate.sample(103, 470) is None
+    assert rate.sample(150, 490) is None
+    assert rate.sample(156, 610) is None
+    assert rate.sample(162, 730) == 20
+    assert rate.sample(163, 2) is None
+    assert FrameRate().sample(164, 170) is None

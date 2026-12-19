@@ -1,5 +1,9 @@
 # MediaSeed
 
+## 0.1.83 · Fremdrift ud for hver film
+
+I **Konvertering → Kø** står serverens aktuelle trin, procent, hastighed og eventuelle resttid direkte ud for den aktive film. Tidligere film markeres som verificeret, når serveren går videre. Efterfølgende film står som afventende. **Samlet** måler hele opgaven. En film kan have flere trin med hver sin procent. Videohastigheden beregnes ud fra de seneste 30 sekunders målinger efter mindst 12 sekunders fremdrift. Visningen følger det eksisterende loft på 30 titler i filmoversigten. For en senere film vises dens aktive trin under hovedtitlen.
+
 ## 0.1.82 · Tid og fremdrift pr. trin
 
 Under **Konvertering → Kø** viser den øverste bjælke den samlede fremdrift og antallet af godkendte film. Den nederste viser det aktuelle trin. Når serveren kan måle en stabil læsning, vises hastighed og anslået resttid for trinnet efter mindst 12 sekunder. Pauser, spring og manglende målinger nulstiller estimatet. Den samlede procent er vægtet efter arbejdstrin og er ikke en tidsprognose.

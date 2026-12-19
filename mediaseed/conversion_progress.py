@@ -63,3 +63,23 @@ class FileProgress:
             self.last = position
         rate = self.read_rate(now, position, source.st_size)
         self.report(self.stage, position, source.st_size, self.changed, rate)
+
+
+class FrameRate:
+    """A rolling video rate excluding setup, stalls and previous films."""
+
+    def __init__(self):
+        self.samples = []
+
+    def sample(self, now, frame):
+        if self.samples:
+            at, previous = self.samples[-1]
+            if frame < previous or not 0 < now - at <= 6:
+                self.samples.clear()
+            elif frame == previous:
+                return None
+        self.samples.append((now, frame))
+        self.samples = [s for s in self.samples if now - s[0] <= 30]
+        start, first = self.samples[0]
+        if now - start >= 12 and first < frame:
+            return (frame - first) / (now - start)

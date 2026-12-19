@@ -959,3 +959,43 @@ label.conversion-pick {cursor:pointer}
 .media-conversion-dialog .cv-quality:empty {display:none}
 .media-conversion-dialog .cv-review li:has(> .cv-quality) {display:block}
 .media-conversion-dialog .cv-review li > .cv-quality {margin:.3rem 0 .7rem;color:var(--muted)}
+
+/* Keep the changing meter with its film, even with location details collapsed. */
+#conversions .cv-job-order.cv-film-list {
+  grid-column:1/-1;
+  list-style:none;
+  padding:0;
+  margin:4px 0;
+  font-variant-numeric:tabular-nums;
+  line-height:1.35;
+}
+#conversions .cv-film-list li {
+  display:grid;
+  grid-template-columns:1.5em minmax(0,1fr) auto;
+  align-items:center;
+  gap:4px 8px;
+  padding:10px 8px;
+  border-top:1px solid var(--line);
+}
+#conversions .cv-film-index {text-align:center;color:var(--muted)}
+#conversions .cv-film-title {overflow-wrap:anywhere;font-weight:600;color:var(--text)}
+#conversions .cv-film-list li > .cv-order-state {font-size:.82rem;color:var(--muted);margin:0}
+#conversions .cv-film-list .cv-verified > .cv-order-state {color:var(--cv-positive)}
+#conversions .cv-film-list [aria-current] {
+  border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));
+  background:color-mix(in srgb,var(--accent) 7%,transparent);
+  border-radius:12px;
+  padding-block:12px;
+  font-weight:400;
+  color:var(--text);
+  row-gap:7px;
+}
+#conversions .cv-film-list [aria-current] + li {border-top:0}
+#conversions .cv-film-list [aria-current] .cv-film-title {grid-column:2/-1}
+#conversions .cv-film-list .cv-phase {grid-column:1/-1;color:var(--accent);margin:0 0 3px}
+#conversions .cv-film-list .cv-phase .cv-order-state {font-size:.9rem;margin:0}
+#conversions .cv-film-list .cv-stale {grid-column:1/-1;margin:0}
+@media (max-width:560px) {
+  #conversions .cv-film-list li {grid-template-columns:1.25em minmax(0,1fr);padding-inline:10px}
+  #conversions .cv-film-list li > .cv-order-state {grid-column:2}
+}

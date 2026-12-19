@@ -600,6 +600,32 @@ async function scenario(browser, width, nav) {
     await expect(note).toContainText(language === 'da' ? 'ikke klar' : 'unavailable');
     data.ready = true;
     await refresh();
+    if (await summary.evaluate(el => el.parentElement.open)) await summary.click();
+    Object.assign(data.jobs[0], {status:'encoding',stage:'video',fileNumber:3,progress:44.6,
+      stagePercent:25.9,stageBytes:null,stageTotal:null,stageRate:null,etaSeconds:4150,
+      fps:37.5,updated:9998,lastActivity:9998,film:{displayTitle:'Planets',releaseYear:2011}});
+    await refresh();
+    const films = active.locator('.cv-film-list');
+    const current = films.locator('[aria-current=step]');
+    await expect(films).toBeVisible();
+    await expect(films.locator('li')).toHaveCount(5);
+    await expect(films.locator('.cv-verified')).toHaveCount(2);
+    await expect(films.locator('li').last()).toContainText(language === 'da' ? 'Afventer' : 'Waiting');
+    await expect(current).toContainText('Planets');
+    await expect(current.locator('.cv-phase strong')).toHaveText(language === 'da' ? '25,9 %' : '25.9 %');
+    await expect(current.locator('.cv-speed')).toContainText('fps');
+    await expect(active.locator('.cv-percent')).toHaveText(language === 'da' ? '44,6 %' : '44.6 %');
+    assert(await summary.evaluate(el => !el.parentElement.open));
+    await geometry(page, 'individual film progress');
+    if (process.env.NFO_SHOTS && engine === 'chromium') {
+      await active.evaluate(el => window.scrollBy(0,el.getBoundingClientRect().top - 126));
+      await page.screenshot({path:path.join(process.env.NFO_SHOTS, 'films-' + width + '.png')});
+    }
+    await current.evaluate(el => window.activeFilm = el);
+    data.jobs[0].stagePercent = 27.1;
+    await refresh();
+    await expect(current.locator('progress')).toHaveJSProperty('value',27.1);
+    assert(await current.evaluate(el => el === window.activeFilm));
     await click('#conversion-active .cv-cancel');
     await geometry(page, 'cancel');
     await escape();

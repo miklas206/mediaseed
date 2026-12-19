@@ -543,7 +543,7 @@
   };
   function progress(card, job) {
     const value = Math.min(100, Math.max(0, Number(job.progress) || 0));
-    const track = card.querySelector('progress');
+    const track = card.querySelector('.cv-meter progress');
     if (track.value !== value) track.value = value;
     card.querySelector('.cv-fill').style.transform = 'scaleX(' + value / 100 + ')';
     setText(card.querySelector('.cv-percent'), (Math.floor(value * 10) / 10).toLocaleString(locale()) + ' %');
@@ -583,15 +583,16 @@
     setText(stage.querySelector('strong'), fraction == null ? '' : percent.toLocaleString(locale()) + ' %');
     const bar = stage.querySelector('progress');
     bar.hidden = fraction == null;
-    bar.setAttribute('aria-label', t(label));
+    const title = stage.closest('li')?.querySelector('.cv-film-title')?.textContent;
+    bar.setAttribute('aria-label', title ? title + ' · ' + t(label) : t(label));
     bar.value = percent;
     setText(card.querySelector('.cv-speed'), [
       reading ? t('Read {position} of {size}', {position: amount(job.stageBytes), size: amount(job.stageTotal)}) : '',
       rate ? amount(rate) + '/s' : '',
       rate ? t('About {time} left in this step', {time: duration((job.stageTotal - job.stageBytes) / rate)}) : '',
-      encoding ? job.worker : '',
-      encoding && job.fps ? job.fps + ' fps' : '',
-      encoding && job.etaSeconds > 0 ? t('About {time} left for this video', { time: duration(job.etaSeconds) }) : '',
+      encoding && !title ? job.worker : '',
+      encoding && job.fps ? job.fps.toLocaleString(locale()) + ' fps' : '',
+      encoding && job.etaSeconds > 0 ? t('About {time} left in this step', { time: duration(job.etaSeconds) }) : '',
     ].filter(Boolean).join(' · '));
     setText(card.querySelector('.cv-file'), job.film?.displayTitle && job.kind !== 'mux' ? '' : job.currentFile || '');
     const note = card.querySelector('.cv-stale');
@@ -729,26 +730,40 @@
           }) + (stats.backupAdded ? ' · + E-AC-3 5.1' : ''), 'muted'));
       }
     }
-    if (named) {
-      location(t('Source name'), job.name);
-      if (job.filmOrder?.length > 1) {
-        const order = element('ol', undefined, 'cv-job-order');
-        order.setAttribute('aria-label', t('Video order'));
-        job.filmOrder.forEach((film, i) => {
-          const item = element('li', MediaSeedFilms.name(film, ''));
-          if (activePhases.includes(job.status) && job.fileNumber) {
-            const current = i + 1 === job.fileNumber;
-            if (current) item.setAttribute('aria-current', 'step');
-            item.append(element('span', current ? t('In progress') :
-              i + 1 < job.fileNumber ? t('Verified') : t('Waiting'), 'cv-order-state'));
+    if (named) location(t('Source name'), job.name);
+    if (!mux && job.filmOrder?.length > 1) {
+      const order = element('ol', undefined, 'cv-job-order');
+      order.setAttribute('aria-label', t('Video order'));
+      const running = activePhases.includes(job.status) && !job.pcPhase &&
+        job.fileNumber > 0 && job.fileNumber <= job.filmOrder.length;
+      if (running) order.classList.add('cv-film-list');
+      job.filmOrder.forEach((film, i) => {
+        const name = MediaSeedFilms.name(film, t('Video {number} of {count}', {number:i+1, count:job.fileCount}));
+        const item = element('li');
+        if (running) {
+          const current = i + 1 === job.fileNumber;
+          const verified = i + 1 < job.fileNumber;
+          const index = element('span', String(i + 1), 'cv-film-index');
+          index.setAttribute('aria-hidden', 'true');
+          item.append(index, element('span', name, 'cv-film-title'));
+          if (current) {
+            item.setAttribute('aria-current', 'step');
+            const phase = card.querySelector('.cv-phase');
+            phase.querySelector('span').classList.add('cv-order-state');
+            item.append(phase, card.querySelector('.cv-speed'), card.querySelector('.cv-next'),
+              card.querySelector('.cv-stale'));
+          } else {
+            if (verified) item.classList.add('cv-verified');
+            item.append(element('span', verified ? '100 % · ' + t('Verified') : t('Waiting'), 'cv-order-state'));
           }
-          order.append(item);
-        });
-        if (job.fileCount > job.filmOrder.length) order.append(element('li', '…'));
-        details.append(order);
-      }
-      MediaSeedFilms.credit(details, job.film);
+        } else item.textContent = name;
+        order.append(item);
+      });
+      if (job.fileCount > job.filmOrder.length) order.append(element('li', '…'));
+      if (running) card.querySelector('.cv-updated').before(order);
+      else details.append(order);
     }
+    if (named) MediaSeedFilms.credit(details, job.film);
     location(t('Output folder'), job.outputFolder || job.destination);
     if (job.originalRemoval?.message)
       details.append(
