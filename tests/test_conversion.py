@@ -615,3 +615,49 @@ def test_source_nfo_download_requires_admin_and_survives_upgrade(tmp_path):
         route=next(r for r in app.routes if getattr(r,'path','').endswith('/source-nfo/{position}'))
         app.dependency_overrides[route.dependant.dependencies[0].call]=lambda:{'role':'viewer'}
         assert c.get(path).status_code==403
+
+
+def test_conversion_reports_output_and_keeps_only_current_metrics(setup):
+    manager, _, queue, *_ = setup
+    asyncio.run(manager.create(choice(release_tag='MDTECH')))
+    job = manager.records()[0]
+    entry = job['files'][0]
+    status = queue / (job['id'] + '.status.json')
+    def send(state, **values):
+        atomic(status, dict(id=job['id'], currentFile=entry['name'], state=state, **values))
+        asyncio.run(manager.tick())
+        return manager.public(manager.records()[0])
+    video = send('encoding', fps=38.4, etaSeconds=60, stage='video', stagePercent=98)
+    assert video['fileNumber'] == 1 and video['releaseTag'] == 'MDTECH'
+    assert video['outputFile'].endswith('-MDTECH.mkv')
+    assert Path(video['outputFolder']) / video['outputFile'] == Path(job['destination']) / entry['output']
+    assert video['fps'] == 38.4 and video['etaSeconds'] == 60
+    audio = send('verifying', stage='merge', stageBytes=12, stageTotal=30, lastActivity=42)
+    assert audio['stage'] == 'merge' and audio['stageTotal'] == 30
+    assert audio['stageBytes'] == 12 and audio['lastActivity'] == 42
+    assert audio['fps'] is audio['etaSeconds'] is audio['stagePercent'] is None
+    legacy = send('verifying', fps=38.4, etaSeconds=60)
+    assert all(legacy[k] is None for k in ('stage','stageBytes','stageTotal','lastActivity','fps','etaSeconds'))
+
+
+def test_file_progress_follows_input_only_and_handles_missing_process(tmp_path):
+    import os
+    from types import SimpleNamespace
+    from mediaseed.conversion_progress import FileProgress
+    if not Path('/proc/self/fdinfo').is_dir():
+        pytest.skip('Linux file counters required')
+    source = tmp_path / 'input'
+    source.write_bytes(b'12345678')
+    reports = []
+    meter = FileProgress(source, lambda *args: reports.append(args), 'checkSource')
+    with source.open('rb', buffering=0) as stream:
+        for pos in (2, 4, 4):
+            stream.seek(pos)
+            meter.next_sample = 0
+            meter.sample(SimpleNamespace(pid=os.getpid()))
+            meter.sample(SimpleNamespace(pid=os.getpid()))
+    assert [r[:3] for r in reports] == [('checkSource', n, 8) for n in (2, 4, 4)]
+    assert reports[-1][-1] == reports[-2][-1]
+    meter.next_sample = 0
+    meter.sample(SimpleNamespace(pid=-1))
+    assert len(reports) == 3

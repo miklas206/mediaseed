@@ -75,6 +75,27 @@
 
   // Keep the search field ready on a phone. Narrow layouts disclose tools in place.
   const small = matchMedia('(max-width: 760px)');
+  const quick = element('div', undefined, 'seed-quick-sort');
+  const order = document.querySelector('#sort'), direction = document.querySelector('#sort-direction');
+  const orderField = order.closest('label');
+  orderField.classList.add('torrent-filter-field');
+  const reverse = command('', () => {
+    direction.value = direction.value === 'asc' ? 'desc' : 'asc';
+    direction.dispatchEvent(new Event('input'));
+    syncFilters();
+  });
+  reverse.id = 'reverse-downloads';
+  function mobileSort() {
+    if (small.matches) {
+      quick.append(orderField, reverse);
+      heading.append(quick);
+    } else {
+      toolbar.append(orderField);
+      quick.remove();
+    }
+  }
+  mobileSort();
+  small.addEventListener('change',mobileSort);
   const toggle = command(t('Filters'), () => showFilters(!expanded));
   toggle.id = 'show-torrent-filters';
   toggle.type = 'button';
@@ -93,7 +114,15 @@
   }
   function syncFilters() {
     const search = document.getElementById('search');
-    const placeholder = small.matches ? t('Search') + '…' : t('Search torrents…');
+    const placeholder = t('Search torrents…');
+    if (small.matches) {
+      const ascending = direction.value === 'asc';
+      const text = (ascending ? '↑ ' : '↓ ') + t(ascending ? 'Ascending' : 'Descending');
+      const arrow = ascending ? '↑' : '↓';
+      if (reverse.textContent !== arrow) reverse.textContent = arrow;
+      reverse.title = text;
+      reverse.setAttribute('aria-label', text + ' · ' + t(ascending ? 'Sort descending' : 'Sort ascending'));
+    }
     if (search.placeholder !== placeholder) search.placeholder = placeholder;
     const active = ['filter','source-filter','tracker-filter'].filter(id => {
       const field = document.getElementById(id);

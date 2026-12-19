@@ -24,6 +24,15 @@
     return { top: scrollY, focus: fields.includes(active?.id) ? active.id : null,
       row: items.indexOf(row), button: row ? [...row.querySelectorAll(actions)].indexOf(active) : -1 };
   }
+  // Keep the search identity only in memory. An account login never replays a query.
+  function searchAnchor() {
+    for (const node of get('public-search-results')?.children || []) {
+      const rect = node.getBoundingClientRect();
+      if (rect.bottom <= 70 || rect.top >= innerHeight) continue;
+      const list = node.querySelector('.result-file-list');
+      return {key:node.resultKey, y:rect.top, scroll:list?.scrollTop};
+    }
+  }
   function restore(pos, id) {
     if (!pos) return;
     requestAnimationFrame(() => {
@@ -41,7 +50,16 @@
       const selected = target || tab(id);
       const focus = selected?.closest('#app-more-panel[hidden]') ? document.querySelector('.app-navigation-toggle') : selected;
       focus?.focus({preventScroll:true});
-      scrollTo({top:Math.max(0,Number(pos.top)||0), behavior:'instant'});
+      let top = Number(pos.top) || 0;
+      if (id === 'torrent-search' && pos.anchor) {
+        const row = [...get('public-search-results').children].find(n => n.resultKey === pos.anchor.key);
+        if (row) {
+          top = scrollY + row.getBoundingClientRect().top - pos.anchor.y;
+          const list = row.querySelector('.result-file-list');
+          if (list && pos.anchor.scroll != null) list.scrollTop = pos.anchor.scroll;
+        }
+      }
+      scrollTo({top:Math.max(0,top), behavior:'instant'});
     });
   }
   document.addEventListener('click', event => {
@@ -50,7 +68,8 @@
     const previous = positions.get(lastView);
     // Pointer focus has already moved to the tab when the click fires.
     const here = position();
-    positions.set(lastView, previous ? {...previous, top:here.top} : here);
+    if (lastView === 'torrent-search') here.anchor = searchAnchor();
+    positions.set(lastView, previous && lastView === 'downloads' ? {...previous, top:here.top} : here);
     lastView = next;
     restore(positions.get(next) || {top:0}, next);
   }, true);

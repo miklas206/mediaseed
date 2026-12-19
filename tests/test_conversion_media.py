@@ -74,6 +74,37 @@ def test_all_originals_survive_legacy_filters_and_keep_flags(monkeypatch,mode):
     result['streams'].pop(1)
     with pytest.raises(ValueError,match='audio'):validate(original,result,options)
     observed=[]
-    monkeypatch.setattr('mediaseed.conversion_media.subprocess.run',lambda args,**kwargs:observed.append(args) or type('Result',(),{'returncode':0})())
+    from unittest.mock import MagicMock
+    process = MagicMock()
+    process.__enter__.return_value = process
+    process.poll.side_effect = [None, 0, 0]
+    process.returncode = 0
+    monkeypatch.setattr('mediaseed.conversion_media.subprocess.Popen',lambda args,**kwargs:observed.append(args) or process)
+    samples = []
+    monkeypatch.setattr('mediaseed.conversion_media.FileProgress.sample',lambda meter,child:samples.append((meter.stage,child)))
     restore_flags(original,'out',options)
+    assert samples == [('metadata', process)]
     assert 'track:a1' in observed[0] and 'track:a2' in observed[0] and 'flag-forced=1' in observed[0]
+
+
+@pytest.mark.parametrize('positions,expired', [([1, 2, 3], False), ([1, 1, 1], True)])
+def test_statistics_allows_slow_reads_but_stops_stalled_process(monkeypatch, positions, expired):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from mediaseed import conversion_media as module
+
+    process = MagicMock()
+    process.__enter__.return_value = process
+    process.returncode = 0
+    process.poll.side_effect = [None, None, None, None if expired else 0, 0]
+    elapsed = iter([0, 10, 1000, 2000])
+    monkeypatch.setattr(module, 'time', SimpleNamespace(monotonic=lambda: next(elapsed)))
+    monkeypatch.setattr(module.subprocess, 'Popen', lambda *args, **kwargs: process)
+    monkeypatch.setattr(module.FileProgress, 'sample', lambda meter, child: setattr(meter, 'last', positions.pop(0)))
+    if expired:
+        with pytest.raises(module.subprocess.TimeoutExpired):
+            module.restore_flags(media(), 'out')
+        process.kill.assert_called_once()
+    else:
+        module.restore_flags(media(), 'out')
+        process.kill.assert_not_called()

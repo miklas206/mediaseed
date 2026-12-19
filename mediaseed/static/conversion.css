@@ -439,7 +439,23 @@ label.conversion-pick {cursor:pointer}
   background:var(--accent);
   transition:transform .55s var(--cv-ease);
 }
-#conversions .cv-speed {font-size:.88rem}
+#conversions .cv-speed, #conversions .cv-meter {font-size:.88rem}
+#conversions .cv-phase {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px 12px;
+  margin:12px 0 6px;
+  font-size:.94rem;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+}
+#conversions .cv-phase progress {grid-column:1/-1;width:100%;height:6px;accent-color:var(--good,var(--accent))}
+#conversions .cv-speed:empty {display:none}
+#conversions .cv-location {display:grid;gap:4px;margin-block:12px;overflow-wrap:anywhere}
+#conversions .cv-location strong {font-size:.82rem;color:var(--muted)}
+#conversions .cv-job-order [aria-current] {font-weight:700;color:var(--accent)}
+#conversions .cv-meta {overflow-wrap:anywhere}
 #conversions .cv-stale {color:var(--warning,var(--text))}
 #conversions .cv-file:empty {display:none}
 

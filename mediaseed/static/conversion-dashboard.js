@@ -532,28 +532,54 @@
       status.textContent = t(error.message);
     }
   }
+  const stageLabels = {
+    video: 'Encoding video',
+    backup: 'Creating E-AC-3 5.1',
+    merge: 'Combining video and audio',
+    metadata: 'Checking tracks and chapters',
+    checkSource: 'Checking the original audio',
+    checkDonor: 'Checking the added audio',
+    checkCopy: 'Checking the copied audio',
+  };
   function progress(card, job) {
     const value = Math.min(100, Math.max(0, Number(job.progress) || 0));
     const track = card.querySelector('progress');
     if (track.value !== value) track.value = value;
     card.querySelector('.cv-fill').style.transform = 'scaleX(' + value / 100 + ')';
-    setText(card.querySelector('.cv-percent'), Math.round(value) + ' %');
-    setText(
-      card.querySelector('.cv-speed'),
-      [
-        job.worker || 'Server · NVIDIA',
-        job.fps ? job.fps + ' fps' : '',
-        job.etaSeconds != null
-          ? t('About {time} left for this video', { time: duration(job.etaSeconds) })
-          : '',
-      ]
-        .filter(Boolean)
-        .join(' · '),
-    );
+    setText(card.querySelector('.cv-percent'), (Math.floor(value * 10) / 10).toLocaleString(locale()) + ' %');
+    const now = latestJobs.serverTime || Date.now() / 1000;
+    const stale = job.updated && now - job.updated > 30;
+    const quiet = job.lastActivity && now - job.lastActivity > 60;
+    const offline = !job.pcPhase && job.kind !== 'mux' && latestJobs.ready === false;
+    const encoding = job.status === 'encoding' && !stale && !quiet && !offline;
+    const reading = job.stageTotal > 0 && job.stageBytes != null;
+    const fraction = reading ? (100 * job.stageBytes) / job.stageTotal : job.stagePercent;
+    const stage = card.querySelector('.cv-phase');
+    const label = job.kind === 'mux' && job.stage === 'checkSource' ? 'Checking the original file'
+      : job.kind === 'mux' && job.stage === 'checkCopy' ? 'Checking the combined file'
+      : stageLabels[job.stage] || phases[job.status];
+    setText(stage.querySelector('span'), t(label));
+    const percent = Math.max(0, Math.min(99, Math.floor(fraction || 0)));
+    setText(stage.querySelector('strong'), fraction == null ? '' : percent + ' %');
+    const bar = stage.querySelector('progress');
+    bar.hidden = fraction == null;
+    bar.setAttribute('aria-label', t(label));
+    bar.value = percent;
+    setText(card.querySelector('.cv-speed'), [
+      reading ? t('Read {position} of {size}', {position: bytes(job.stageBytes), size: bytes(job.stageTotal)}) : '',
+      encoding ? job.worker : '',
+      encoding && job.fps ? job.fps + ' fps' : '',
+      encoding && job.etaSeconds > 0 ? t('About {time} left for this video', { time: duration(job.etaSeconds) }) : '',
+    ].filter(Boolean).join(' · '));
     setText(card.querySelector('.cv-file'), job.film?.displayTitle && job.kind !== 'mux' ? '' : job.currentFile || '');
-    card.querySelector('.cv-stale').hidden = !(job.updated && Date.now() / 1000 - job.updated > 30);
+    const note = card.querySelector('.cv-stale');
+    note.hidden = !(offline || quiet || stale);
+    setText(note, offline ? t('Conversion worker unavailable')
+      : quiet ? t('No measured progress for {time}', {time: duration(now - job.lastActivity)})
+      : t('Server responding. Waiting for the next job update.'));
   }
-  function jobSignature({ updated, progress, fps, speed, etaSeconds, currentFile, worker, ...stable }) {
+  function jobSignature({ updated, progress, fps, speed, etaSeconds, currentFile, worker,
+    stage, stageBytes, stageTotal, stagePercent, lastActivity, ...stable }) {
     return stable;
   }
   function jobCard(job) {
@@ -583,9 +609,12 @@
     const metadata = element(
       'p',
       [
-        job.cancelling ? t('Cancelling…') : t(phases[job.status] || job.status),
+        job.cancelling ? t('Cancelling…') : activePhases.includes(job.status) ? '' : t(phases[job.status] || job.status),
         mux ? t('Mux without re-encoding') : job.bitrate + ' Mbit/s',
-        mux || job.fileCount === 1 ? t('1 video') : t('{count} videos', { count: job.fileCount }),
+        job.fileNumber && job.fileCount > 1 && activePhases.includes(job.status)
+          ? t('Video {number} of {count}', {number: job.fileNumber, count: job.fileCount})
+          : mux || job.fileCount === 1 ? t('1 video') : t('{count} videos', { count: job.fileCount }),
+        !mux && job.releaseTag ? t('Tag · {tag}', {tag: job.releaseTag}) : '',
         job.queuePosition ? t('Place {count} in queue', { count: job.queuePosition }) : '',
       ]
         .filter(Boolean)
@@ -603,18 +632,31 @@
       const visual = element('div', undefined, 'cv-track');
       visual.setAttribute('aria-hidden', 'true');
       visual.append(element('span', undefined, 'cv-fill'));
-      meter.append(visual, track, element('strong', undefined, 'cv-percent'));
+      meter.append(element('span', t('Overall'), 'muted'), visual, track, element('strong', undefined, 'cv-percent'));
+      const stage = element('div', undefined, 'cv-phase');
+      const stageBar = element('progress');
+      stageBar.max = 100;
+      stage.append(element('span'), element('strong'), stageBar);
       card.append(
         meter,
+        stage,
         element('p', undefined, 'cv-speed'),
         element('p', undefined, 'cv-file conversion-path muted'),
-        element('p', t('No recent update. Check your connection to the server.'), 'cv-stale muted'),
+        element('p', undefined, 'cv-stale muted'),
       );
     }
     if (job.pcPhase) window.MediaSeedPCs?.describe(card, job);
     const details = element('details', undefined, 'conversion-job-details');
     details.append(element('summary', t('Details and location')));
     if (finished) details.append(metadata);
+    const location = (label, text) => {
+      const row = element('p', undefined, 'conversion-path cv-location');
+      row.append(element('strong', label), element('span', text));
+      details.append(row);
+    };
+    if (job.outputFile && !mux) {
+      location(job.status === 'complete' ? t('Converted filename') : t('Planned filename'), job.outputFile);
+    }
     if (appRole === 'administrator' && job.status === 'complete' && job.sourceNfos?.length) {
       job.sourceNfos.forEach((name, index) => {
         const link = element('a', t('Download original NFO · {name}', { name }), 'conversion-path');
@@ -661,17 +703,21 @@
       }
     }
     if (named) {
-      details.append(element('p', job.name, 'conversion-path muted'));
+      location(t('Source name'), job.name);
       if (job.filmOrder?.length > 1) {
         const order = element('ol', undefined, 'cv-job-order');
         order.setAttribute('aria-label', t('Video order'));
-        for (const film of job.filmOrder) order.append(element('li', MediaSeedFilms.name(film, '')));
+        job.filmOrder.forEach((film, i) => {
+          const item = element('li', MediaSeedFilms.name(film, ''));
+          if (activePhases.includes(job.status) && job.fileNumber === i + 1) item.setAttribute('aria-current', 'step');
+          order.append(item);
+        });
         if (job.fileCount > job.filmOrder.length) order.append(element('li', '…'));
         details.append(order);
       }
       MediaSeedFilms.credit(details, job.film);
     }
-    details.append(element('p', job.destination, 'conversion-path muted'));
+    location(t('Output folder'), job.outputFolder || job.destination);
     if (job.originalRemoval?.message)
       details.append(
         element(

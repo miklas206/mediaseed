@@ -21,6 +21,7 @@ from mediaseed.conversion_options import ConversionOptions,options_dict,keep_com
 
 VIDEO = {'.mkv', '.mp4', '.m4v', '.avi', '.mov', '.ts', '.m2ts', '.webm'}
 TERMINAL = {'complete', 'cancelled'}
+STAGE_FIELDS = ('fps', 'speed', 'etaSeconds', 'stage', 'stageBytes', 'stageTotal', 'stagePercent', 'lastActivity')
 STABLE = {'uploading', 'stalledUP', 'forcedUP', 'stoppedUP', 'pausedUP', 'queuedUP'}
 
 
@@ -396,11 +397,19 @@ class Conversions:
     def public(self, job):
         files = job['files']
         current = job.get('currentFile') or (files[0].get('name') if files else '')
+        number = next((i for i, f in enumerate(files, 1) if f.get('name') == current), None)
+        output = Path(output_name(files[number - 1])) if number else None
+        metrics = {k:job.get(k) for k in STAGE_FIELDS}
+        if job['status'] != 'encoding':
+            metrics.update(fps=None, etaSeconds=None)
         source = job['hash'] if job.get('sourceVideoCount') == 1 else None
         film = self.film(current, source=source, enqueue=False) if current else {}
         return {k: job[k] for k in ('id', 'created', 'status', 'hash', 'name', 'bitrate', 'error', 'originalBytes')} | {
             'film': film, 'sourceNfos':job.get('sourceNfos',[]),
             'filmOrder': [identify(f.get('name')) for f in files[:30]] if len(files)>1 else [],
+            'fileNumber': number, 'releaseTag': job.get('releaseTag'),
+            'outputFile': output.name if output else None,
+            'outputFolder': str(Path(job['destination']) / output.parent) if output else job['destination'],
             'fileCount': len(job['files']), 'progress': job.get('progress', 0),
             'outputBytes': job.get('outputBytes'), 'potentialSavingBytes': max(0, job['originalBytes']-job.get('outputBytes', job['originalBytes'])),
             'destination': job['destination'], 'originalsRetained': job.get('originalRemoval',{}).get('status')!='removed',
@@ -412,7 +421,7 @@ class Conversions:
             'audioTracks': {str(f['index']):f['audioTracks'] for f in job['files'] if 'audioTracks' in f},
             'convertedRemoval':{k:v for k,v in job.get('convertedRemoval',{}).items() if k in {'status','message','requestedAt','removedAt'}},
             'originalRemoval':{k:v for k,v in job.get('originalRemoval',{}).items() if k in {'status','message','requestedAt','removedAt'}},'options':options_dict(job.get('options')),
-            **{k: job.get(k) for k in ('updated','started','fps','speed','etaSeconds','currentFile','worker')},
+            **metrics, **{k: job.get(k) for k in ('updated','started','currentFile','worker')},
             'kind':job.get('kind','conversion'),
             **{k:job[k] for k in ('pcPhase','pcOffline') if k in job},
             'donorName':job.get('proposal',{}).get('donor',{}).get('name'),
@@ -447,7 +456,9 @@ class Conversions:
                     state = status.get('state')
                     if state not in {'encoding', 'muxing', 'verifying', 'ready', 'error', 'cancelled'}: continue
                     job.update(progress=min(100, max(0, float(status.get('progress', 0)))), status=state)
-                    for key in ('updated','started','fps','speed','etaSeconds','currentFile','worker'):
+                    for key in STAGE_FIELDS:
+                        job.pop(key, None)
+                    for key in ('updated','started','currentFile','worker', *STAGE_FIELDS):
                         if key in status: job[key] = status[key]
                     if state == 'error':
                         job['error'] = {'mux':'Muxing eller kontrollen af lyd/billede fejlede. Begge originaler er bevaret. Analysér igen eller kontrollér mux-loggen.',
@@ -588,7 +599,7 @@ def install_conversions(app, authorized, database, qbit, storage, cleanup, queue
         jobs=manager.visible_records()
         queued=sorted((j for j in jobs if j['status']=='queued'),key=lambda j:(j['created'],j['id']))
         positions={j['id']:index+1 for index,j in enumerate(queued)}
-        return {**manager.readiness(), 'jobs': [{**manager.public(j), 'queuePosition':positions.get(j['id'])} for j in jobs]}
+        return {**manager.readiness(), 'serverTime':time.time(), 'jobs': [{**manager.public(j), 'queuePosition':positions.get(j['id'])} for j in jobs]}
 
     @app.get('/api/conversions/{identifier}/original')
     async def original_preview(identifier:str,session=dependency):

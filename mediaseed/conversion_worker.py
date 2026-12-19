@@ -64,15 +64,26 @@ def process(queue, job, roots):
         from mediaseed.moves import file_path
         options={**base_options}
         current_file=entry['name'];metrics={}
+        # These weights express workflow completion, not a prediction of time.
+        stages = {'backup': (90, 2), 'merge': (92, 3), 'metadata': (95, 0),
+                  'checkSource': (95, 2), 'checkCopy': (97, 2.9)}
+        def report(stage, position=None, size=None, changed=None):
+            nonlocal metrics
+            base, span = stages[stage]
+            metrics = {'stage':stage, 'stageBytes':position, 'stageTotal':size,
+                       'lastActivity':changed, 'fps':None, 'etaSeconds':None}
+            percent = base + span * (position / size if size else 0)
+            status('verifying', (100 * index + percent) / len(job['files']))
         original = file_path(source, entry['name'])
         if fingerprint(original) != entry['identity']: raise ValueError('Original changed')
         target = file_path(result, output_name(entry))
         target.parent.mkdir(parents=True, exist_ok=True)
         before = probe(original)
         def check_copy(path):
+            report('metadata')
             after = probe(path)
             validate(before, after, options=options, eac3=True)
-            measurements.append(verify_originals(original, path, before, after, work, STOP, cancellation))
+            measurements.append(verify_originals(original, path, before, after, work, STOP, cancellation, report))
             if fingerprint(original) != entry['identity']: raise ValueError('Original changed')
         if target.exists():
             status('verifying', 100*index/len(job['files']))
@@ -88,6 +99,7 @@ def process(queue, job, roots):
         worker_label='Server · NVIDIA · '+('GPU-afkodning' if reader=='avhw' else 'CPU-afkodning')
         status('encoding', 100*index/len(job['files']))
         file_started=time.time()
+        last_count, changed = None, file_started
         with (work/'encoder.log').open('a') as log:
             child = subprocess.Popen(command(original,partial,job['bitrate'],before,reader=reader,options=options), stdout=log, stderr=log, start_new_session=True)
             try:
@@ -103,16 +115,21 @@ def process(queue, job, roots):
                         frames=re.findall(rb'\b(\d+)(?:/\d+)? frames:',tail)
                     if frames:
                         count=int(frames[-1]);elapsed=max(1,time.time()-file_started)
-                        metrics={'fps':round(count/elapsed,1),'etaSeconds':round(max(0,expected-count)/(count/elapsed)) if count else None}
-                        status('encoding',100*(index+min(.99,count/expected))/len(job['files']))
+                        if last_count != count:
+                            last_count, changed = count, time.time()
+                        metrics={'stage':'video','lastActivity':changed,'stagePercent':min(99.9,100*count/expected),'fps':round(count/elapsed,1),'etaSeconds':round(max(0,expected-count)/(count/elapsed)) if count else None}
+                        status('encoding',100*(index+.9*min(1,count/expected))/len(job['files']))
                     time.sleep(1)
             finally: terminate(child)
             if cancelled(): break
             if child.returncode != 0: raise ValueError('Encoding failed')
+        metrics={}
         status('verifying', 100*(index+.9)/len(job['files']))
-        append_eac3(before,partial,options,cancelled,original)
+        append_eac3(before,partial,options,cancelled,original,report)
+        report('metadata')
         if cancelled():break
-        restore_flags(before, partial,options=options)
+        restore_flags(before, partial, options=options, report=report, cancelled=cancelled)
+        if cancelled(): break
         try: check_copy(partial)
         except Interrupted: break
         partial.rename(target)
@@ -120,6 +137,7 @@ def process(queue, job, roots):
         if cancellation.exists():
             shutil.rmtree(work);status('cancelled')
         return  # A shutdown preserves verified per-file output for recovery.
+    metrics={}
     companions = {}
     for entry in job.get('companions', []):
         original = file_path(source, entry['name'])

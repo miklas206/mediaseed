@@ -218,7 +218,8 @@ def install_search(app, authorized, database, qbit, vpn_status):
                 label = host or (source if re.fullmatch(r"[\w. -]{1,100}", source) else "qBittorrent")
                 rows.append({"index": index, "key": key, "name": name, "size": row.get("fileSize"),
                              "seeders": row.get("nbSeeders"), "leechers": row.get("nbLeechers"), "source": label,
-                             "canMeasure": row.get("publicPlugin") is True if ranked else None})
+                             "canMeasure": row.get("publicPlugin") is True if ranked else None,
+                             "needsLookup": not bool(row.get("topicMagnet"))})
                 displayed[index] = (name, site, row.get("fileSize"), key)
                 sources[index] = {"publicPlugin": row.get("publicPlugin") is True, "topicMagnet": row.get("topicMagnet")}
             # A merged results page may straddle two native pages. Keep only

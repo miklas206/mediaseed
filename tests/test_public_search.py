@@ -288,3 +288,74 @@ def test_private_worker_search_never_uses_user_job_or_custom_plugins(native):
         assert [p["plugins"] for url, _, p in calls if url.endswith("/start")] == ["enabled","MediaSeedPublic"]
         assert client.get("/api/search/" + token).status_code == 200
         assert not any("/torrents/" in url for url, *_ in calls)
+
+
+def test_clipped_result_uses_public_display_name_without_peer_or_queue_writes(native):
+    client, calls, state, job = ranked(native)
+    row = state['page']['results'][0]
+    row.pop('topicMagnet')
+    row['fileName'] = 'Sintel..'
+    assert client.get(job).json()['results'][0]['needsLookup']
+    state['resolved'] = dict(name=row['fileName'], siteUrl=row['siteUrl'], key=row['key'], publicPlugin=True,
+        magnet='magnet:?xt=urn:btih:'+'1'*40+'&dn=Sintel.2010.Full-MDTECH&tr=https%3A%2F%2Fexample.org%2Fsecret')
+    query = job+'/preview?index=101&key='+row['key']
+    for headers, status in (({'X-Role':'viewer'},403),({'X-Owner':'other'},404)):
+        assert client.post(query,headers=headers).status_code == status
+    assert client.post(query+'f').status_code == 409
+    assert client.post(query).json() == dict(index=101, key=row['key'], fullName='Sintel.2010.Full-MDTECH')
+    assert not any(c[0].endswith(('/probes','/add')) for c in calls)
+    state['batch'] = {'observations':[{'status':'unknown','reason':'timeout','checkedAt':time.time()}]}
+    result = client.post(job+'/measure',json={'indexes':[101]}).json()['observations'][0]
+    assert result['fullName'] == 'Sintel.2010.Full-MDTECH' and result['status']=='unknown'
+    assert len([c for c in calls if c[0].endswith('/resolveChecked')]) == 1
+    assert 'secret' not in str(result)
+
+
+def test_preview_rejects_private_and_untrusted_names(native):
+    client,calls,state,job = ranked(native)
+    row = state['page']['results'][0]
+    client.get(job)
+    source=b'd4:infod6:lengthi12e4:name3:one7:privatei1eee'
+    state['resolved'] = dict(name=row['fileName'],siteUrl=row['siteUrl'],key=row['key'],publicPlugin=True,
+                             base64=base64.b64encode(source).decode())
+    url=job+'/preview?index=101&key='+row['key']
+    assert client.post(url).status_code==409
+    del state['resolved']['base64']
+    state['resolved']['magnet']='magnet:?xt=urn:btih:'+'1'*40+'&dn=..%2Fprivate'
+    assert 'fullName' not in client.post(url).json()
+    assert not any(c[0].endswith(('/probes','/add')) for c in calls)
+
+
+def test_public_preview_takes_name_from_single_file_without_claiming_availability(native):
+    client, calls, state, job = ranked(native)
+    client.get(job)
+    state['batch']={'observations':[dict(status='unknown',reason='timeout',checkedAt=time.time(),
+        files=[dict(path='Sintel.2010.Movie.mkv',size=300)],fileCount=1)]}
+    result=client.post(job+'/measure',json={'indexes':[101]}).json()['observations'][0]
+    assert result['fullName']=='Sintel.2010.Movie.mkv' and result['status']=='unknown'
+    assert 'percent' not in result
+
+
+def test_slow_provider_defers_remaining_lookup_then_accepts_it_alone(native, monkeypatch):
+    from types import SimpleNamespace
+    from mediaseed import search_checks
+
+    client, calls, state, job = ranked(native)
+    for row in state['page']['results'][:2]:
+        row.pop('topicMagnet')
+    assert client.get(job).status_code == 200
+    elapsed = 0
+
+    async def slow_lookup(call, job, index, proof):
+        nonlocal elapsed
+        elapsed += 12
+        return dict(publicPlugin=True, magnet='magnet:?xt=urn:btih:'+'1'*40)
+
+    monkeypatch.setattr(search_checks, 'time', SimpleNamespace(monotonic=lambda: elapsed, time=time.time))
+    monkeypatch.setattr(search_checks, 'resolve', slow_lookup)
+    first, second = client.post(job+'/measure', json={'indexes':[101,52]}).json()['observations']
+    assert first['status'] == 'seeder' and second['reason'] == 'deferred'
+    assert elapsed == 12
+    retry = client.post(job+'/measure', json={'indexes':[52]}).json()['observations'][0]
+    assert retry['status'] == 'seeder' and elapsed == 24
+    assert not any(url.endswith('/add') for url, *_ in calls)

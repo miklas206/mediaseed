@@ -3,13 +3,14 @@
 import asyncio
 import base64
 import time
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 from fastapi import Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from .cleanup import source_hashes
-from .search_files import manifest
+from .search_files import manifest, safe_entry
 from .search_probe import evidence, topic
 
 
@@ -40,6 +41,13 @@ def remember(job, index, proof, selected):
 
 
 async def resolve(call, job, index, proof):
+    # The VPN client serializes plugin lookups. A name/preview request for an
+    # in-flight result should reuse that lookup, not enqueue the same work.
+    async with job.setdefault("lookup_lock", asyncio.Lock()):
+        return await resolve_once(call, job, index, proof)
+
+
+async def resolve_once(call, job, index, proof):
     cached = job.get("reviewed", {}).get(index)
     if cached and cached[0] == proof and time.monotonic() - cached[1] <= 90:
         return cached[2]
@@ -50,23 +58,51 @@ async def resolve(call, job, index, proof):
     return selected
 
 
+def display_name(name):
+    if isinstance(name, str) and len(name) <= 500 and "/" not in name and safe_entry(name, 0):
+        return {"fullName": name}
+    return {}
+
+
 def public_metadata(selected):
     if selected.get("publicPlugin") is not True:
         return None, {}
     if selected.get("magnet"):
-        return topic(selected), {}
+        identifier = topic(selected)
+        query = parse_qs(urlsplit(selected["magnet"]).query, max_num_fields=100)
+        return identifier, display_name(query.get("dn", [None])[0])
     raw = base64.b64decode(selected["base64"], validate=True)
     if len(raw) > 4 * 1024**2:
         raise ValueError("Invalid metadata size")
     info = source_hashes(content=raw, include_metadata=True, include_private=True, include_files=True)
     if info["private"]:
         return None, {}
-    return info["hashes"][0], {k: info[k] for k in ("files", "fileCount", "truncated")}
+    return info["hashes"][0], {k: info[k] for k in ("files", "fileCount", "truncated")} | display_name(info.get("name"))
 
 
 def install_checks(app, authorized, ready, owned, call):
     dependency = Depends(authorized)
     slot = asyncio.Lock()
+
+    @app.post("/api/search/{token}/preview")
+    async def preview(token: str, index: int, key: str, session=dependency):
+        state = await ready(session)
+        job = owned(token, session)
+        proof = job.get("displayed", {}).get(index)
+        if not proof or not key or proof[3] != key or not job["sources"][index]["publicPlugin"]:
+            raise HTTPException(409, "This result changed. Search again to check it.")
+        if "search-files" not in state.get("torrentCapabilities", []):
+            raise HTTPException(409, "Update MediaVPN to check availability.")
+        try:
+            async with asyncio.timeout(23):
+                selected = await resolve(call, job, index, proof)
+            identifier, details = public_metadata(selected)
+        except (ValueError, KeyError, TypeError, IndexError, OverflowError, httpx.HTTPError, TimeoutError):
+            raise HTTPException(503, "The source did not return verifiable metadata.") from None
+        if not identifier or owned(token, session).get("displayed", {}).get(index) != proof:
+            raise HTTPException(409, "This result changed. Search again to check it.")
+        remember(job, index, proof, selected)
+        return {"index": index, "key": key, **details}
 
     @app.post("/api/search/{token}/measure")
     async def measurements(token: str, body: Group, session=dependency):
@@ -77,6 +113,7 @@ def install_checks(app, authorized, ready, owned, call):
             raise HTTPException(409, "Refresh the search results before checking availability.")
         began = time.monotonic()
         observed, groups, manifests = {}, {}, {}
+        lookups = 0
 
         def unknown(reason):
             return {"status": "unknown", "reason": reason}
@@ -116,11 +153,13 @@ def install_checks(app, authorized, ready, owned, call):
                     if direct:
                         selected = {"publicPlugin": True, "magnet": direct}
                     else:
-                        remaining = 13 - (time.monotonic() - began)
-                        if remaining < 0.1:
-                            observed[index] = unknown("timeout")
+                        # Never label a skipped plugin lookup as a peer timeout.
+                        remaining = (21 if len(requested) == 1 else 13) - (time.monotonic() - began)
+                        if remaining < 2 and lookups:
+                            observed[index] = unknown("deferred")
                             continue
-                        async with asyncio.timeout(remaining):
+                        lookups += 1
+                        async with asyncio.timeout(max(2, remaining)):
                             selected = await resolve(call, job, index, proof)
                     identifier, preview = public_metadata(selected)
                     if not identifier:
@@ -131,7 +170,7 @@ def install_checks(app, authorized, ready, owned, call):
                     manifests[index] = preview
                     groups.setdefault(identifier, []).append(index)
                 except (TimeoutError, httpx.TimeoutException):
-                    observed[index] = unknown("timeout")
+                    observed[index] = unknown("lookupTimeout")
                 except HTTPException as error:
                     if error.status_code in {401, 403, 404, 410}:
                         raise
@@ -147,7 +186,7 @@ def install_checks(app, authorized, ready, owned, call):
             if not groups:
                 return reply("changed")
             try:
-                async with asyncio.timeout(max(0.1, 41 - (time.monotonic() - began))):
+                async with asyncio.timeout(27):
                     answers = await call("probes", {"hashes": list(groups)}, "POST")
                 values = answers.get("observations") if isinstance(answers, dict) else None
                 if not isinstance(values, list) or len(values) != len(groups):
@@ -158,9 +197,14 @@ def install_checks(app, authorized, ready, owned, call):
                         observed[index] = result
                         if result.get("reason") == "private":
                             manifests.pop(index, None)
-                        elif not manifests.get(index) and result.get("checkedAt") and isinstance(value.get("files"), list):
+                        elif not manifests.get(index, {}).get("files") and result.get("checkedAt") and isinstance(value.get("files"), list):
                             entries = ((f.get("path"), f.get("size")) for f in value["files"][:512] if isinstance(f, dict))
-                            manifests[index] = manifest(entries, value.get("fileCount"))
+                            files = manifest(entries, value.get("fileCount"))
+                            preview = manifests.setdefault(index, {})
+                            preview.update(files)
+                            roots = {f["path"].split("/")[0] for f in files["files"]}
+                            if len(roots) == 1 and not files["truncated"]:
+                                preview.update(display_name(roots.pop()))
             except (TimeoutError, httpx.TimeoutException):
                 return reply("timeout")
             except HTTPException as error:

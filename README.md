@@ -1,5 +1,17 @@
 # MediaSeed
 
+## 0.1.81 · Filnavn og fremdrift i køen
+
+I **Konvertering → Kø** viser MediaSeed det valgte tag, den aktuelle video i pakken og den samlede fremdrift. **Detaljer og placering** viser den aktuelle videos planlagte filnavn, kildens navn og mappen til kopien hver for sig. Navngivningen og filerne er uændrede.
+
+Under videokodningen viser køen hastighed og anslået resttid for den aktuelle video. Derefter kan du følge oprettelsen af E-AC-3, samlingen af lyd og video og kontrollen af originalsporene. Samlet fremdrift vægter trinnene pr. video og er ikke et tidsestimat. Når Linux viser læsepositionen, gælder procenten i det aktuelle trin den viste fil. Hvis målingen mangler, vises trinnet uden procent. Når sporoplysningerne opdateres, tillades op til 30 minutter uden ny læsefremdrift og højst seks timer i alt. En pause i målingerne og en utilgængelig konverteringsmaskine har hver sin besked.
+
+På mobilen har **Downloads** søgning, filtre, sortering og en pil til at vende rækkefølgen direkte over listen. Søg med ord i valgfri rækkefølge. Eksempelvis finder `2010 sintel` også `Sintel.2010`. Udvid en torrent for at læse hele navnet. I **Ekstra kilder** får hjælpetekster plads til at bryde over flere linjer.
+
+Når du skifter mellem faner i den åbne app, husker den din placering. Under **Søg** følger den resultatet og en åben filliste, så længe de stadig findes. Ved genindlæsning eller udlogning kan en ny søgning være nødvendig.
+
+**Vis hele navnet** kan hente et afkortet navn fra en understøttet offentlig kildes metadata, hvis kilden leverer det. Målingen via MediaVPN giver langsomme opslag mindre grupper og prøver udskudte opslag enkeltvis. Et manglende svar fra peers kan stadig betyde ukendt tilgængelighed. Antallet af seedere i søgeresultatet er kildens oplysning.
+
 ## 0.1.80 · Original NFO og egen upload
 
 Ved nye konverteringer gemmer MediaSeed som standard en tilhørende NFO separat i databasen. Administratorer kan hente den under **Konvertering → Historik → Detaljer og placering**, også efter fjernelse af originalen. Arkivet har plads til op til 20 NFO-filer pr. job på højst 1 MiB hver. Ældre konverteringer får ingen automatisk efterregistrering.

@@ -259,3 +259,12 @@
   #torrent-search .search-commands :is([data-search-add],summary) svg { display:none; }
   #torrent-search .search-commands :is([data-search-add],summary) { padding-inline:7px; font-size:.78rem; }
 }
+
+#workspace .search-hit h2 { overflow-wrap:anywhere; white-space:normal; user-select:text; }
+#workspace .search-hit .result-compact {
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+}
+#torrent-search .result-name-toggle {
+  justify-self:start; min-height:36px; margin:1px 0; padding:4px 8px; border:1px solid var(--line);
+  background:transparent; color:var(--accent); font-size:.82rem;
+}

@@ -51,7 +51,7 @@ def verify(tmp):
             return httpx.Response(200, json={"max_active_downloads": 2})
         if path.endswith("/torrents/info"):
             rows = [{"hash": f"{number:040x}", "name": f"Sample {number:02d}", "state": "stoppedDL",
-                     "size": 1024, "progress": .3, "dlspeed": 0, "upspeed": 0, "ratio": 1.0,
+                     "size": 1024 * number, "progress": .3, "dlspeed": 0, "upspeed": 0, "ratio": 1.0,
                      "category": "MediaSeed-RSS-Example"} for number in range(1, 26)]
             return httpx.Response(200, json=rows)
         return httpx.Response(200, json=[])
@@ -99,6 +99,18 @@ def verify(tmp):
                 page.locator(".seed-list-options summary").click()
                 page.locator("#filter").select_option("stopped")
                 page.locator("#source-filter").select_option("rss")
+                page.locator("#sort").select_option("size")
+                if width == 390:
+                    if page.locator("#sort-direction").input_value() == "desc":
+                        page.locator("#reverse-downloads").click()
+                    page.locator("#reverse-downloads").click()
+                    expect(queue.first).to_have_attribute("data-hash", f"{25:040x}")
+                    page.locator("#reverse-downloads").click()
+                else:
+                    page.locator(".seed-list-options summary").click()
+                    page.locator("#sort-direction").select_option("asc")
+                    page.locator(".seed-list-options summary").click()
+                expect(queue.first).to_have_attribute("data-hash", f"{1:040x}")
                 search.fill("Sample")
                 page.locator("#next-page").click()
                 expect(queue).to_have_count(10)
@@ -143,6 +155,9 @@ def verify(tmp):
                 page.locator('[data-view="downloads"]').click()
                 expect(search).to_be_focused()
                 expect(queue.first).to_have_attribute("data-hash", first)
+                expect(search).to_have_value("Sample")
+                expect(page.locator("#sort")).to_have_value("size")
+                expect(page.locator("#sort-direction")).to_have_value("asc")
                 expire("second")
                 expect(search).to_have_value("")
                 expect(page.locator("#page-size")).to_have_value("25")

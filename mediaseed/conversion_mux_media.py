@@ -13,6 +13,7 @@ from pathlib import Path
 
 from mediaseed.conversion import atomic, fingerprint
 from mediaseed.conversion_mux import improvements, metadata, probe
+from mediaseed.conversion_progress import FileProgress
 from mediaseed.conversion_naming import output_name
 from mediaseed.moves import file_path
 
@@ -21,7 +22,7 @@ class Interrupted(Exception):
     pass
 
 
-def execute(args, work, stop, cancellation, progress=None, timeout=21600):
+def execute(args, work, stop, cancellation, progress=None, timeout=21600, meter=None):
     """Bound disk output and lifetime; terminate children on shutdown/cancellation."""
     log = work/'mux-command.log'
     started = time.monotonic()
@@ -37,6 +38,7 @@ def execute(args, work, stop, cancellation, progress=None, timeout=21600):
                     raise ValueError('Insufficient working space')
                 if log.stat().st_size > 4*1024**2:
                     raise ValueError('Unexpected mux log size')
+                if meter: meter.sample(child)
                 if progress:
                     output.seek(0)
                     progress(output.read())
@@ -55,11 +57,11 @@ def execute(args, work, stop, cancellation, progress=None, timeout=21600):
         return output.read()
 
 
-def stream_hash(path, indexes, work, stop, cancellation):
+def stream_hash(path, indexes, work, stop, cancellation, meter=None):
     args = ['ffmpeg', '-v', 'error', '-xerror', '-nostdin', '-protocol_whitelist', 'file', '-i', str(path)]
     for index in indexes:
         args += ['-map', '0:'+str(index)]
-    result = execute(args+['-c', 'copy', '-f', 'streamhash', '-hash', 'sha256', '-'], work, stop, cancellation)
+    result = execute(args+['-c', 'copy', '-f', 'streamhash', '-hash', 'sha256', '-'], work, stop, cancellation, meter=meter)
     hashes = []
     for line in result.splitlines():
         match = re.fullmatch(r'(\d+),[av],SHA256=([a-f0-9]{64})', line.strip())
@@ -189,9 +191,15 @@ def process(queue, job, stop):
             # Full compressed bitstream equality proves video/HDR/DV and donor Atmos data are copied.
             original_audio = [s['index'] for s in before['streams'] if s['codec_type'] == 'audio']
             retained_audio = [s['index'] for s in after['streams'] if s['codec_type'] == 'audio'][1:]
-            source = stream_hash(picture, [old_index, *original_audio], work, stop, cancellation)
-            expected = [source[0], *stream_hash(donor, [audio['index']], work, stop, cancellation), *source[1:]]
-            actual = stream_hash(partial, [new_index, new_audio, *retained_audio], work, stop, cancellation)
+            def checked_hash(path, indexes, stage, start):
+                def report(name, position, size, changed):
+                    status('verifying', start + min(2.99, 3 * position / size), stage=name,
+                           stageBytes=position, stageTotal=size, lastActivity=changed)
+                status('verifying', start, stage=stage)
+                return stream_hash(path, indexes, work, stop, cancellation, FileProgress(path, report, stage))
+            source = checked_hash(picture, [old_index, *original_audio], 'checkSource', 90)
+            expected = [source[0], *checked_hash(donor, [audio['index']], 'checkDonor', 93), *source[1:]]
+            actual = checked_hash(partial, [new_index, new_audio, *retained_audio], 'checkCopy', 96)
             if expected != actual:
                 raise ValueError('Kontrol: compressed bitstream changed')
             if not metadata(partial)['audio'][0]['label'] == audio['label']:

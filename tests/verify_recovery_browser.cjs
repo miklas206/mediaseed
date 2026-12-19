@@ -86,6 +86,19 @@ const origin='https://mediaseed.test';
       await loc('#torrents .torrent').waitFor();
       assert.equal(earlyLogin,false);
       assert.equal(await loc('#torrents [data-recovery]').count(),1);
+      await loc('#search').fill('1080p.sintel');
+      assert.equal(await loc('#torrents .torrent').count(),1);
+      await loc('#search').fill('Sintel.2010');
+      assert.equal(await loc('#torrents .torrent').count(),1);
+      await loc('#search').fill('');
+      if(width<=760){
+        await loc('#sort').selectOption('size');
+        const prior=await loc('#sort-direction').inputValue();
+        await tap('#reverse-downloads');
+        assert.notEqual(await loc('#sort-direction').inputValue(),prior);
+        await shot('download-tools');
+        await tap('#reverse-downloads');
+      }
       await openFilters(page);
       await tap('.seed-list-options summary');
       await tap('#recovery-settings');
@@ -93,6 +106,16 @@ const origin='https://mediaseed.test';
       assert(await loc('#recovery-sheet input[name=automatic]').isChecked());
       assert(await loc('#recovery-sheet input[name=sharePrivate]').isDisabled());
       await shot('recovery-settings');
+      for (const height of [685, 568, 844]) {
+        await page.setViewportSize({width,height});
+        const fits = await loc('.recovery-flag').evaluateAll(flags => flags.every(label => {
+          const box = label.getBoundingClientRect();
+          const last = label.querySelector('span').getBoundingClientRect();
+          return last.bottom <= box.bottom - 10 && box.bottom <= label.nextElementSibling.getBoundingClientRect().top - 6;
+        }));
+        assert(fits, 'Help text overlaps the next setting at ' + width + 'x' + height);
+      }
+      await page.setViewportSize({width,height:width<760?844:920});
       await assertLayout('#recovery-sheet');
       await tap('#recovery-sheet input[name=site]');
       assert(!await loc('#recovery-sheet input[name=sharePrivate]').isDisabled());

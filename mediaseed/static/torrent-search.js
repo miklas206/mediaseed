@@ -11,6 +11,7 @@
   const sort = byId('native-search-sort'), direction = byId('native-search-direction');
   const sheet = byId('search-sheet'), sheetTitle = byId('search-sheet-title'), body = byId('search-sheet-content');
   const state = new Map(), accounts = new Map(), observations = new Map(), expanded = new Set(), priority = new Set();
+  const names = new Map(), openNames = new Set(), retries = new Map();
   const scope = () => form.elements.scope.value;
   const button = (label, action, kind = '') => {
     const node = element('button',label,kind);
@@ -267,7 +268,7 @@
   function readingPosition() {
     const previews = new Map();
     let anchor;
-    if (!page.hidden) for (const card of output.children) {
+    for (const card of output.children) {
       const preview = card.preview;
       if (!preview?.section.open) continue;
       const list = preview.box.querySelector('.result-file-list');
@@ -276,7 +277,7 @@
         const rect = node?.getBoundingClientRect();
         return rect && rect.bottom > 0 && rect.top < innerHeight;
       };
-      const node = visible(list) ? list : visible(preview.head) ? preview.head : null;
+      const node = page.hidden ? null : visible(list) ? list : visible(preview.head) ? preview.head : null;
       if (node && (!anchor || card.contains(document.activeElement))) {
         anchor = {node, y:node.getBoundingClientRect().top};
       }
@@ -308,7 +309,7 @@
   function storeMeasurement(key, value) {
     if (observations.size >= 100 && !observations.has(key)) {
       const evict = [...observations.keys()].find(k => !visibleRows.some(r => keyOf(r) === k));
-      if (evict) { observations.delete(evict); expanded.delete(evict); }
+      if (evict) { observations.delete(evict); expanded.delete(evict); retries.delete(evict); names.delete(evict); openNames.delete(evict); }
     }
     observations.set(key, value);
   }
@@ -317,8 +318,13 @@
     const search = token;
     const eligible = visibleRows.filter(row => row.canMeasure && (priority.has(keyOf(row)) ||
       (filters.auto && !observations.has(keyOf(row)))));
-    eligible.sort((a,b) => Number(priority.has(keyOf(b))) - Number(priority.has(keyOf(a))));
-    const batch = eligible.slice(0,6).map(row => ({row,key:keyOf(row)}));
+    const rank = row => priority.has(keyOf(row)) ? 0 : retries.has(keyOf(row)) ? 2 : 1;
+    eligible.sort((a,b) => rank(a) - rank(b));
+    // Limit serial plugin work, but still measure up to six direct topics together.
+    const manualRow = eligible.find(row => priority.has(keyOf(row)));
+    let lookups = 0;
+    const batch = (manualRow ? [manualRow] : eligible.filter(row => !row.needsLookup || ++lookups <= 3).slice(0,6))
+      .map(row => ({row,key:keyOf(row)}));
     if (!batch.length) return;
     const manual = batch.some(({key}) => priority.has(key));
     measuring = true;
@@ -333,6 +339,20 @@
       if (search !== token) return;
       for (const {row,key} of batch) {
         const value = data.observations?.find(v => v.index === row.index && v.key === row.key);
+        if (value?.fullName || value?.files?.length) {
+          const preview = names.get(key) || {};
+          if (value.fullName) preview.fullName = value.fullName;
+          if (value.files?.length) Object.assign(preview, {files:value.files,fileCount:value.fileCount,truncated:value.truncated});
+          names.set(key,preview);
+        }
+        const attempts = retries.get(key) || 0;
+        if ((value?.reason === 'deferred' && attempts < 3) || (['busy','lookupTimeout','timeout'].includes(value?.reason)
+            && !attempts && (manual || expanded.has(key) || openNames.has(key) || row.seeders > 0))) {
+          retries.set(key, attempts + 1);
+          observations.delete(key);
+          if (value.reason === 'deferred' || manual || expanded.has(key) || openNames.has(key)) priority.add(key);
+          continue;
+        }
         if (value?.reason === 'changed' && !visibleRows.some(r => keyOf(r) === key)) observations.delete(key);
         else storeMeasurement(key, value || unknown('changed'));
       }
@@ -344,7 +364,7 @@
     } finally {
       measuring = false;
       repaint();
-      schedule(300);
+      schedule(batch.some(({key}) => retries.has(key) && !observations.has(key)) ? 1600 : 300);
     }
   }
   document.addEventListener('visibilitychange', () => {
@@ -381,15 +401,31 @@
         if (current === generation) notify(error);
       } finally { if (search === token) repaint(); }
     };
+    async function readPreview() {
+      if (!row.key || !supported || !row.canMeasure || names.get(key)?.loading) return;
+      const params = new URLSearchParams({index:row.index,key:row.key});
+      names.set(key,{...names.get(key),loading:true});
+      repaint();
+      try {
+        const info = await api('search/' + search + '/preview?' + params, {});
+        if (search !== token || current !== generation) return;
+        if (info.key !== row.key || info.index !== row.index) throw new Error();
+        names.set(key,{...names.get(key),...info,loading:false,done:true});
+      } catch {
+        if (search !== token || current !== generation) return;
+        names.set(key,{...names.get(key),loading:false,failed:true});
+      }
+      repaint();
+    }
+    details.parentNode.readPreview = readPreview;
     section.ontoggle = () => {
       if (!section.isConnected) return;
       if (section.open) {
         expanded.add(key);
         if (!observations.has(key)) void request();
-        else {
-          paintFiles(box, observations.get(key));
-          preview.sample = observations.get(key);
-        }
+        const cached = names.get(key);
+        if (!observations.get(key)?.files?.length && !cached?.done && row.needsLookup) void readPreview();
+        render();
       } else {
         expanded.delete(key);
         box.replaceChildren();
@@ -401,7 +437,10 @@
     button.onclick = request;
     let last;
     function render() {
+      details.parentNode.updateTitle();
       const measured = observations.get(key);
+      const cached = names.get(key);
+      const listing = measured?.files?.length ? measured : cached?.files?.length ? cached : measured;
       const waiting = !measured && supported && row.canMeasure && (filters.auto || priority.has(key));
       button.hidden = supported && !row.canMeasure;
       const label = measured?.status === 'checking' ? t('Checking…') : measured ? t('Check again') : t('Check availability');
@@ -409,12 +448,12 @@
       button.replaceChildren(glyph('signal'),element('span',label));
       button.disabled = measured?.status === 'checking' || priority.has(key);
       button.setAttribute('aria-label', button.textContent + ' · ' + row.name);
-      const identity = measured || (waiting ? 'waiting' : 'idle');
-      if (last === identity) return;
+      const identity = listing || (waiting ? 'waiting' : 'idle');
+      if (last === identity && (!section.open || box.childElementCount) && listing === measured) return;
       last = identity;
-      head.replaceChildren(glyph('files'),measured?.fileCount ? t('Show files ({count})',{count:measured.fileCount}) : t('Show files'));
+      head.replaceChildren(glyph('files'),listing?.fileCount ? t('Show files ({count})',{count:listing.fileCount}) : t('Show files'));
       if (section.open && (preview.sample !== identity || !box.childElementCount)) {
-        paintFiles(box, measured || {status:'queued'});
+        paintFiles(box, listing || {status:'queued'});
         preview.sample = identity;
       }
       if (waiting || button.hidden) {
@@ -441,15 +480,17 @@
       private: t('Only known public sources can be checked.'),
       changed: t('This result changed. Search again to check it.'),
       update: t('Update MediaVPN to check availability.'),
+      deferred: t('The source took too long to return the torrent details.'),
       busy: t('Another check is running. Try again shortly.'),
       metadata: t('The source did not return verifiable metadata.'),
-      timeout: t('No response in time. You can still add the torrent.'),
+      lookupTimeout: t('The source took too long to return the torrent details.'),
+      timeout: t('No peers confirmed availability in time. The seeder count comes from the source.'),
       unavailable: t('Check your VPN connection and try again.'),
     };
     const label = observation.status === 'seeder' ? t(observation.seeds === 1 ? '100% available · 1 connected seeder' : '100% available · {count} connected seeders', {count: observation.seeds})
       : observation.status === 'complete' ? t('All pieces observed')
       : observation.status === 'partial' ? t('{percent}% of pieces observed', {percent: observation.percent})
-      : t('Unknown');
+      : t('Availability unconfirmed');
     const when = new Date(observation.checkedAt * 1000).toLocaleTimeString(locale());
     const seconds = (observation.durationMs / 1000).toLocaleString(locale(), {maximumFractionDigits:1, minimumFractionDigits:1});
     container.append(element('strong', label), element('span', t('Checked at {time} in {seconds} s', {time:when, seconds}), 'muted measurement-time'));
@@ -567,17 +608,49 @@
     add.dataset.searchAdd = row.account ? row.account + ':' + row.id : String(row.index);
     return add;
   }
+  function resultTitle(card, row, details) {
+    const key = card.resultKey, clipped = /(?:\.{2,}|…)\s*$/.test(row.name);
+    const heading = element('h2',row.name);
+    details.append(heading);
+    card.updateTitle = () => {};
+    if (!clipped && row.name.length < 65) return;
+    const toggle = button('', () => {
+      if (openNames.has(key)) openNames.delete(key);
+      else {
+        openNames.add(key);
+        if (clipped && !row.account && !names.get(key)?.fullName && !names.get(key)?.done) void card.readPreview?.();
+      }
+      card.updateTitle();
+    },'result-name-toggle');
+    const hint = element('small',undefined,'muted');
+    details.append(toggle,hint);
+    card.updateTitle = () => {
+      const open = openNames.has(key), extra = names.get(key);
+      const full = extra?.fullName;
+      const title = open && full ? full : row.name;
+      if (heading.textContent !== title) heading.textContent = title;
+      heading.classList.toggle('result-compact', !open);
+      const label = t(open ? 'Show less' : 'Show full name');
+      if (toggle.textContent !== label) toggle.textContent = label;
+      toggle.setAttribute('aria-expanded',String(open));
+      hint.hidden = !(open && clipped && !full);
+      if (!hint.hidden) hint.textContent = t(extra?.loading ? 'Retrieving the full name…' : 'The source only supplied a shortened title. Try Show files.');
+    };
+    card.updateTitle();
+  }
   function resultCard(row, group, previews) {
     const card = element('article',undefined,'search-hit ' + (row.account ? 'tracker-search-result' : 'public-search-result'));
     card.dataset.index = row.account ? row.account + ':' + row.id : String(row.index);
     const tags = perks(row,true);
     const details = element('div',undefined,'result-information');
-    details.append(tags,element('h2',row.name),facts(row));
+    card.resultKey = resultKey(row);
+    details.append(tags);
+    resultTitle(card,row,details);
+    details.append(facts(row));
     card.append(details);
     const actions = element('div',undefined,'search-commands');
     card.append(actions);
     // Keep source tokens in memory only. Index alone is not a file identity.
-    card.resultKey = resultKey(row);
     const retained = previews.get(card.resultKey)?.preview;
     const preview = retained || previewBox();
     card.preview = preview;
@@ -672,7 +745,7 @@
     visibleRows = ordered.slice(offset,offset+50);
     const prev = document.activeElement;
     const focused = output.contains(prev) ? {key:prev.closest('article')?.resultKey,
-      selector:prev.matches('.result-file-list')?'.result-file-list':prev.matches('summary')?'summary':prev.hasAttribute('data-probe')?'[data-probe]':prev.classList.contains('result-chip')?'.result-chip':prev.classList.contains('result-compare')?'.result-compare':'[data-search-add]'} : null;
+      selector:prev.matches('.result-name-toggle')?'.result-name-toggle':prev.matches('.result-file-list')?'.result-file-list':prev.matches('summary')?'summary':prev.hasAttribute('data-probe')?'[data-probe]':prev.classList.contains('result-chip')?'.result-chip':prev.classList.contains('result-compare')?'.result-compare':'[data-search-add]'} : null;
     const nodes = visibleRows.map(row => resultCard(row,groups.get(row),position.previews));
     output.replaceChildren(...nodes);
     if (focused) nodes.find(n => n.resultKey === focused.key)?.querySelector(focused.selector)?.focus({preventScroll:true});
@@ -769,6 +842,7 @@
     if (sheet.open) sheet.close();
     state.clear();
     observations.clear();
+    names.clear(); openNames.clear(); retries.clear();
     trackerManifests.clear();
     expanded.clear();
     priority.clear();

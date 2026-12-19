@@ -18,7 +18,7 @@
 #recovery-sheet h2 { font-size:1.1rem; letter-spacing:-.02em; }
 #recovery-sheet h3 { font-size:.95rem; padding-top:6px; }
 #recovery-sheet .recovery-content {
-  display:grid; align-content:start; grid-template-columns:minmax(0,1fr); gap:16px 0; overflow-y:auto;
+  display:grid; align-content:start; grid-template-columns:minmax(0,1fr); grid-auto-rows:max-content; gap:16px 0; overflow-y:auto;
   overscroll-behavior:contain; scroll-padding-block:20px; padding:20px; line-height:1.5; font-size:.91rem;
 }
 #recovery-sheet :is(p,small,strong,li,h2) { white-space:normal; overflow-wrap:anywhere; }
@@ -27,11 +27,12 @@
 }
 #recovery-sheet summary { padding-inline:4px; cursor:pointer; color:var(--accent); }
 #recovery-sheet .recovery-flag {
-  min-height:44px; margin:0; display:grid; grid-template-columns:22px minmax(0,1fr); align-items:start;
-  gap:14px; font-size:inherit; border-bottom:1px solid var(--line); padding:4px 2px 14px; cursor:pointer;
+  min-height:max-content; height:auto; margin:0; display:grid; grid-template-columns:22px minmax(0,1fr); align-items:start;
+  gap:14px; font-size:inherit; border-bottom:1px solid var(--line); padding:6px 2px 16px; cursor:pointer;
 }
 #recovery-sheet .recovery-flag input { width:20px; height:20px; min-height:0; margin:2px; padding:0; accent-color:var(--accent); }
-#recovery-sheet .recovery-flag span { display:grid; gap:6px; }
+#recovery-sheet .recovery-flag span { display:grid; min-width:0; gap:6px; }
+#recovery-sheet .recovery-flag strong { color:var(--text); line-height:1.4; }
 #recovery-sheet .recovery-flag small { font-size:.82rem; color:var(--muted); line-height:1.5; }
 #recovery-sheet .recovery-actions { display:flex; flex-wrap:wrap; gap:14px; justify-content:flex-end; padding-block:4px; }
 #recovery-sheet .recovery-actions button { flex:1 0 auto; max-width:100%; }

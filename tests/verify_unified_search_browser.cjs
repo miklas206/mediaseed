@@ -45,16 +45,22 @@ const name = 'Sintel (2010) · 1080p WEB-DL';
           scenario = req.postDataJSON().query === 'Episodes' ? 'stream' : null;
           data={token:'c'.repeat(32)};
         }
+        if (p.endsWith('/preview')) {
+          data={index:Number(url.searchParams.get('index')),key:url.searchParams.get('key'),fullName:'Sintel.2010.2160p.Complete.Title-MDTECH'};
+        }
         if (p.endsWith('/measure')) {
           const {indexes}=req.postDataJSON();
+          const defer = !measured.includes(2) && indexes.includes(2);
+          if (indexes.includes(2) && measured.filter(i=>i===2).length === 1) assert.deepEqual(indexes,[2]);
           measured.push(...indexes);
           data={observations:indexes.map(index=>({key:'d'.repeat(64),index,status:'seeder',seeds:1,percent:100,durationMs:122,checkedAt:now,
             files:scenario ? episodes : [{path:'Sintel.mkv',size:2**33}],fileCount:scenario ? episodes.length : 1}))};
+          if (defer) Object.assign(data.observations.find(row=>row.index===2),{status:'unknown',reason:'deferred',files:[],fileCount:0});
         }
         if (p==='/api/search/'+'c'.repeat(32)) {
           const start=Number(url.searchParams.get('offset'));
           const entries=Array.from({length:53},(_,index)=>({index,key:'d'.repeat(64),canMeasure:true,
-            name:index===0?name:'Sintel · Archive · '+index,source:'Open Movies',seeders:index===0?94:54-index,leechers:2,size:2**33-index}));
+            name:index===0?name:index===1?'Sintel.2010..':'Sintel · Archive · '+index,source:'Open Movies',seeders:index===0?94:54-index,leechers:2,size:2**33-index}));
           if (scenario === 'pending') {
             await refresh;
             entries[41].seeders=302;
@@ -118,7 +124,19 @@ const name = 'Sintel (2010) · 1080p WEB-DL';
       assert.equal(await locator('.search-hit img').count(),0);
       assert.ok(measured.length && measured.every(Number.isInteger));
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Document overflow');
+      await locator('.search-hit[data-index="2"] .search-measurement[data-observation="seeder"]').waitFor();
+      assert.equal(measured.filter(i=>i===2).length,2);
       await screenshot('search');
+      const clipped = locator('.search-hit[data-index="1"]');
+      await clipped.locator('.result-name-toggle').click();
+      await clipped.locator('h2').filter({hasText:'Complete.Title-MDTECH'}).waitFor();
+      await clipped.locator('.result-name-toggle').click();
+      assert.equal(await clipped.locator('h2').textContent(),'Sintel.2010..');
+      const long = locator('.search-hit[data-index="b:14"]');
+      await long.locator('.result-name-toggle').click();
+      assert.equal(await long.locator('h2').evaluate(n=>n.scrollHeight<=n.clientHeight+1),true);
+      assert.equal(await long.locator('img').count(),0);
+      await long.locator('.result-name-toggle').click();
       // A late tracker and a later public poll both insert higher-ranked
       // results. Scroll with real taps and keep keyboard focus inside the list.
       const settle = () => page.evaluate(() => new Promise(resolve =>
@@ -170,6 +188,31 @@ const name = 'Sintel (2010) · 1080p WEB-DL';
       await locator('.tracker-search-result[data-index="a:12"]').waitFor();
       await locator('.search-hit[data-index="12"] [data-observation="seeder"]').waitFor();
       const checkPublic = await openFiles('12');
+      const before = await page.evaluate(()=>({y:scrollY,q:document.querySelector('.query-field input').value}));
+      const submissions = sent.length;
+      // A real tap does not scroll a sticky header into the middle of the viewport.
+      const navigate = async id => {
+        const tab=locator('[data-view="'+id+'"]');
+        const touch=async control=>{
+          const rect=await control.boundingBox();
+          await page.touchscreen.tap(rect.x+rect.width/2,rect.y+rect.height/2);
+          await settle();
+        };
+        if(!await tab.isVisible()) await touch(locator('.app-navigation-toggle'));
+        await touch(tab);
+        await locator('#'+id).waitFor();
+      };
+      await navigate('downloads');
+      await navigate('torrent-search');
+      await settle();
+      const after = await page.evaluate(()=>({y:scrollY,q:document.querySelector('.query-field input').value}));
+      assert.equal(after.q,before.q);
+      assert(Math.abs(after.y-before.y)<2, JSON.stringify({before,after}));
+      assert.equal(sent.length,submissions);
+      const restored = locator('.search-hit[data-index="12"] .result-file-list');
+      await restored.waitFor();
+      assert((await restored.evaluate(el=>el.scrollTop))>=369);
+      await restored.evaluate(el=>el.focus({preventScroll:true}));
       releaseTracker();
       await locator('.search-hit[data-index="b:12"]').waitFor();
       await checkPublic();

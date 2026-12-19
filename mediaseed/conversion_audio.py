@@ -5,6 +5,7 @@ import subprocess
 import shutil
 import time
 from pathlib import Path
+from mediaseed.conversion_progress import FileProgress
 from mediaseed.conversion_options import language, selected_streams
 
 TITLE = 'E-AC-3 5.1 · 768 kbit/s'
@@ -52,7 +53,7 @@ def extra_signature(data, options=None):
     return ('eac3', source.get('tags', {}).get('language', 'und'), 6, TITLE, 0, 0)
 
 
-def append_eac3(data,target,options=None,cancelled=lambda:False,original=None):
+def append_eac3(data,target,options=None,cancelled=lambda:False,original=None,report=None):
     """For MKV, take audio directly from the source. NVEncC can drop trailing packets."""
     selected=selected_streams(data,'audio',options)
     direct = original is not None and Path(original).suffix.lower() in ('.mkv','.webm') and bool(selected)
@@ -62,13 +63,16 @@ def append_eac3(data,target,options=None,cancelled=lambda:False,original=None):
     source = source_track(data, options)
     target=Path(target)
     audio=target.with_suffix('.eac3.mka');merged=target.with_suffix('.audio.mkv')
-    def run(args,allowed=(0,)):
+    def run(args,stage,source_path,allowed=(0,)):
+        if report: report(stage)
+        meter = FileProgress(source_path, report, stage)
         from mediaseed.conversion_worker import terminate
         with target.with_suffix('.audio.log').open('a') as log:
             child=subprocess.Popen(args,stdout=log,stderr=log,start_new_session=True,env={**os.environ,'LC_ALL':'C.UTF-8'})
             try:
                 while child.poll() is None:
                     if cancelled():return False
+                    meter.sample(child)
                     if shutil.disk_usage(target.parent).free<1024**3:raise ValueError('Insufficient working space')
                     time.sleep(.2)
                 if child.returncode not in allowed:raise ValueError('E-AC-3-sporet kunne ikke oprettes. Originalen er bevaret.')
@@ -85,9 +89,9 @@ def append_eac3(data,target,options=None,cancelled=lambda:False,original=None):
                   '-ac','6','-channel_layout','5.1(side)']
             args+=['-metadata:s:a:0','language='+source.get('tags',{}).get('language','und'),
                    '-metadata:s:a:0','title='+TITLE,'-disposition:a:0','0',str(audio)]
-            if not run(args):return
+            if not run(args,'backup',original if direct else target):return
             inputs += ['--default-track-flag','0:no','--forced-display-flag','0:no',str(audio)]
-        if not run(['mkvmerge','-o',str(merged),*inputs],allowed=(0,1)):return
+        if not run(['mkvmerge','-o',str(merged),*inputs],'merge',target,allowed=(0,1)):return
         merged.replace(target)
     finally:
         audio.unlink(missing_ok=True);merged.unlink(missing_ok=True)
@@ -97,7 +101,7 @@ class AudioIntegrityError(ValueError):
     pass
 
 
-def verify_originals(source, target, before, after, work, stop, cancellation):
+def verify_originals(source, target, before, after, work, stop, cancellation, report=None):
     """Hash the compressed payload of each original stream in order, never decoded PCM."""
     from mediaseed.conversion_mux_media import stream_hash
     from mediaseed.conversion_quality import measured
@@ -131,7 +135,10 @@ def verify_originals(source, target, before, after, work, stop, cancellation):
                 if any(left.get(k) != right.get(k) for k in ('codec_name','channels','sample_rate','channel_layout')):
                     raise ValueError('Audio format changed')
             def hashes(path, streams):
-                return stream_hash(path, [s['index'] for s in streams], work, stop, cancellation)
+                stage = 'checkSource' if path == source else 'checkCopy'
+                if report: report(stage)
+                meter = FileProgress(path, report, stage) if report else None
+                return stream_hash(path, [s['index'] for s in streams], work, stop, cancellation, meter)
             if hashes(source, original) != hashes(target, retained):
                 raise ValueError('Audio content changed')
         except (OSError, ValueError, KeyError) as error:

@@ -250,9 +250,15 @@ function renderTorrents(live = false) {
     const control = document.querySelector('#' + id);
     if (control && !control.value) control.value = 'all';
   }
-  const search = document.querySelector('#search').value.toLocaleLowerCase(); const filter = document.querySelector('#filter').value; const sort = document.querySelector('#sort').value;
+  const words = value => String(value || '').normalize('NFKC').toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const search = words(document.querySelector('#search').value); const filter = document.querySelector('#filter').value; const sort = document.querySelector('#sort').value;
   const visible = torrents.filter(row => !pendingRemovals.has(row.hash));
-  const rows = visible.filter(row => String(row.name).toLocaleLowerCase().includes(search) && (filter === 'all' || (filter === 'checking' ? String(row.state).startsWith('checking') : state(row) === filter)));
+  const rows = visible.filter(row => {
+    if (filter !== 'all' && !(filter === 'checking' ? String(row.state).startsWith('checking') : state(row) === filter)) return false;
+    if (!search.length) return true;
+    const title = words(row.name);
+    return search.every(term => title.some(word => word.includes(term)));
+  });
   const source = document.querySelector('#source-filter').value || 'all';
   const tracker = document.querySelector('#tracker-filter')?.value || '';
   const filtered = rows.filter(row => (source === 'all' || (row.category === 'MediaSeed-Ratio' ? 'ratio' : String(row.category || '').startsWith('MediaSeed-RSS-') ? 'rss' : 'manual') === source) && (!tracker || seedTracker(row) === tracker)); rows.splice(0, rows.length, ...filtered);

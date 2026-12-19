@@ -322,3 +322,27 @@
     width:min(716px, calc(100% - var(--app-sidebar-width) - 24px));
   }
 }
+
+#workspace #downloads #torrents .seed-is-expanded .torrent-name {
+  display:block!important; -webkit-line-clamp:unset!important; overflow-wrap:anywhere; white-space:normal!important;
+}
+@media (max-width:760px) {
+  #workspace #downloads.torrent-actions-ready .seed-torrent-panel > .downloads-heading {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px 12px;
+  }
+  #workspace #downloads .downloads-heading > .torrent-search { grid-area:1/1; }
+  #workspace #downloads .downloads-heading > #show-torrent-filters { grid-area:1/2; }
+  #workspace #downloads .downloads-heading > .actions { grid-area:2/2; justify-self:stretch; }
+  #workspace #downloads .torrent-move-toolbar:has(.torrent-move-history[hidden]),
+  #workspace #downloads .torrent-move-toolbar:has(.torrent-move-history[hidden]) button { width:100%; }
+  #workspace #downloads .downloads-heading > .torrent-search input { font-size:16px; }
+  #workspace #downloads .seed-quick-sort {
+    grid-area:2/1; display:grid; grid-template-columns:minmax(0,1fr) 44px;
+    align-items:center; min-width:0; gap:10px;
+  }
+  #workspace #downloads .seed-quick-sort label { font-size:0; gap:0; margin:0; min-width:0; }
+  #workspace #downloads .seed-quick-sort :is(button,select) { width:100%; min-height:44px; margin:0; padding:8px 10px; }
+  #workspace #downloads .seed-quick-sort select { font-size:16px; }
+  #workspace #downloads #reverse-downloads { color:var(--accent); font-size:1.3rem; padding:0; }
+  #workspace #downloads .seed-list-options label:has(#sort-direction) { display:none; }
+}

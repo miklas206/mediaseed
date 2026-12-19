@@ -137,7 +137,7 @@ async function intercept(page, data) {
         return reply({
           ready: data.ready,
           reason: data.ready ? '' : 'Offline',
-          jobs: data.jobs,
+          jobs: data.jobs, serverTime: 10000,
           capabilities: ['conversion-options-v1', 'conversion-audio-v2', 'audio-copy-sha256'],
         });
       case 'conversions/preferences':
@@ -543,6 +543,45 @@ async function scenario(browser, width, nav) {
     assert(await summary.evaluate((el) => window.originalSummary === el && el.parentElement.open));
     await expect(summary).toBeFocused();
     await geometry(page, 'queue');
+    Object.assign(data.jobs[0], {
+      status:'verifying', fileCount:5, fileNumber:1, releaseTag:'MDTECH', stage:'merge',
+      progress:18.75, stageBytes:12*G, stageTotal:30*G, updated:9998, lastActivity:9997, fps:38.4, etaSeconds:60,
+      film:{displayTitle:'Night Sky',releaseYear:2007}, name:'Night.Sky.PENTALOGY.2160p.REMUX-SOURCE',
+      outputFile:'Night.Sky.2007.NORDiC.2160p.TrueHD.Atmos.7.1.H265.30Mbps-MDTECH.mkv',
+      outputFolder:'/converted/Night.Sky.PENTALOGY.2160p-MDTECH',
+      filmOrder:['Night Sky','Moonrise','Planets','Stars','Galaxy'].map(displayTitle => ({displayTitle})),
+    });
+    const active = l('#conversion-active');
+    const note = active.locator('.cv-stale');
+    await refresh();
+    await expect(active.locator('.cv-phase strong')).toHaveText('40 %');
+    await expect(active.locator('.cv-phase span')).toHaveText(language === 'da' ? 'Samler video og lyd' : 'Combining video and audio');
+    await expect(active.locator('.cv-speed')).not.toContainText('fps');
+    await expect(active.locator('.cv-speed')).not.toContainText('min');
+    await expect(active.locator('.cv-meta')).toContainText('MDTECH');
+    await expect(active.locator('details')).toContainText('-MDTECH.mkv');
+    await expect(active.locator('[aria-current=step]')).toContainText('Night Sky');
+    await expect(note).toBeHidden();
+    await geometry(page, 'audio progress');
+    if (process.env.NFO_SHOTS && engine === 'chromium') {
+      await active.evaluate(el => window.scrollBy(0,el.getBoundingClientRect().top - 88));
+      await page.screenshot({path:path.join(process.env.NFO_SHOTS, 'status-' + width + '.png')});
+    }
+    await summary.evaluate(el => { window.originalSummary = el; });
+    Object.assign(data.jobs[0], {stage:'checkCopy',stageBytes:15*G,lastActivity:9800});
+    await refresh();
+    await expect(active.locator('.cv-phase strong')).toHaveText('50 %');
+    await expect(note).toContainText(language === 'da' ? 'Ingen målbar' : 'No measured');
+    assert(await summary.evaluate(el => window.originalSummary === el && el.parentElement.open));
+    Object.assign(data.jobs[0], {stage:null,stageTotal:null,updated:9700,lastActivity:null});
+    await refresh();
+    await expect(note).toContainText(language === 'da' ? 'Serveren svarer' : 'Server responding');
+    await expect(active.locator('.cv-phase progress')).toBeHidden();
+    data.ready = false;
+    await refresh();
+    await expect(note).toContainText(language === 'da' ? 'ikke klar' : 'unavailable');
+    data.ready = true;
+    await refresh();
     await click('#conversion-active .cv-cancel');
     await geometry(page, 'cancel');
     await escape();

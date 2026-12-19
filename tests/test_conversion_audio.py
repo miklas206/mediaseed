@@ -68,13 +68,16 @@ def test_real_eac3_append_preserves_original_packets(tmp_path,codec,channels):
     original_hashes=hashes()
     source=tmp_path/'original.mkv'
     shutil.copyfile(target,source)
-    append_eac3(before,target,original=source)
+    stages = []
+    append_eac3(before,target,original=source,report=lambda stage,*args: stages.append(stage))
     restore_flags(before,target)
     after=probe(target)
     validate(before,after,eac3=True)
     assert hashes()==original_hashes
     audio=[s for s in after['streams'] if s['codec_type']=='audio']
     add = channels >= 6 and codec != 'eac3' and not commentary
+    assert ('backup' in stages) == add
+    assert stages[-1] == 'merge'
     assert len(audio)==1+add
     if add:
         assert audio[-1]['codec_name']=='eac3' and audio[-1]['channels']==6

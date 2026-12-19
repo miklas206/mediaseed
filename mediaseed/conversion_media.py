@@ -2,9 +2,10 @@
 Reference: qlerup/fjordseed 06015c5f6aa5e2053f30681a758520de302ef29b.
 NVEncC 9.39 handles HEVC and DV 7/8.1. Original files are read-only inputs.
 """
-import json, os, subprocess
+import json, os, subprocess, time
 from collections import Counter
 from fractions import Fraction
+from mediaseed.conversion_progress import FileProgress
 from mediaseed.conversion_decoder import select_decoder
 from mediaseed.conversion_options import options_dict,selected_streams
 
@@ -119,7 +120,7 @@ def validate(original,result,options=None,eac3=False):
     if not policy['dolby_vision'] and (dovi(result) or result.get('_rpu_frames')):
         raise ValueError('Kontrol fejlede: Dolby Vision blev ikke fjernet.')
 
-def restore_flags(original,target,options=None):
+def restore_flags(original,target,options=None,report=None,cancelled=None):
     # NVEncC's unqualified disposition copy may apply the first track's flags
     # to all tracks. Correct MKV headers in place, without remuxing DV video.
     args=['mkvpropedit',str(target)]
@@ -129,5 +130,32 @@ def restore_flags(original,target,options=None):
                    '--set','flag-forced='+str(stream.get('disposition',{}).get('forced',0))]
     # Rebuild statistics instead of retaining the original video's old bitrate.
     args+=['--add-track-statistics-tags']
-    result=subprocess.run(args,capture_output=True,text=True,timeout=1800,env={**os.environ,'LC_ALL':'C.UTF-8'})
-    if result.returncode not in (0,1):raise ValueError('MKV-metadata kunne ikke bevares; originalen beholdes.')
+    meter = FileProgress(target, report, 'metadata')
+    # Statistics require a full read. Allow slow disks while bounding both
+    # inactivity and total runtime, even when /proc counters are unavailable.
+    started = time.monotonic()
+    deadline = started + 1800
+    furthest = 0
+    with subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          env={**os.environ,'LC_ALL':'C.UTF-8'}) as child:
+        try:
+            while child.poll() is None:
+                if cancelled and cancelled():
+                    return
+                meter.sample(child)
+                now = time.monotonic()
+                if meter.last is not None and meter.last > furthest:
+                    furthest = meter.last
+                    deadline = min(started + 21600, now + 1800)
+                remaining = deadline - now
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(args, deadline - started)
+                try:
+                    child.wait(timeout=min(3, remaining))
+                except subprocess.TimeoutExpired:
+                    continue
+        finally:
+            if child.poll() is None:
+                child.kill()
+        if child.returncode not in (0, 1):
+            raise ValueError('MKV-metadata kunne ikke bevares; originalen beholdes.')
