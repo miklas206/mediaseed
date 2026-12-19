@@ -447,6 +447,19 @@ async function scenario(browser, width, nav) {
       assert((await l('.conversion-navigation').boundingBox()).y < 0);
       await page.touchscreen.tap(box.x + 14, box.y + 22);
       await expect(shortcuts.locator('button')).toHaveCount(4);
+      const main = l('#app-more-panel > .app-destinations');
+      await expect(main).toBeVisible();
+      assert(await shortcuts.evaluate(el => el.previousElementSibling?.classList.contains('app-destinations')));
+      const mainBox = await main.boundingBox();
+      assert((await shortcuts.boundingBox()).y >= mainBox.y + mainBox.height + 8,
+        'Main navigation must appear above the separate conversion shortcuts');
+      await onScreen(shortcuts.locator('button').last());
+      if (process.env.NFO_SHOTS && engine === 'chromium') {
+        await page.screenshot({animations:'disabled',path:path.join(process.env.NFO_SHOTS, 'menu-' + width + '.png')});
+      }
+      await menu.focus();
+      await page.keyboard.press('Tab');
+      await expect(main.locator('button:visible').first()).toBeFocused();
       const labelFits = await menu.evaluate((button) => {
         const bounds = button.getBoundingClientRect();
         const lines = button.querySelectorAll('.app-menu-title > *');

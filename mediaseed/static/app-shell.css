@@ -236,9 +236,17 @@ body { font-size: 1rem; }
   gap:8px;
 }
 #app-more-panel > #app-view-shortcuts {
-  margin-bottom:10px;
-  padding-bottom:10px;
-  border-bottom:1px solid var(--line);
+  margin-top:10px;
+  padding-top:10px;
+  border-top:1px solid var(--line);
+}
+#app-more-panel > #app-view-shortcuts[aria-label]::before {
+  content:attr(aria-label);
+  grid-column:1 / -1;
+  padding-inline:8px;
+  color:var(--muted);
+  font-size:.78rem;
+  font-weight:600;
 }
 #app-view-shortcuts .cv-icon {flex:none;width:18px;height:18px}
 #app-view-shortcuts .cv-count {margin-inline-start:auto}

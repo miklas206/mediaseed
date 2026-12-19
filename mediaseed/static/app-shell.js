@@ -42,7 +42,7 @@
   shortcuts.hidden = true;
   const destinations = document.createElement('div');
   destinations.className = 'app-destinations';
-  panel.append(shortcuts, destinations);
+  panel.append(destinations, shortcuts);
   const title = document.createElement('span');
   const section = document.createElement('small');
   const current = document.createElement('strong');
