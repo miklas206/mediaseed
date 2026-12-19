@@ -104,3 +104,24 @@ def test_fresh_and_upgrade_images_include_audio_toolchain():
         assert 'ffmpeg' in source and 'mkvtoolnix' in source
     # COPY includes the new module on fresh builds and replacement worker images.
     assert 'COPY mediaseed ./mediaseed' in (root/'converter/Dockerfile').read_text()
+
+
+@pytest.mark.parametrize('previous', [
+    None, {}, {'mem_limit':'3g', 'memswap_limit':'3g'},
+    {'mem_limit':str(3 * 1024**3), 'memswap_limit':3 * 1024**3},
+])
+def test_worker_memory_for_fresh_install_and_legacy_4k_jobs(tmp_path, previous):
+    app = {'Mounts':[{'Destination':'/downloads','Source':str(tmp_path)}]}
+    def install(old):
+        return installer.configuration(app,1000,1000,tmp_path/'queue','worker',toolkit=True,previous=old)[0]
+    worker = install(previous)
+    assert worker['mem_limit'] == worker['memswap_limit'] == '6g'
+    assert install(worker) == worker
+
+
+@pytest.mark.parametrize('limits', [
+    {'mem_limit':'2g','memswap_limit':'2g'}, {'mem_limit':'3g','memswap_limit':'5g'},
+    {'mem_limit':'8g'}, {'mem_limit':'8g','memswap_limit':-1},
+])
+def test_custom_worker_limits_are_preserved(limits):
+    assert installer.worker_limits({**limits,'image':'old'}) == limits

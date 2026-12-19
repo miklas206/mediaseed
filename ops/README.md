@@ -91,3 +91,9 @@ Tjenesten følger kun de direkte medieprocesser, der hører til en aktiv konvert
 Pausetiderne er mål for arbejdstid, ikke garantier om faktisk båndbredde. Den gamle MKV-editor i versioner før 0.1.81 har en fast tidsgrænse og bliver ikke bremset. Andre belastninger som downloads, scanning og medieafspilning på andre servere styres ikke her.
 
 Kontrollér med `systemctl status mediaseed-plex-priority` og `cat /run/mediaseed-plex-priority/status.json` som administrator. Feltet `hold` er den planlagte pauseandel. Hvis tjenesten ikke kan aflæse Plex, vises `unknown`. Ved manglende eller ukendt worker afventer den og logger årsagen. Stop eller tilbagerul med `systemctl disable --now mediaseed-plex-priority`. Tjenesten genoptager ved stop en proces, som den selv har sat på pause. Tidligere program- og enhedsfiler gemmes ved ændringer under `/opt/mediahub/maintenance/mediaseed-plex-priority`.
+
+## Hukommelse til 4K-konvertering
+
+Ved installation af konverteringsprocessen sætter `deploy/install_conversion.py` som standard et loft på 6 GiB systemhukommelse. Lange 4K-job med flere lydspor kan overskride det tidligere loft på 3 GiB. Ved opgradering hæves det tidligere standardpar på 3 GiB for både hukommelse og samlet hukommelse med swap. Andre konfigurerede grænser bevares. Loftet reserverer ingen RAM på forhånd. Plex-prioriteringen og kodningsprofilen er uændrede.
+
+Hvis en proces stopper under kodning, kontrollér workerens `memory.events` og værtens kernelog for det pågældende tidspunkt og container-id. Bevar anmodning og arbejdsmappe ved genoptagelse. Annullering fjerner midlertidige resultater. Ved genoptagelse kontrollerer MediaSeed allerede færdige film igen og genstarter kodningen af den afbrudte film.

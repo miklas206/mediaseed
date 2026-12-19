@@ -54,7 +54,19 @@ def call(args, timeout=120):
     return result.stdout.strip()
 
 
-def configuration(app, uid, gid, queue, image, toolkit=False):
+def worker_limits(previous=None):
+    """Raise only our original paired, swap-free default. Compose normalizes to bytes."""
+    previous = previous or {}
+    keys = ('mem_limit', 'memswap_limit')
+    legacy = {'3g', str(3 * 1024**3)}
+    if not any(k in previous for k in keys) or all(
+        str(previous.get(k)).lower() in legacy for k in keys
+    ):
+        return dict.fromkeys(keys, '6g')
+    return {k: previous[k] for k in keys if k in previous}
+
+
+def configuration(app, uid, gid, queue, image, toolkit=False, previous=None):
     roots = []
     mounts = [{'type':'bind','source':str(queue),'target':'/conversion'}]
     for mount in app['Mounts']:
@@ -70,7 +82,7 @@ def configuration(app, uid, gid, queue, image, toolkit=False):
               'environment':{'MEDIASEED_CONVERSION_QUEUE':'/conversion','MEDIASEED_CONVERSION_ROOTS':json.dumps(roots)},
               'cap_drop':['ALL'], 'security_opt':['no-new-privileges:true'], 'init':True,
               'labels':{'org.mediahub.package':'org.mediahub.mediaseed-converter'},
-              'mem_limit':'3g','memswap_limit':'3g','cpus':2,'restart':'unless-stopped',
+              **worker_limits(previous),'cpus':2,'restart':'unless-stopped',
               'logging':{'driver':'json-file','options':{'max-size':'5m','max-file':'2'}}}
     if toolkit:
         result['deploy']={'resources':{'reservations':{'devices':[{'driver':'nvidia','count':1,'capabilities':['gpu']}]}}}
@@ -143,12 +155,12 @@ def main():
     uid=int(call(['docker','exec',args.app,'id','-u']));gid=int(call(['docker','exec',args.app,'id','-g']))
     existing_queue=next((m for m in app['Mounts'] if m['Destination']=='/conversion'),None)
     queue=Path(existing_queue['Source']) if existing_queue else compose.parent/'conversion-state'
-    worker,roots=configuration(app,uid,gid,queue,args.image,args.toolkit)
     old_worker=config['services'].get('conversion-worker')
+    worker,roots=configuration(app,uid,gid,queue,args.image,args.toolkit,old_worker)
     if old_worker:
         if old_worker.get('labels',{}).get('org.mediahub.package')!='org.mediahub.mediaseed-converter':
             raise ValueError('Existing conversion-worker service is not owned by MediaSeed; configuration was preserved')
-        for key in ('mem_limit','memswap_limit','cpus','restart','logging'):
+        for key in ('cpus','restart','logging'):
             if key in old_worker:worker[key]=old_worker[key]
     if queue.is_symlink(): raise ValueError('Conversion state cannot be a symbolic link')
     queue.mkdir(exist_ok=True,mode=0o700)
