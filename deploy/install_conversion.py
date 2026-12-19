@@ -181,6 +181,8 @@ for name in json.loads(os.environ['MEDIASEED_PREPARE_ROOTS']):
         if normalized==baseline:
             from install_seeding_storage import install_for_app
             install_for_app(args.app)
+            from install_plex_priority import provision
+            provision(args.app)
             print('Conversion worker configuration already current');return
         prepare_worker_upgrade(queue,args.restart_active,lambda:call(['docker','compose','-p',project,'-f',str(compose),'stop','--timeout','45','conversion-worker']))
         if compose.read_bytes()!=original: raise ValueError('Compose changed during preparation')
@@ -193,6 +195,8 @@ for name in json.loads(os.environ['MEDIASEED_PREPARE_ROOTS']):
     finally: temporary.unlink(missing_ok=True)
     from install_seeding_storage import install_for_app
     install_for_app(args.app)
+    from install_plex_priority import provision
+    provision(args.app)
     print('Conversion worker installed; existing downloads, credentials and seeding policies preserved')
 
 

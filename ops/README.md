@@ -81,3 +81,13 @@ Run `python3 -m unittest discover -s ops -p 'test_*.py' -v`.
 FjordSeed reference: `qlerup/fjordseed`, `main`,
 `a6e5699ce59a76aa996629fc25f486b6e8d0a0fb`; its exact-hash recheck/stop sequencing
 was inspected. This operator watch uses MediaSeed's own existing integration.
+
+## Plex-prioritet på konverteringsværten
+
+På en lokal Linux-vært med systemd, Docker, Python med pidfd og MediaHubs Plex GPU-adapter installerer `deploy/install_conversion.py` automatisk `mediaseed-plex-priority.service` ved både oprettelse og opdatering af den administrerede konverteringsproces. Eksisterende installationer med den lokale adapter kan også få tjenesten alene via `python3 deploy/install_plex_priority.py` som root. Installationen kræver ingen containerændringer. Der er ingen ny forbindelse fra konverteringscontaineren, og Plex-nøglen forbliver i Plex-adapteren.
+
+Tjenesten følger kun de direkte medieprocesser, der hører til en aktiv konvertering i den administrerede worker. Den kontrollerer den lokale sessionsliste og transkodning under arbejdet. Ved videotranskodning eller buffering holder den NVEncC på pause og venter otte sekunder efter sidste positive observation, før den slipper koderen. Den frigør ikke den allerede reserverede GPU-hukommelse. Ved direkte afspilning dæmpes kodning og tunge disktrin med korte pauser. Ukendt status giver forsigtig drift. Ved tom sessionsliste fortsætter konverteringen uden begrænsning efter ventetiden. Indstillinger for lyd, video, bitrate og originalkontrol ændres ikke.
+
+Pausetiderne er mål for arbejdstid, ikke garantier om faktisk båndbredde. Den gamle MKV-editor i versioner før 0.1.81 har en fast tidsgrænse og bliver ikke bremset. Andre belastninger som downloads, scanning og medieafspilning på andre servere styres ikke her.
+
+Kontrollér med `systemctl status mediaseed-plex-priority` og `cat /run/mediaseed-plex-priority/status.json` som administrator. Feltet `hold` er den planlagte pauseandel. Hvis tjenesten ikke kan aflæse Plex, vises `unknown`. Ved manglende eller ukendt worker afventer den og logger årsagen. Stop eller tilbagerul med `systemctl disable --now mediaseed-plex-priority`. Tjenesten genoptager ved stop en proces, som den selv har sat på pause. Tidligere program- og enhedsfiler gemmes ved ændringer under `/opt/mediahub/maintenance/mediaseed-plex-priority`.
