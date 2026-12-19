@@ -1,4 +1,4 @@
-"""Track selection, E-AC-3 verification and actual synthetic media integration."""
+"""Track selection, AC-3 verification and actual synthetic media integration."""
 import asyncio
 import copy
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 from mediaseed.conversion import atomic, ConversionChoice, fingerprint
-from mediaseed.conversion_audio import append_eac3,extra_signature,source_track
+from mediaseed.conversion_audio import prepare_audio,extra_signature,source_track
 from mediaseed.conversion_media import validate,probe,restore_flags
 from mediaseed.conversion_options import selected_streams
 from test_conversion import setup,choice,result
@@ -22,14 +22,16 @@ def test_selection_order_default_and_extra_validation():
     assert selected_streams(before,'audio',options)==[before['streams'][1],before['streams'][-1]]
     assert source_track(before)['codec_name']=='ac3'
     assert extra_signature(before) is None
-    before['streams'][-1]['channels']=6
+    before['streams'][-1].update(channels=6, codec_name='flac')
+    before['streams'].insert(1,before['streams'].pop())
     result=copy.deepcopy(before)
     signature=extra_signature(before,options)
-    result['streams'].append({'codec_type':'audio','codec_name':signature[0],'channels':signature[2],'sample_rate':'48000','bit_rate':'768000','channel_layout':'5.1(side)',
+    result['streams'].append({'codec_type':'audio','codec_name':signature[0],'channels':signature[2],'sample_rate':'48000','bit_rate':'640000','channel_layout':'5.1(side)',
                              'tags':{'language':signature[1],'title':signature[3]}})
-    validate(before,result,options,eac3=True)
-    result['streams'][-1]['codec_name']='aac'
-    with pytest.raises(ValueError,match='audio'):validate(before,result,options,eac3=True)
+    result['streams'].insert(2,result['streams'].pop())
+    validate(before,result,options,compatibility=True)
+    result['streams'][2]['codec_name']='aac'
+    with pytest.raises(ValueError,match='audio'):validate(before,result,options,compatibility=True)
 
 
 def test_new_jobs_require_originals_and_disallow_per_file_exclusion(setup,monkeypatch):
@@ -43,16 +45,16 @@ def test_new_jobs_require_originals_and_disallow_per_file_exclusion(setup,monkey
     assert not manager.records()
     asyncio.run(manager.create(choice()))
     job=manager.records()[0]
-    assert job['audioEac3'] is True and 'audioTracks' not in job['files'][0]
+    assert job['audioAc3Backup'] is True and 'audioTracks' not in job['files'][0]
     record,out=result(manager,queue)
-    receipt=out/'.mediaseed-converted.json';value=json.loads(receipt.read_text());value.pop('audioEac3');atomic(receipt,value)
+    receipt=out/'.mediaseed-converted.json';value=json.loads(receipt.read_text());value.pop('audioAc3Backup');atomic(receipt,value)
     asyncio.run(manager.tick())
     assert manager.records()[0]['status']=='error'
     assert (root/'Release/Film.mkv').read_bytes()==b'x'*1000
 
 
 @pytest.mark.parametrize('codec,channels',[('ac3',2),('flac',8),('eac3',6),('ac3',6),('aac',2),('commentary',6)])
-def test_real_eac3_append_preserves_original_packets(tmp_path,codec,channels):
+def test_real_ac3_backup_preserves_original_packets(tmp_path,codec,channels):
     if not all(shutil.which(tool) for tool in ('ffmpeg','ffprobe','mkvmerge','mkvpropedit')):
         pytest.skip('FFmpeg and MKVToolNix required for real media integration')
     target=tmp_path/'video.mkv'
@@ -63,28 +65,29 @@ def test_real_eac3_append_preserves_original_packets(tmp_path,codec,channels):
         '-t','1','-c:v','ffv1','-c:a',codec,'-metadata:s:a:0','language=dan',
         '-metadata:s:a:0','title=Commentary' if commentary else 'title=Original','-disposition:a:0','default',str(target)],check=True,capture_output=True)
     before=probe(target)
-    def hashes():
-        return subprocess.check_output(['ffmpeg','-v','error','-i',str(target),'-map','0:v:0','-map','0:a:0','-c','copy','-f','streamhash','-'])
+    def hashes(index=0):
+        return subprocess.check_output(['ffmpeg','-v','error','-i',str(target),'-map','0:v:0','-map',f'0:a:{index}','-c','copy','-f','streamhash','-'])
     original_hashes=hashes()
     source=tmp_path/'original.mkv'
     shutil.copyfile(target,source)
     stages = []
-    append_eac3(before,target,original=source,report=lambda stage,*args: stages.append(stage))
+    prepare_audio(before,target,original=source,report=lambda stage,*args: stages.append(stage))
     restore_flags(before,target)
     after=probe(target)
-    validate(before,after,eac3=True)
-    assert hashes()==original_hashes
+    validate(before,after,compatibility=True)
+    assert hashes(int(codec=="eac3"))==original_hashes
     audio=[s for s in after['streams'] if s['codec_type']=='audio']
-    add = channels >= 6 and codec != 'eac3' and not commentary
+    add = channels >= 6 and codec != 'ac3' and not commentary
     assert ('backup' in stages) == add
     assert stages[-1] == 'merge'
     assert len(audio)==1+add
     if add:
-        assert audio[-1]['codec_name']=='eac3' and audio[-1]['channels']==6
-        assert audio[-1]['bit_rate']=='768000' and 'Atmos' not in audio[-1]['tags']['title']
-        assert not audio[-1]['disposition']['default']
+        backup=audio[0 if codec=='eac3' else 1]
+        assert backup['codec_name']=='ac3' and backup['channels']==6
+        assert backup['bit_rate']=='640000' and 'Atmos' not in backup['tags']['title']
+        assert [t['disposition']['default'] for t in audio]==[1,0]
     assert extra_signature(after) is None
-    assert not list(tmp_path.glob('*.eac3.mka')) and not list(tmp_path.glob('*.audio.mkv'))
+    assert not list(tmp_path.glob('*.backup.mka')) and not list(tmp_path.glob('*.audio.mkv'))
 
 
 def test_audio_endpoint_auth_file_scope_and_changed_original(tmp_path,monkeypatch):
@@ -118,14 +121,14 @@ def test_legacy_preferences_and_jobs_keep_their_saved_contract(setup):
     manager.save_preferences('test',ConversionPreferences(options={'audio':'none'}))
     assert manager.preferences('test')['options']['audio']=='all'
     asyncio.run(manager.create(choice()))
-    job=manager.records()[0];job.pop('audioEac3');manager.save(job)
+    job=manager.records()[0];job.pop('audioAc3Backup');manager.save(job)
     record,out=result(manager,queue)
-    receipt=out/'.mediaseed-converted.json';value=json.loads(receipt.read_text());value.pop('audioEac3');atomic(receipt,value)
+    receipt=out/'.mediaseed-converted.json';value=json.loads(receipt.read_text());value.pop('audioAc3Backup');atomic(receipt,value)
     asyncio.run(manager.tick())
     assert manager.records()[0]['status']=='complete'
 
 
-def test_main_surround_not_default_commentary_is_eac3_source():
+def test_main_surround_not_default_commentary_is_ac3_source():
     tracks={'streams':[
         {'codec_type':'audio','codec_name':'flac','channels':2,'tags':{'title':'Commentary by directors','language':'eng'},'disposition':{'default':1}},
         {'codec_type':'audio','codec_name':'dts','channels':6,'tags':{'title':'DTS-HD MA 5.1','language':'eng'}}]}
@@ -144,10 +147,10 @@ def test_main_language_backup_and_quality(lang, channels, title, needed):
     data = media()
     data['streams'][0]['tags'] = {'BPS':'68975172'}
     data['streams'][1]['profile'] = 'Dolby TrueHD + Dolby Atmos'
-    data['streams'].append(dict(codec_type='audio', codec_name='eac3', channels=channels,
+    data['streams'].append(dict(codec_type='audio', codec_name='ac3', channels=channels,
                                 tags=dict(language=lang,title=title)))
     info = describe(data)
-    assert info['extraBps'] == (768000 if needed else 0)
+    assert info['extraBps'] == (640000 if needed else 0)
     assert info['videoBps'] == 68975172 and info['mainAudio'] == 'Dolby TrueHD Atmos'
     assert 'Atmos' not in info['audioFormats'][-1]
     sizes = comparison(info, 40*1024**3)['sizes']
@@ -166,3 +169,83 @@ def test_audio_integrity_rejects_replaced_packets(tmp_path):
                         str(path)],check=True)
     with pytest.raises(AudioIntegrityError):
         verify_originals(source,target,probe(source),probe(target),tmp_path,threading.Event(),tmp_path/'cancel')
+
+
+def test_truehd_first_and_only_atmos_preserved():
+    from mediaseed.conversion_audio import audio_plan
+    data = media()
+    master = data['streams'][1]
+    master['profile'] = 'Dolby TrueHD + Dolby Atmos'
+    ddp = dict(codec_type='audio', codec_name='eac3', channels=6, tags={'language':'eng'},
+               profile='Dolby Digital Plus + Dolby Atmos', disposition={'default':1})
+    data['streams'].insert(1, ddp)
+    assert [i for i, _ in audio_plan(data)] == [1, None, 0]
+    assert [i for i, _ in audio_plan(data, legacy=True)] == [0, 1]
+    data['streams'].remove(master)
+    assert [i for i, _ in audio_plan(data)] == [0, None]
+    ddp.pop('profile')
+    ddp['tags']['title'] = 'Atmos'
+    assert [i for i, _ in audio_plan(data)] == [None, 0]
+
+
+@pytest.mark.parametrize('direct,existing', [(True,True), (True,False), (False,True), (False,False)])
+def test_mixed_tracks_reorder_and_verify_each_packet(tmp_path,direct,existing):
+    import threading
+    from mediaseed.conversion_audio import verify_originals
+    if not all(shutil.which(tool) for tool in ('ffmpeg','ffprobe','mkvmerge','mkvpropedit')):
+        pytest.skip('FFmpeg and MKVToolNix required')
+    source, target = tmp_path/'source.mkv', tmp_path/'target.mkv'
+    args = ['ffmpeg','-v','error','-f','lavfi','-i','color=s=64x64:r=24:d=1',
+            '-f','lavfi','-i','anullsrc=r=48000:cl=5.1:d=1','-map','0:v',
+            '-c:v','libx265','-x265-params','pools=1:frame-threads=1']
+    for i, codec in enumerate(['eac3','flac'] + (['ac3'] if existing else [])):
+        args += ['-map','1:a',f'-c:a:{i}',codec,f'-metadata:s:a:{i}','language=eng',
+                 f'-disposition:a:{i}','default' if not i else '0']
+    subprocess.run(args + [str(source)], check=True, capture_output=True)
+    shutil.copyfile(source, target)
+    before = probe(source)
+    prepare_audio(before,target,original=source if direct else None)
+    restore_flags(before,target)
+    after = probe(target)
+    tracks = selected_streams(after, 'audio')
+    assert [s['codec_name'] for s in tracks] == ['flac','ac3','eac3']
+    assert [s['disposition']['default'] for s in tracks] == [1,0,0]
+    validate(before, after, compatibility=True)
+    result = verify_originals(source,target,before,after,tmp_path,threading.Event(),tmp_path/'cancel')
+    assert result['backupAdded'] == (not existing)
+    if not existing:
+        tracks[1]['bit_rate'] = '448000'
+        with pytest.raises(ValueError,match='audio'):
+            validate(before,after,compatibility=True)
+    after['streams'] = [after['streams'][0], *reversed(tracks)]
+    with pytest.raises(ValueError,match='audio'):
+        validate(before,after,compatibility=True)
+
+
+def test_existing_eac3_job_can_still_publish_verified_result(setup):
+    manager,root,queue,*_=setup
+    asyncio.run(manager.create(choice()))
+    job=manager.records()[0]
+    job.pop('audioAc3Backup')
+    job['audioEac3']=True
+    manager.save(job)
+    record,out=result(manager,queue)
+    receipt=out/'.mediaseed-converted.json'
+    value=json.loads(receipt.read_text())
+    value.pop('audioAc3Backup')
+    value['audioEac3']=True
+    atomic(receipt,value)
+    asyncio.run(manager.tick())
+    assert manager.records()[0]['status']=='complete'
+
+
+def test_old_worker_cannot_accept_new_backup_jobs(setup):
+    import time
+    manager,root,queue,*_=setup
+    atomic(queue/'worker.json',dict(at=time.time(),ready=True,
+           capabilities=['conversion-options-v1','conversion-audio-v2','audio-copy-sha256']))
+    assert not manager.readiness()['ready']
+    assert 'AC-3' in manager.readiness()['reason']
+    with pytest.raises(HTTPException):
+        asyncio.run(manager.create(choice()))
+    assert not manager.records()

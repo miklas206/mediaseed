@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix='mediaseed-gpu-qualification-') as folde
         '-c:v','ffv1','-c:a','aac','-c:s','srt','-metadata:s:a:0','language=dan','-metadata:s:s:0','language=dan',str(source)],
         check=True,capture_output=True,timeout=90)
     before=hashlib.sha256(source.read_bytes()).hexdigest()
-    queue=temp/'queue';queue.mkdir();atomic(queue/'worker.json',{'ready':True,'at':time.time(),'capabilities':['conversion-options-v1','conversion-audio-v2','audio-copy-sha256']})
+    queue=temp/'queue';queue.mkdir();atomic(queue/'worker.json',{'ready':True,'at':time.time(),'capabilities':['conversion-options-v1','conversion-audio-v2','ac3-backup-v1','audio-copy-sha256']})
     @contextmanager
     def database():
         with sqlite3.connect(temp/'jobs.db') as db:yield db

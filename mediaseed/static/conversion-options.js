@@ -133,7 +133,7 @@
     controls.preset.addEventListener('change', explain);
     set.append(presetHelp);
     check('dolby_vision', 'Keep Dolby Vision (profile 7 becomes 8.1)');
-    set.append(element('p', t('If needed, we add a lossy E-AC-3 5.1 backup at 768 kbit/s in the main language. No new Atmos or stereo upmix.'), 'muted'));
+    set.append(element('p', t('We keep all originals. TrueHD Atmos comes first. Other E-AC-3 tracks go last unless they are the only Atmos option. If needed, surround gets a lossy AC-3 5.1 backup at 640 kbit/s without Atmos. Stereo stays stereo.'), 'muted'));
     select('subtitles', 'Embedded subtitles', [
       ['all', 'Keep all subtitles'],
       ['languages', 'Selected languages only'],
@@ -217,7 +217,7 @@
         : t('Original bitrate unavailable'),
       t('About {size}', {size: bytes(info.sizes[target])}),
       info.mainAudio,
-      info.extraBps ? '+ E-AC-3 5.1 · 768 kbit/s' : info.extraBps === 0 ? t('No backup needed') : '',
+      info.extraBps ? '+ AC-3 5.1 · 640 kbit/s' : info.extraBps === 0 ? t('No backup needed') : '',
     ];
     if (info.videoBps && target * 1e6 >= info.videoBps)
       parts.push(t('A higher target cannot restore detail.'));

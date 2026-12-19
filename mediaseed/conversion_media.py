@@ -68,7 +68,7 @@ def command(source,target,bitrate,data,reader=None,options=None):
     if dv and policy['dolby_vision']:args+=['--dolby-vision-profile','8.1','--dolby-vision-rpu','copy']
     return args
 
-def validate(original,result,options=None,eac3=False):
+def validate(original,result,options=None,compatibility=False,legacy=False):
     policy=options_dict(options)
     before,after=video(original),video(result)
     for field in ('width','height','pix_fmt','color_transfer','color_primaries','color_space'):
@@ -85,25 +85,24 @@ def validate(original,result,options=None,eac3=False):
         return float(stream.get('duration',data['format']['duration']))
     if abs(duration(original)-duration(result))>3:
         raise ValueError('Kontrol fejlede: videospor er afkortet.')
-    def tracks(data,kind,expected=False):
-        return Counter((s.get('codec_name'),s.get('tags',{}).get('language','und'),s.get('channels'),
-                        s.get('tags',{}).get('title',''),s.get('disposition',{}).get('default',0),s.get('disposition',{}).get('forced',0))
-                       for s in (selected_streams(data,kind,policy) if expected else [s for s in data['streams'] if s['codec_type']==kind]))
+    def signature(s):
+        return (s.get('codec_name'),s.get('tags',{}).get('language','und'),s.get('channels'),
+                s.get('tags',{}).get('title',''),s.get('disposition',{}).get('default',0),
+                s.get('disposition',{}).get('forced',0))
     for kind in ('audio','subtitle','attachment'):
-        expected=tracks(original,kind,True)
-        if kind=='audio' and eac3:
-            from mediaseed.conversion_audio import extra_signature
-            signature=extra_signature(original,policy)
-            if signature:
-                expected[signature]+=1
-                extra = [s for s in result['streams'] if s['codec_type']=='audio'][-1:]
-                from mediaseed.conversion_audio import RATE
-                if (not extra or extra[0].get('codec_name') != 'eac3'
-                        or extra[0].get('channel_layout') not in ('5.1', '5.1(side)')
-                        or extra[0].get('sample_rate') != '48000'
-                        or int(extra[0].get('bit_rate', 0)) != RATE):
-                    raise ValueError('Kontrol fejlede for E-AC-3 audio.')
-        if expected!=tracks(result,kind):raise ValueError('Kontrol fejlede: '+kind+'-spor ændret.')
+        actual = [s for s in result['streams'] if s['codec_type'] == kind]
+        if kind == 'audio' and compatibility:
+            from mediaseed.conversion_audio import RATE, audio_plan
+            plan = audio_plan(original, policy, legacy)
+            if [signature(s) for _, s in plan] != list(map(signature, actual)):
+                raise ValueError('Kontrol fejlede: audio-spor eller rækkefølge ændret.')
+            for (index, _), track in zip(plan, actual):
+                if index is None and (track.get('channel_layout') not in ('5.1', '5.1(side)')
+                        or track.get('sample_rate') != '48000'
+                        or int(track.get('bit_rate', 0)) != (768000 if legacy else RATE)):
+                    raise ValueError('Kontrol fejlede for ekstra audio-spor.')
+        elif Counter(map(signature, selected_streams(original,kind,policy))) != Counter(map(signature, actual)):
+            raise ValueError('Kontrol fejlede: '+kind+'-spor ændret.')
     chapters=original.get('chapters',[]) if policy['chapters'] else []
     if len(chapters)!=len(result.get('chapters',[])):
         raise ValueError('Kontrol fejlede: kapitler mangler.')
@@ -120,12 +119,15 @@ def validate(original,result,options=None,eac3=False):
     if not policy['dolby_vision'] and (dovi(result) or result.get('_rpu_frames')):
         raise ValueError('Kontrol fejlede: Dolby Vision blev ikke fjernet.')
 
-def restore_flags(original,target,options=None,report=None,cancelled=None):
+def restore_flags(original,target,options=None,report=None,cancelled=None,legacy=False):
     # NVEncC's unqualified disposition copy may apply the first track's flags
     # to all tracks. Correct MKV headers in place, without remuxing DV video.
     args=['mkvpropedit',str(target)]
     for kind,prefix in (('audio','a'),('subtitle','s')):
-        for index,stream in enumerate(selected_streams(original,kind,options),1):
+        from mediaseed.conversion_audio import audio_plan
+        streams = ([s for _, s in audio_plan(original, options, legacy)] if kind == 'audio'
+                   else selected_streams(original,kind,options))
+        for index,stream in enumerate(streams,1):
             args+=['--edit',f'track:{prefix}{index}','--set','flag-default='+str(stream.get('disposition',{}).get('default',0)),
                    '--set','flag-forced='+str(stream.get('disposition',{}).get('forced',0))]
     # Rebuild statistics instead of retaining the original video's old bitrate.

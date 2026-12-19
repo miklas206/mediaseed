@@ -8,7 +8,7 @@ import threading
 from pathlib import Path
 
 from mediaseed.conversion import atomic, fingerprint
-from mediaseed.conversion_audio import append_eac3, verify_originals
+from mediaseed.conversion_audio import prepare_audio, verify_originals
 from mediaseed.conversion_media import dovi, probe, restore_flags, validate, video
 from mediaseed.conversion_naming import output_name
 from mediaseed.conversion_options import options_dict
@@ -138,11 +138,12 @@ def prepare(job, incoming, size, checksum):
     res = subprocess.run(args, capture_output=True, timeout=timeout, check=False)
     if res.returncode not in (0, 1):
         raise ValueError()
-    append_eac3(before, target)
-    restore_flags(before, target)
+    legacy = job.get("audioEac3") is True
+    prepare_audio(before, target, legacy=legacy)
+    restore_flags(before, target, legacy=legacy)
     after = probe(target)
-    validate(before, after, eac3=True)
-    stats = verify_originals(source, target, before, after, incoming.parent, threading.Event(), incoming.parent / '.cancel')
+    validate(before, after, compatibility=True, legacy=legacy)
+    stats = verify_originals(source, target, before, after, incoming.parent, threading.Event(), incoming.parent / '.cancel', legacy=legacy)
     if (
         target.stat().st_size >= entry["size"]
         or fingerprint(source) != entry["identity"]
@@ -173,7 +174,7 @@ def prepare(job, incoming, size, checksum):
             "companionIdentities": companions,
             "bitrate": job["bitrate"],
             "options": options_dict(),
-            "audioEac3": True,
+            "audioEac3" if legacy else "audioAc3Backup": True,
             "audioVerified": True,
             "measured": [stats],
         },

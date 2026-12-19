@@ -534,7 +534,7 @@
   }
   const stageLabels = {
     video: 'Encoding video',
-    backup: 'Creating E-AC-3 5.1',
+    backup: 'Creating AC-3 5.1',
     merge: 'Combining video and audio',
     metadata: 'Checking tracks and chapters',
     checkSource: 'Checking the original audio',
@@ -577,7 +577,7 @@
       t('Updated {time} ago', {time: duration(age)}));
     const label = job.kind === 'mux' && job.stage === 'checkSource' ? 'Checking the original file'
       : job.kind === 'mux' && job.stage === 'checkCopy' ? 'Checking the combined file'
-      : stageLabels[job.stage] || phases[job.status];
+      : job.stage === 'backup' && job.audioEac3 ? 'Creating E-AC-3 5.1' : stageLabels[job.stage] || phases[job.status];
     setText(stage.querySelector('span'), t(label));
     const percent = Math.max(0, Math.min(99.9, Math.floor((fraction || 0) * 10) / 10));
     setText(stage.querySelector('strong'), fraction == null ? '' : percent.toLocaleString(locale()) + ' %');
@@ -720,14 +720,14 @@
         ),
       );
     if (!mux && job.audioVerified) {
-      details.append(element('p', t('Original audio verified · E-AC-3 backups added {count}', {count: job.backupCount})));
+      details.append(element('p', t(job.audioEac3 ? 'Original audio verified · E-AC-3 backups added {count}' : 'Original audio verified · AC-3 backups added {count}', {count: job.backupCount})));
       for (const [i, stats] of (job.measured || []).entries()) {
         const rate = MediaSeedConversionOptions.mbps;
         const name = MediaSeedFilms.name(job.filmOrder?.[i], String(i + 1));
         details.append(element('p', (job.fileCount > 1 ? name + ' · ' : '') +
           t('Video {from} → {to} Mbit/s · Total {total} Mbit/s', {
             from: rate(stats.sourceVideoBps), to: rate(stats.videoBps), total: rate(stats.totalBps),
-          }) + (stats.backupAdded ? ' · + E-AC-3 5.1' : ''), 'muted'));
+          }) + (stats.backupAdded ? (job.audioEac3 ? ' · + E-AC-3 5.1' : ' · + AC-3 5.1') : ''), 'muted'));
       }
     }
     if (named) location(t('Source name'), job.name);

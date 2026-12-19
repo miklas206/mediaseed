@@ -142,6 +142,8 @@ class Conversions:
                     reason = 'The conversion worker is offline. Originals are preserved.'
                 elif value.get('ready') is True and 'audio-copy-sha256' not in value.get('capabilities', []):
                     reason = 'Update the conversion worker to verify every original audio track.'
+                elif value.get('ready') is True and 'ac3-backup-v1' not in value.get('capabilities', []):
+                    reason = 'Update the conversion worker for AC-3 backups. Existing jobs are preserved.'
                 elif value.get('ready') is True:
                     return {'ready': True, 'reason': '', 'encoder': 'NVIDIA HEVC','capabilities':value.get('capabilities',[])}
                 else:
@@ -284,7 +286,7 @@ class Conversions:
                 raise HTTPException(409, 'Converted library folder must not be a symbolic link')
             work.mkdir(mode=0o700)
             self.queue.mkdir(mode=0o700, parents=True, exist_ok=True)
-            job = {'audioEac3': True, 'id': identifier, 'created': time.time(), 'status': 'queued', 'hash': row['hash'],
+            job = {'audioAc3Backup': True, 'id': identifier, 'created': time.time(), 'status': 'queued', 'hash': row['hash'],
                    'sourceVideoCount': len(videos),
                    'added': row.get('added_on'), 'name': str(row.get('name', ''))[:500], 'bitrate': choice.bitrate,
                    'source': str(source_root), 'work': str(work), 'destination': str(target),
@@ -414,6 +416,7 @@ class Conversions:
             'outputBytes': job.get('outputBytes'), 'potentialSavingBytes': max(0, job['originalBytes']-job.get('outputBytes', job['originalBytes'])),
             'destination': job['destination'], 'originalsRetained': job.get('originalRemoval',{}).get('status')!='removed',
             'audioAc3': bool(job.get('audioAc3')),
+            'audioAc3Backup': bool(job.get('audioAc3Backup')),
             'audioEac3': bool(job.get('audioEac3')),
             'backupCount': job.get('backupCount', 0),
             'audioVerified': job.get('audioVerified', False),
@@ -504,6 +507,8 @@ class Conversions:
         receipt = json.loads((existing/'.mediaseed-converted.json').read_text())
         if job.get('options') is not None and options_dict(receipt.get('options'))!=protected_options(job['options']):
             raise ValueError('Output settings do not match the requested options')
+        if job.get('audioAc3Backup') and receipt.get('audioAc3Backup') is not True:
+            raise ValueError('Missing AC-3 policy verification')
         if job.get('audioEac3') and receipt.get('audioEac3') is not True:
             raise ValueError('Missing E-AC-3 policy verification')
         if receipt.get('id') != job['id'] or receipt.get('verified') is not True:
@@ -539,9 +544,9 @@ class Conversions:
         if not target.exists(): output.rename(target)
         if job.get('kind') != 'mux':
             job.update(audioVerified=True, measured=measured[:30])
-            if receipt.get('audioEac3'):
+            if receipt.get('audioEac3') or receipt.get('audioAc3Backup'):
                 job.pop('audioAc3', None)
-                job.update(audioEac3=True, backupCount=sum(bool(m.get('backupAdded')) for m in measured))
+                job.update(backupCount=sum(bool(m.get('backupAdded')) for m in measured))
             if 'options' in job:
                 job['options'] = protected_options(job['options'])
             for item in job['files']:

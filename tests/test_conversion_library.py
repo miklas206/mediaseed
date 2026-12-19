@@ -154,7 +154,7 @@ def test_queue_receipt_restart_and_history_cleanup_do_not_recommend_completed_mo
             files=[video.name],
             identities={video.name: fingerprint(video)},
             companionIdentities={sub.name: fingerprint(sub)},
-            audioEac3=True,
+            audioAc3Backup=True,
         ),
     )
     atomic(queue / (job["id"] + ".status.json"), dict(id=job["id"], state="ready"))

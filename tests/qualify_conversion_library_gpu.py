@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory(prefix="mediaseed-gpu-qualification-") as folde
         {
             "ready": True,
             "at": time.time(),
-            "capabilities": ["conversion-options-v1", "conversion-audio-v2", "audio-copy-sha256"],
+            "capabilities": ["conversion-options-v1", "conversion-audio-v2", "ac3-backup-v1", "audio-copy-sha256"],
         },
     )
 

@@ -5,7 +5,7 @@ from fractions import Fraction
 
 
 RATES = (20, 30, 40)
-SCHEMA = 2
+SCHEMA = 3
 
 
 def stream_rate(stream):
@@ -74,7 +74,7 @@ def describe(data):
 def plan(data, size, target):
     """Existing size model plus the compatibility track. VBR is not a prediction of perception."""
     duration = data['duration']
-    audio = data['audioBps'] + data.get('extraBps', 768_000 if data['audioBps'] else 0)
+    audio = data['audioBps'] + data.get('extraBps', 640_000 if data['audioBps'] else 0)
     expected = duration * (target * 1_000_000 + audio) / 8 * 1.02
     low = duration * (target * 800_000 + audio * .85) / 8
     high = duration * (target * 1_200_000 + audio * 1.15) / 8 * 1.03
