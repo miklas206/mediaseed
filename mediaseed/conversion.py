@@ -21,7 +21,7 @@ from mediaseed.conversion_options import ConversionOptions,options_dict,keep_com
 
 VIDEO = {'.mkv', '.mp4', '.m4v', '.avi', '.mov', '.ts', '.m2ts', '.webm'}
 TERMINAL = {'complete', 'cancelled'}
-STAGE_FIELDS = ('fps', 'speed', 'etaSeconds', 'stage', 'stageBytes', 'stageTotal', 'stagePercent', 'lastActivity')
+STAGE_FIELDS = ('fps', 'speed', 'etaSeconds', 'stage', 'stageBytes', 'stageTotal', 'stageRate', 'stagePercent', 'lastActivity')
 STABLE = {'uploading', 'stalledUP', 'forcedUP', 'stoppedUP', 'pausedUP', 'queuedUP'}
 
 
@@ -460,6 +460,8 @@ class Conversions:
                         job.pop(key, None)
                     for key in ('updated','started','currentFile','worker', *STAGE_FIELDS):
                         if key in status: job[key] = status[key]
+                    if state in {'encoding', 'muxing', 'verifying'}:
+                        job['error'] = None
                     if state == 'error':
                         job['error'] = {'mux':'Muxing eller kontrollen af lyd/billede fejlede. Begge originaler er bevaret. Analysér igen eller kontrollér mux-loggen.',
                                         'audio_integrity':'Original audio could not be verified. No copy was published.',

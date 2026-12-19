@@ -1,5 +1,11 @@
 # MediaSeed
 
+## 0.1.82 · Tid og fremdrift pr. trin
+
+Under **Konvertering → Kø** viser den øverste bjælke den samlede fremdrift og antallet af godkendte film. Den nederste viser det aktuelle trin. Når serveren kan måle en stabil læsning, vises hastighed og anslået resttid for trinnet efter mindst 12 sekunder. Pauser, spring og manglende målinger nulstiller estimatet. Den samlede procent er vægtet efter arbejdstrin og er ikke en tidsprognose.
+
+Åbn **Detaljer og placering** for at se, hvilke film der er godkendt, i gang eller venter. En ny video starter med sine egne målinger. En tidligere fejltekst ryddes, når jobbet arbejder igen.
+
 ## 0.1.81 · Filnavn og fremdrift i køen
 
 I **Konvertering → Kø** viser MediaSeed det valgte tag, den aktuelle video i pakken og den samlede fremdrift. **Detaljer og placering** viser den aktuelle videos planlagte filnavn, kildens navn og mappen til kopien hver for sig. Navngivningen og filerne er uændrede.

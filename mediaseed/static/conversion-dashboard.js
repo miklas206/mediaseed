@@ -552,21 +552,43 @@
     const quiet = job.lastActivity && now - job.lastActivity > 60;
     const offline = !job.pcPhase && job.kind !== 'mux' && latestJobs.ready === false;
     const encoding = job.status === 'encoding' && !stale && !quiet && !offline;
+    const amount = value => bytes(value).replace(/^(\d+)\.(\d+)/, (_,whole,part) =>
+      Number(whole + '.' + part).toLocaleString(locale(), {maximumFractionDigits: 1}));
     const reading = job.stageTotal > 0 && job.stageBytes != null;
     const fraction = reading ? (100 * job.stageBytes) / job.stageTotal : job.stagePercent;
     const stage = card.querySelector('.cv-phase');
+    const fresh = !stale && !quiet && !offline;
+    const rate = fresh && reading && job.stageRate > 0 && job.stageBytes < job.stageTotal
+      ? job.stageRate : null;
+    const position = job.fileNumber;
+    const nextFilm = position && position < job.fileCount && job.filmOrder?.[position];
+    const next = job.kind === 'mux' || job.pcPhase ? '' :
+      job.stage === 'checkSource' ? t('Next · Check the copied audio') :
+      job.stage === 'checkCopy' && nextFilm
+        ? t('Next · {film}', {film: MediaSeedFilms.name(nextFilm, '')}) :
+      job.stage === 'checkCopy' && position === job.fileCount ? t('Next · Final checks') :
+      job.stage === 'backup' ? t('Next · Combine video and audio') :
+      job.stage === 'merge' ? t('Next · Tracks and chapters') :
+      job.stage === 'video' ? t('Audio and checks follow the video') : '';
+    setText(card.querySelector('.cv-next'), offline ? '' : next);
+    const age = job.updated ? Math.max(0, Math.floor(now - job.updated)) : null;
+    setText(card.querySelector('.cv-updated'), age == null || offline ? '' :
+      age < 60 ? t('Updated {seconds} s ago', { seconds: age }) :
+      t('Updated {time} ago', {time: duration(age)}));
     const label = job.kind === 'mux' && job.stage === 'checkSource' ? 'Checking the original file'
       : job.kind === 'mux' && job.stage === 'checkCopy' ? 'Checking the combined file'
       : stageLabels[job.stage] || phases[job.status];
     setText(stage.querySelector('span'), t(label));
-    const percent = Math.max(0, Math.min(99, Math.floor(fraction || 0)));
-    setText(stage.querySelector('strong'), fraction == null ? '' : percent + ' %');
+    const percent = Math.max(0, Math.min(99.9, Math.floor((fraction || 0) * 10) / 10));
+    setText(stage.querySelector('strong'), fraction == null ? '' : percent.toLocaleString(locale()) + ' %');
     const bar = stage.querySelector('progress');
     bar.hidden = fraction == null;
     bar.setAttribute('aria-label', t(label));
     bar.value = percent;
     setText(card.querySelector('.cv-speed'), [
-      reading ? t('Read {position} of {size}', {position: bytes(job.stageBytes), size: bytes(job.stageTotal)}) : '',
+      reading ? t('Read {position} of {size}', {position: amount(job.stageBytes), size: amount(job.stageTotal)}) : '',
+      rate ? amount(rate) + '/s' : '',
+      rate ? t('About {time} left in this step', {time: duration((job.stageTotal - job.stageBytes) / rate)}) : '',
       encoding ? job.worker : '',
       encoding && job.fps ? job.fps + ' fps' : '',
       encoding && job.etaSeconds > 0 ? t('About {time} left for this video', { time: duration(job.etaSeconds) }) : '',
@@ -579,7 +601,7 @@
       : t('Server responding. Waiting for the next job update.'));
   }
   function jobSignature({ updated, progress, fps, speed, etaSeconds, currentFile, worker,
-    stage, stageBytes, stageTotal, stagePercent, lastActivity, ...stable }) {
+    stage, stageBytes, stageTotal, stageRate, stagePercent, lastActivity, ...stable }) {
     return stable;
   }
   function jobCard(job) {
@@ -632,7 +654,10 @@
       const visual = element('div', undefined, 'cv-track');
       visual.setAttribute('aria-hidden', 'true');
       visual.append(element('span', undefined, 'cv-fill'));
-      meter.append(element('span', t('Overall'), 'muted'), visual, track, element('strong', undefined, 'cv-percent'));
+      const overall = job.fileNumber && job.fileCount > 1 && !mux && !job.pcPhase
+        ? t('Overall · {done} of {total} verified', {done:job.fileNumber - 1, total:job.fileCount})
+        : t('Overall');
+      meter.append(element('span', overall, 'muted'), visual, track, element('strong', undefined, 'cv-percent'));
       const stage = element('div', undefined, 'cv-phase');
       const stageBar = element('progress');
       stageBar.max = 100;
@@ -641,6 +666,8 @@
         meter,
         stage,
         element('p', undefined, 'cv-speed'),
+        element('p', undefined, 'cv-next muted'),
+        element('p', undefined, 'cv-updated muted'),
         element('p', undefined, 'cv-file conversion-path muted'),
         element('p', undefined, 'cv-stale muted'),
       );
@@ -709,7 +736,12 @@
         order.setAttribute('aria-label', t('Video order'));
         job.filmOrder.forEach((film, i) => {
           const item = element('li', MediaSeedFilms.name(film, ''));
-          if (activePhases.includes(job.status) && job.fileNumber === i + 1) item.setAttribute('aria-current', 'step');
+          if (activePhases.includes(job.status) && job.fileNumber) {
+            const current = i + 1 === job.fileNumber;
+            if (current) item.setAttribute('aria-current', 'step');
+            item.append(element('span', current ? t('In progress') :
+              i + 1 < job.fileNumber ? t('Verified') : t('Waiting'), 'cv-order-state'));
+          }
           order.append(item);
         });
         if (job.fileCount > job.filmOrder.length) order.append(element('li', '…'));

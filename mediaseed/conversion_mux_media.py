@@ -192,9 +192,9 @@ def process(queue, job, stop):
             original_audio = [s['index'] for s in before['streams'] if s['codec_type'] == 'audio']
             retained_audio = [s['index'] for s in after['streams'] if s['codec_type'] == 'audio'][1:]
             def checked_hash(path, indexes, stage, start):
-                def report(name, position, size, changed):
+                def report(name, position, size, changed, rate=None):
                     status('verifying', start + min(2.99, 3 * position / size), stage=name,
-                           stageBytes=position, stageTotal=size, lastActivity=changed)
+                           stageBytes=position, stageTotal=size, lastActivity=changed, stageRate=rate)
                 status('verifying', start, stage=stage)
                 return stream_hash(path, indexes, work, stop, cancellation, FileProgress(path, report, stage))
             source = checked_hash(picture, [old_index, *original_audio], 'checkSource', 90)

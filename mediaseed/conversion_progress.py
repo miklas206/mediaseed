@@ -15,6 +15,19 @@ class FileProgress:
         self.fd = None
         self.last = None
         self.changed = time.time()
+        self.samples = []
+
+    def read_rate(self, now, position, size):
+        # Exclude seeks, gaps and the initial probe. Never reuse estimates after a pause.
+        if self.samples:
+            at, previous, total = self.samples[-1]
+            if size != total or position <= previous or not 0 < now - at <= 10:
+                self.samples.clear()
+        self.samples.append((now, position, size))
+        self.samples = [s for s in self.samples if now - s[0] <= 30]
+        start, first, _ = self.samples[0]
+        if now - start >= 12 and position < size and self.stage != 'metadata':
+            return round((position - first) / (now - start))
 
     def sample(self, child):
         now = time.monotonic()
@@ -48,4 +61,5 @@ class FileProgress:
         if self.last != position:
             self.changed = time.time()
             self.last = position
-        self.report(self.stage, position, source.st_size, self.changed)
+        rate = self.read_rate(now, position, source.st_size)
+        self.report(self.stage, position, source.st_size, self.changed, rate)

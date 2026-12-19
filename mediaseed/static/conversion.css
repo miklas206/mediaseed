@@ -451,7 +451,25 @@ label.conversion-pick {cursor:pointer}
   font-variant-numeric:tabular-nums;
 }
 #conversions .cv-phase progress {grid-column:1/-1;width:100%;height:6px;accent-color:var(--good,var(--accent))}
-#conversions .cv-speed:empty {display:none}
+#conversions :is(.cv-speed,.cv-next,.cv-updated):empty {display:none}
+#conversions .conversion-running :is(.cv-speed,.cv-next,.cv-updated) {
+  grid-column:1/-1;
+  margin:0;
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+}
+#conversions .cv-next {font-size:.87rem}
+#conversions .cv-updated {font-size:.8rem}
+#conversions .cv-order-state {display:inline-block;margin-inline-start:.6em;font-size:.81rem;font-weight:600}
+#conversions .conversion-running .cv-meter {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:7px 12px;
+  font-variant-numeric:tabular-nums;
+}
+#conversions .cv-meter .cv-track {grid-column:1/-1;grid-row:2}
+#conversions .cv-meter .cv-percent {grid-column:2;grid-row:1}
+#conversions .conversion-running .cv-phase {margin-top:4px}
 #conversions .cv-location {display:grid;gap:4px;margin-block:12px;overflow-wrap:anywhere}
 #conversions .cv-location strong {font-size:.82rem;color:var(--muted)}
 #conversions .cv-job-order [aria-current] {font-weight:700;color:var(--accent)}

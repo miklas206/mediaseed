@@ -67,11 +67,11 @@ def process(queue, job, roots):
         # These weights express workflow completion, not a prediction of time.
         stages = {'backup': (90, 2), 'merge': (92, 3), 'metadata': (95, 0),
                   'checkSource': (95, 2), 'checkCopy': (97, 2.9)}
-        def report(stage, position=None, size=None, changed=None):
+        def report(stage, position=None, size=None, changed=None, rate=None):
             nonlocal metrics
             base, span = stages[stage]
             metrics = {'stage':stage, 'stageBytes':position, 'stageTotal':size,
-                       'lastActivity':changed, 'fps':None, 'etaSeconds':None}
+                       'lastActivity':changed, 'stageRate':rate, 'fps':None, 'etaSeconds':None}
             percent = base + span * (position / size if size else 0)
             status('verifying', (100 * index + percent) / len(job['files']))
         original = file_path(source, entry['name'])
@@ -100,7 +100,10 @@ def process(queue, job, roots):
         status('encoding', 100*index/len(job['files']))
         file_started=time.time()
         last_count, changed = None, file_started
-        with (work/'encoder.log').open('a') as log:
+        log_path = work/'encoder.log'
+        # A previous film (or a failed attempt) may already have written frame counters.
+        log_start = log_path.stat().st_size if log_path.exists() else 0
+        with log_path.open('a') as log:
             child = subprocess.Popen(command(original,partial,job['bitrate'],before,reader=reader,options=options), stdout=log, stderr=log, start_new_session=True)
             try:
                 expected = max(1, float(before['format']['duration'])*float(Fraction(video(before)['avg_frame_rate'])))
@@ -110,7 +113,7 @@ def process(queue, job, roots):
                     if partial.exists() and partial.stat().st_size >= entry['size']:
                         raise ValueError('The converted result does not save space')
                     with (work/'encoder.log').open('rb') as stream:
-                        stream.seek(max(0,os.fstat(stream.fileno()).st_size-8192))
+                        stream.seek(max(log_start,os.fstat(stream.fileno()).st_size-8192))
                         tail=stream.read()
                         frames=re.findall(rb'\b(\d+)(?:/\d+)? frames:',tail)
                     if frames:

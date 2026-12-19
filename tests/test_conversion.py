@@ -632,12 +632,13 @@ def test_conversion_reports_output_and_keeps_only_current_metrics(setup):
     assert video['outputFile'].endswith('-MDTECH.mkv')
     assert Path(video['outputFolder']) / video['outputFile'] == Path(job['destination']) / entry['output']
     assert video['fps'] == 38.4 and video['etaSeconds'] == 60
-    audio = send('verifying', stage='merge', stageBytes=12, stageTotal=30, lastActivity=42)
+    audio = send('verifying', stage='merge', stageBytes=12, stageTotal=30, lastActivity=42, stageRate=2)
+    assert audio['stageRate'] == 2
     assert audio['stage'] == 'merge' and audio['stageTotal'] == 30
     assert audio['stageBytes'] == 12 and audio['lastActivity'] == 42
     assert audio['fps'] is audio['etaSeconds'] is audio['stagePercent'] is None
     legacy = send('verifying', fps=38.4, etaSeconds=60)
-    assert all(legacy[k] is None for k in ('stage','stageBytes','stageTotal','lastActivity','fps','etaSeconds'))
+    assert all(legacy[k] is None for k in ('stage','stageBytes','stageTotal','stageRate','lastActivity','fps','etaSeconds'))
 
 
 def test_file_progress_follows_input_only_and_handles_missing_process(tmp_path):
@@ -657,7 +658,25 @@ def test_file_progress_follows_input_only_and_handles_missing_process(tmp_path):
             meter.sample(SimpleNamespace(pid=os.getpid()))
             meter.sample(SimpleNamespace(pid=os.getpid()))
     assert [r[:3] for r in reports] == [('checkSource', n, 8) for n in (2, 4, 4)]
-    assert reports[-1][-1] == reports[-2][-1]
+    assert reports[-1][3] == reports[-2][3]
     meter.next_sample = 0
     meter.sample(SimpleNamespace(pid=-1))
     assert len(reports) == 3
+
+
+def test_stage_read_rate_requires_continuous_progress_and_resets(tmp_path):
+    from mediaseed.conversion_progress import FileProgress
+    meter = FileProgress(tmp_path, None, 'checkSource')
+    for t in (0, 3, 6, 9):
+        assert meter.read_rate(t, t * 10, 1000) is None
+    assert meter.read_rate(12, 120, 1000) == 10
+    assert meter.read_rate(15, 120, 1000) is None
+    assert meter.read_rate(18, 110, 1000) is None
+    assert meter.read_rate(40, 350, 1000) is None
+    for t in (43, 46, 49, 52):
+        rate = meter.read_rate(t, 350 + 20 * (t - 40), 1000)
+    assert rate == 20
+    assert meter.read_rate(55, 1000, 1000) is None
+    meter.stage = 'metadata'
+    for i in range(8):
+        assert meter.read_rate(60 + i * 3, i * 50, 900) is None

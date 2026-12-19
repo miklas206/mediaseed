@@ -1,6 +1,18 @@
 // Account language; English source keys and Danish translations.
 (() => {
 const messages = {
+  "Overall · {done} of {total} verified": "Samlet · {done} af {total} godkendt",
+  "Next · Check the copied audio": "Derefter · Kontrol af kopiens lyd",
+  "Next · {film}": "Næste film · {film}",
+  "Next · Final checks": "Derefter · Afsluttende kontrol",
+  "Next · Combine video and audio": "Derefter · Samling af video og lyd",
+  "Next · Tracks and chapters": "Derefter · Spor og kapitler",
+  "Audio and checks follow the video": "Efter videoen følger lyd og kontrol",
+  "About {time} left in this step": "Ca. {time} tilbage af dette trin",
+  "Updated {seconds} s ago": "Opdateret for {seconds} sek. siden",
+  "Updated {time} ago": "Opdateret for {time} siden",
+  "In progress": "I gang",
+  "Waiting": "Afventer",
   "Checking the converted copy against the upload · {percent}%. You can close this window. Nothing will be deleted.": "Kontrollerer kopien mod uploaden · {percent} %. Du kan lukke vinduet. Ingen filer bliver slettet.",
   "The converted video could not be verified against its upload.": "Kopien kunne ikke bekræftes ud fra uploaden. Originalen bevares.",
   "The converted video is still being checked.": "Kopien kontrolleres stadig. Vent med at fjerne originalen.",

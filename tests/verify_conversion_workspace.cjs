@@ -567,10 +567,28 @@ async function scenario(browser, width, nav) {
       await active.evaluate(el => window.scrollBy(0,el.getBoundingClientRect().top - 88));
       await page.screenshot({path:path.join(process.env.NFO_SHOTS, 'status-' + width + '.png')});
     }
+    Object.assign(data.jobs[0], {fileNumber:2, stage:'checkSource',stageBytes:24.75*G,stageRate:32*1024**2,
+      progress:39.33,film:{displayTitle:'Moonrise',releaseYear:2009},
+      outputFile:'Moonrise.2009.NORDiC.2160p.TrueHD.Atmos.7.1.H265.30Mbps-MDTECH.mkv'});
+    await refresh();
+    await expect(active.locator('.cv-meter')).toContainText(language === 'da' ? '1 af 5 godkendt' : '1 of 5 verified');
+    await expect(active.locator('.cv-phase strong')).toHaveText(language === 'da' ? '82,5 %' : '82.5 %');
+    await expect(active.locator('.cv-speed')).toContainText('MiB/s');
+    await expect(active.locator('.cv-speed')).toContainText(language === 'da' ? 'tilbage af dette trin' : 'left in this step');
+    await expect(active.locator('.cv-next')).toContainText(language === 'da' ? 'kopiens lyd' : 'copied audio');
+    await expect(active.locator('.cv-updated')).toContainText(language === 'da' ? '2 sek.' : '2 s ago');
+    await expect(active.locator('.cv-order-state')).toHaveCount(5);
+    await geometry(page,'live progress');
+    if (process.env.NFO_SHOTS && engine === 'chromium') {
+      await active.evaluate(el => window.scrollBy(0,el.getBoundingClientRect().top - 132));
+      await page.screenshot({path:path.join(process.env.NFO_SHOTS, 'live-' + width + '.png')});
+    }
     await summary.evaluate(el => { window.originalSummary = el; });
     Object.assign(data.jobs[0], {stage:'checkCopy',stageBytes:15*G,lastActivity:9800});
     await refresh();
     await expect(active.locator('.cv-phase strong')).toHaveText('50 %');
+    await expect(active.locator('.cv-speed')).not.toContainText('MiB/s');
+    await expect(active.locator('.cv-next')).toContainText('Planets');
     await expect(note).toContainText(language === 'da' ? 'Ingen målbar' : 'No measured');
     assert(await summary.evaluate(el => window.originalSummary === el && el.parentElement.open));
     Object.assign(data.jobs[0], {stage:null,stageTotal:null,updated:9700,lastActivity:null});
