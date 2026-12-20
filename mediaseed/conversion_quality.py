@@ -5,7 +5,7 @@ from fractions import Fraction
 
 
 RATES = (20, 30, 40)
-SCHEMA = 3
+SCHEMA = 4
 
 
 def stream_rate(stream):
@@ -40,7 +40,7 @@ def audio_label(stream):
 
 
 def describe(data):
-    from mediaseed.conversion_audio import RATE, extra_signature, source_track
+    from mediaseed.conversion_audio import audio_plan
     stream = next((s for s in data['streams'] if s['codec_type'] == 'video'
                    and not s.get('disposition', {}).get('attached_pic')), None)
     if not stream:
@@ -49,8 +49,10 @@ def describe(data):
     if not math.isfinite(duration) or not 0 < duration < 7 * 86400:
         raise ValueError('Invalid video duration')
     audio = [s for s in data['streams'] if s['codec_type'] == 'audio']
-    main = source_track(data)
-    extra = RATE if extra_signature(data) else 0
+    order = audio_plan(data)
+    main = next((track for i, track in order if i is not None), None)
+    backup = next((track for i, track in order if i is None), None)
+    extra = backup['bit_rate'] if backup else 0
     try:
         fps = float(Fraction(str(stream.get('avg_frame_rate'))))
     except (ValueError, ZeroDivisionError, OverflowError):
@@ -67,6 +69,7 @@ def describe(data):
         'audioCount': len(audio), 'audioBps': sum(audio_rate(s) for s in audio),
         'audioEstimated': any(not stream_rate(s) for s in audio), 'extraBps': extra,
         'audioFormats': list(dict.fromkeys(audio_label(s) for s in audio))[:16],
+        'backupLabel': backup['tags']['title'] if backup else None,
         'mainAudio': audio_label(main) if main else None,
     }
 
@@ -98,6 +101,7 @@ def measured(data, size, source, source_size):
     before = describe(source)
     return {'videoBps': result['videoBps'], 'totalBps': round(size*8/result['duration']),
             'sourceVideoBps': before['videoBps'], 'sourceTotalBps': round(source_size*8/before['duration']),
+            'backupLabel': before['backupLabel'] if result['audioCount'] > before['audioCount'] else None,
             'backupAdded': result['audioCount'] > before['audioCount'],
             'audioCount': before['audioCount'], 'audioFormats': before['audioFormats'],
             'width': result['width'], 'height': result['height'], 'dv': result['dv'], 'hdr': result['hdr']}

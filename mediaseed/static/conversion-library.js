@@ -586,7 +586,7 @@
     const rate = Number($("rate").value);
     quality.textContent = MediaSeedConversionOptions.targetNote(rate, !!$("pc").value)
       + " " + t("All original audio, including Atmos, is kept.")
-      + " " + t("We keep all originals. TrueHD Atmos comes first. Other E-AC-3 tracks go last unless they are the only Atmos option. If needed, surround gets a lossy AC-3 5.1 backup at 640 kbit/s without Atmos. Stereo stays stereo.");
+      + " " + t("All original tracks are preserved. TrueHD Atmos comes first, then original E-AC-3 Atmos if TrueHD Atmos is missing. For older players we reuse suitable AC-3 in the main language or add a lossy copy without Atmos. Mono and stereo keep their channel count.");
     const rows = [...selected.values()];
     $("review-list").querySelectorAll(".cv-quality").forEach((line, i) => {
       line.textContent = MediaSeedConversionOptions.qualityLine(rows[i]?.header, rate);

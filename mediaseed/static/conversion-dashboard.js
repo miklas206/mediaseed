@@ -534,7 +534,7 @@
   }
   const stageLabels = {
     video: 'Encoding video',
-    backup: 'Creating AC-3 5.1',
+    backup: 'Creating AC-3 backup',
     merge: 'Combining video and audio',
     metadata: 'Checking tracks and chapters',
     checkSource: 'Checking the original audio',
@@ -727,7 +727,7 @@
         details.append(element('p', (job.fileCount > 1 ? name + ' · ' : '') +
           t('Video {from} → {to} Mbit/s · Total {total} Mbit/s', {
             from: rate(stats.sourceVideoBps), to: rate(stats.videoBps), total: rate(stats.totalBps),
-          }) + (stats.backupAdded ? (job.audioEac3 ? ' · + E-AC-3 5.1' : ' · + AC-3 5.1') : ''), 'muted'));
+          }) + (stats.backupAdded ? (job.audioEac3 ? ' · + E-AC-3 5.1' : ' · + ' + (stats.backupLabel || 'AC-3 5.1')) : ''), 'muted'));
       }
     }
     if (named) location(t('Source name'), job.name);

@@ -20,7 +20,7 @@ from mediaseed.conversion_naming import output_name
 from mediaseed.conversion_decoder import select_decoder
 from mediaseed.conversion_options import protected_options
 from mediaseed.conversion_media import command, probe, restore_flags, validate, video
-from mediaseed.conversion_audio import AudioIntegrityError, prepare_audio, verify_originals
+from mediaseed.conversion_audio import AudioIntegrityError, audio_policy, prepare_audio, verify_originals
 from mediaseed.conversion_mux_media import Interrupted
 
 STOP = threading.Event()
@@ -44,7 +44,7 @@ def process(queue, job, roots):
     identifier = job['id']
     base_options=protected_options(job.get('options'))
     measurements=[]
-    legacy = job.get("audioEac3") is True
+    policy = audio_policy(job)
     if not re.fullmatch('[a-f0-9]{32}', identifier): raise ValueError('Invalid identity')
     work, source = Path(job['work']), Path(job['source'])
     if (job['bitrate'] not in (20,30,40) or not contained(source, roots)
@@ -84,8 +84,8 @@ def process(queue, job, roots):
         def check_copy(path):
             report('metadata')
             after = probe(path)
-            validate(before, after, options=options, compatibility=True, legacy=legacy)
-            measurements.append(verify_originals(original, path, before, after, work, STOP, cancellation, report, legacy=legacy))
+            validate(before, after, options=options, compatibility=True, audio_policy=policy)
+            measurements.append(verify_originals(original, path, before, after, work, STOP, cancellation, report, policy=policy))
             if fingerprint(original) != entry['identity']: raise ValueError('Original changed')
         if target.exists():
             status('verifying', 100*index/len(job['files']))
@@ -132,10 +132,10 @@ def process(queue, job, roots):
             if child.returncode != 0: raise ValueError('Encoding failed')
         metrics={}
         status('verifying', 100*(index+.9)/len(job['files']))
-        prepare_audio(before,partial,options,cancelled,original,report,legacy=legacy)
+        prepare_audio(before,partial,options,cancelled,original,report,policy=policy)
         report('metadata')
         if cancelled():break
-        restore_flags(before, partial, options=options, report=report, cancelled=cancelled, legacy=legacy)
+        restore_flags(before, partial, options=options, report=report, cancelled=cancelled, audio_policy=policy)
         if cancelled(): break
         try: check_copy(partial)
         except Interrupted: break
@@ -158,7 +158,7 @@ def process(queue, job, roots):
     identities = {output_name(f): fingerprint(file_path(result, output_name(f))) for f in job['files']}
     if sum(v[0] for v in identities.values()) >= job['originalBytes']:
         raise ValueError('The converted result does not save space')
-    atomic(result/'.mediaseed-converted.json', {'id':identifier, 'verified':True, 'files':list(identities), 'identities':identities, 'companionIdentities':companions, 'bitrate':job['bitrate'],'options':base_options,'audioEac3' if legacy else 'audioAc3Backup':True,
+    atomic(result/'.mediaseed-converted.json', {'id':identifier, 'verified':True, 'files':list(identities), 'identities':identities, 'companionIdentities':companions, 'bitrate':job['bitrate'],'options':base_options,policy:True,
         'audioVerified':True, 'measured':measurements})
     status('ready',100)
 
@@ -196,7 +196,7 @@ def main():
             ready=False
         def heartbeat():
             while not STOP.is_set():
-                atomic(queue/'worker.json', {'at':time.time(),'ready':ready,'capabilities':['conversion-options-v1','conversion-audio-v2','ac3-backup-v1','audio-copy-sha256']})
+                atomic(queue/'worker.json', {'at':time.time(),'ready':ready,'capabilities':['conversion-options-v1','conversion-audio-v2','ac3-backup-v2','audio-copy-sha256']})
                 STOP.wait(5)
         threading.Thread(target=heartbeat,daemon=True).start()
         def analysis():

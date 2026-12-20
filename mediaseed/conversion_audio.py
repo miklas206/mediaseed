@@ -8,8 +8,32 @@ from pathlib import Path
 from mediaseed.conversion_progress import FileProgress
 from mediaseed.conversion_options import language, selected_streams
 
-TITLE = 'AC-3 5.1 · 640 kbit/s'
-RATE = 640_000
+# Old requests may have already finished some files. Keep their original contract.
+ALL = 'audioAc3All'
+SURROUND = 'audioAc3Backup'
+DDP = 'audioEac3'
+
+
+def audio_policy(job):
+    return next((key for key in (ALL, SURROUND, DDP) if job.get(key) is True), SURROUND)
+
+
+def backup_format(source):
+    channels = source.get('channels') or 0
+    if channels >= 6:
+        return 6, '5.1(side)', 640_000
+    if channels == 1:
+        return 1, 'mono', 192_000
+    if channels in (3, 4, 5):
+        layout = source.get('channel_layout', '')
+        if layout in ('2.1', '3.0', '3.0(back)', '3.1', '4.0', 'quad', 'quad(side)', '4.1', '5.0', '5.0(side)'):
+            return channels, layout, 448_000
+    return 2, 'stereo', 256_000
+
+
+def layout_label(layout):
+    name = layout.split('(')[0]
+    return {'mono':'1.0', 'stereo':'2.0', 'quad':'4.0'}.get(name, name)
 
 
 def main_tracks(data, options=None):
@@ -40,53 +64,67 @@ def atmos(track):
         re.search(r'\b(atmos|joc)\b', track.get('profile') or '', re.I))
 
 
-def source_track(data, options=None):
+def source_track(data, options=None, policy=ALL):
     def rank(s):
         codec = s.get('codec_name', '')
         lossless = codec in ('truehd', 'flac', 'alac') or codec.startswith('pcm_') or (
             codec == 'dts' and 'DTS-HD MA' in s.get('profile', ''))
+        if policy == ALL:
+            return (surround(s), min(6, s.get('channels', 0)), lossless, codec == 'truehd',
+                    atmos(s), s.get('channels', 0))
         return (surround(s), codec == 'truehd', lossless, atmos(s), s.get('channels', 0))
     return max(main_tracks(data, options), key=rank, default=None)
 
 
-def extra_signature(data, options=None, legacy=False):
-    source = source_track(data, options)
-    if source is None or not surround(source):
+def backup_track(data, options=None, policy=ALL):
+    source = source_track(data, options, policy)
+    if source is None or (policy != ALL and not surround(source)):
         return None
-    codec = 'eac3' if legacy else 'ac3'
-    if any(s.get('codec_name') == codec and surround(s) for s in main_tracks(data, options)):
-        return None
-    title = 'E-AC-3 5.1 · 768 kbit/s' if legacy else TITLE
-    return (codec, source.get('tags', {}).get('language', 'und'), 6, title, 0, 0)
+    codec = 'eac3' if policy == DDP else 'ac3'
+    channels, layout, rate = backup_format(source) if policy == ALL else (6, '5.1(side)', 640_000)
+    if policy == DDP:
+        rate = 768_000
+    for track in main_tracks(data, options):
+        if track.get('codec_name') != codec:
+            continue
+        suitable = track.get('channels', 0) >= channels if policy == ALL else surround(track)
+        if suitable:
+            return None
+    name = 'E-AC-3' if policy == DDP else 'AC-3'
+    title = f'{name} {layout_label(layout)} · {rate // 1000} kbit/s'
+    return dict(codec_name=codec, channels=channels, channel_layout=layout, bit_rate=rate,
+                tags=dict(language=source.get('tags', {}).get('language', 'und'), title=title))
 
 
-def audio_plan(data, options=None, legacy=False):
+def audio_plan(data, options=None, policy=ALL):
     """Output sequence of (original audio ordinal or None for backup, expected metadata)."""
     originals = selected_streams(data, 'audio', options)
     entries = list(enumerate(originals))
-    extra = extra_signature(data, options, legacy)
+    extra = backup_track(data, options, policy)
     if extra:
-        codec, lang, channels, title, _, _ = extra
-        entries.append((None, dict(codec_name=codec, channels=channels,
-                                   tags=dict(language=lang, title=title))))
+        entries.append((None, extra))
     main = main_tracks(data, options)
-    if legacy or not main:
+    if policy == DDP or not main:
         return entries
     # Keep the programme language and avoid promoting commentary or a dub.
     # An Atmos stream carried only by DD+ is still the primary Atmos track.
-    primary = source_track(data, options)
+    primary = source_track(data, options, policy)
+    required_channels = backup_format(primary)[0]
+    def suitable(track):
+        return surround(track) if policy == SURROUND else track.get('channels', 0) >= required_channels
+
     immersive = [s for s in main if atmos(s)]
     if immersive:
         primary = max(immersive, key=lambda s: (s['codec_name'] == 'truehd', s.get('channels', 0)))
     elif primary.get('codec_name') == 'eac3':
-        primary = next((s for s in main if s.get('codec_name') != 'eac3' and surround(s)),
+        primary = next((s for s in main if s.get('codec_name') != 'eac3' and suitable(s)),
                        None if extra else primary)
 
     def priority(entry):
         index, track = entry
         if track is primary:
             return 0
-        if index is None or (track.get('codec_name') == 'ac3' and surround(track)
+        if index is None or (track.get('codec_name') == 'ac3' and suitable(track)
                              and any(track is s for s in main)):
             return 1
         return 3 if track.get('codec_name') == 'eac3' else 2
@@ -110,15 +148,15 @@ def mux_order(target, original, plan):
     return ','.join(order)
 
 
-def prepare_audio(data,target,options=None,cancelled=lambda:False,original=None,report=None,legacy=False):
+def prepare_audio(data,target,options=None,cancelled=lambda:False,original=None,report=None,policy=ALL):
     """For MKV, take audio directly from the source. NVEncC can drop trailing packets."""
     selected=selected_streams(data,'audio',options)
     direct = original is not None and Path(original).suffix.lower() in ('.mkv','.webm') and bool(selected)
-    plan = audio_plan(data, options, legacy)
+    plan = audio_plan(data, options, policy)
     backup = next((s for i, s in plan if i is None), None)
     if not direct and [i for i, _ in plan] == list(range(len(selected))):
         return
-    source = source_track(data, options)
+    source = source_track(data, options, policy)
     target=Path(target)
     audio=target.with_suffix('.backup.mka');merged=target.with_suffix('.audio.mkv')
     def run(args,stage,source_path,allowed=(0,)):
@@ -143,8 +181,8 @@ def prepare_audio(data,target,options=None,cancelled=lambda:False,original=None,
                       '--no-chapters','--no-global-tags','--no-buttons',str(original)]
         if backup:
             args=['ffmpeg','-nostdin','-v','error','-xerror','-protocol_whitelist','file','-y','-i',str(original if direct else target),'-map',f'0:a:{selected.index(source)}',
-                  '-map_metadata','-1','-map_chapters','-1','-c:a',backup['codec_name'],'-b:a',str(768000 if legacy else RATE),'-ar','48000',
-                  '-ac','6','-channel_layout','5.1(side)']
+                  '-map_metadata','-1','-map_chapters','-1','-c:a',backup['codec_name'],'-b:a',str(backup['bit_rate']),'-ar','48000',
+                  '-ac',str(backup['channels']),'-channel_layout',backup['channel_layout']]
             args+=['-metadata:s:a:0','language='+source.get('tags',{}).get('language','und'),
                    '-metadata:s:a:0','title='+backup['tags']['title'],'-disposition:a:0','0',str(audio)]
             if not run(args,'backup',original if direct else target):return
@@ -159,7 +197,7 @@ class AudioIntegrityError(ValueError):
     pass
 
 
-def verify_originals(source, target, before, after, work, stop, cancellation, report=None, legacy=False):
+def verify_originals(source, target, before, after, work, stop, cancellation, report=None, policy=ALL):
     """Hash the compressed payload of each original stream in order, never decoded PCM."""
     from mediaseed.conversion_mux_media import stream_hash
     from mediaseed.conversion_quality import measured
@@ -168,7 +206,7 @@ def verify_originals(source, target, before, after, work, stop, cancellation, re
         return [s for s in data['streams'] if s['codec_type'] == 'audio']
 
     original = tracks(before)
-    order = [i for i, _ in audio_plan(before, legacy=legacy)]
+    order = [i for i, _ in audio_plan(before, policy=policy)]
     output = tracks(after)
     if len(output) != len(order):
         raise AudioIntegrityError('Unexpected audio track count')
@@ -181,7 +219,7 @@ def verify_originals(source, target, before, after, work, stop, cancellation, re
                 return float(stream.get('start_time', 0)) - float(video(data).get('start_time', 0))
             if None in order:
                 backup = output[order.index(None)]
-                main = source_track(before)
+                main = source_track(before, policy=policy)
                 if main is None or abs(offset(backup, after) - offset(main, before)) > .08:
                     raise ValueError('Backup audio offset changed')
                 def duration(track):

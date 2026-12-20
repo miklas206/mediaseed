@@ -138,7 +138,7 @@ async function intercept(page, data) {
           ready: data.ready,
           reason: data.ready ? '' : 'Offline',
           jobs: data.jobs, serverTime: 10000,
-          capabilities: ['conversion-options-v1', 'conversion-audio-v2','ac3-backup-v1', 'audio-copy-sha256'],
+          capabilities: ['conversion-options-v1', 'conversion-audio-v2','ac3-backup-v2', 'audio-copy-sha256'],
         });
       case 'conversions/preferences':
         return reply({ release_tag: 'Test', bitrate: 30, options: { dolby_vision: false } });
@@ -177,7 +177,7 @@ async function intercept(page, data) {
       }
       default:
         if (key.includes('/quality/'))
-          return reply({name: filename, size: 39 * G, quality: {videoBps: 58e6, sizes: {20: 17 * G, 30: 24 * G, 40: 32 * G}, mainAudio: 'Dolby TrueHD Atmos 7.1', extraBps: 640000}});
+          return reply({name: filename, size: 39 * G, quality: {videoBps: 58e6, sizes: {20: 17 * G, 30: 24 * G, 40: 32 * G}, mainAudio: 'FLAC 2.0', extraBps: 256000, backupLabel: 'AC-3 2.0 · 256 kbit/s'}});
         if (key.startsWith('conversions/torrents/'))
           return reply({
             name: 'Film 1', qualityAvailable: true,
@@ -659,7 +659,7 @@ async function scenario(browser, width, nav) {
     await geometry(page, 'single');
     await dialog.locator('.conversion-advanced summary').click();
     await expect(dialog.locator('[data-option=audio]')).toHaveCount(0);
-    await expect(dialog.locator('.cv-quality')).toContainText('AC-3 5.1');
+    await expect(dialog.locator('.cv-quality')).toContainText('AC-3 2.0 · 256 kbit/s');
     for (const [key, checked] of Object.entries({attachments:true,archive_nfo:true,copy_nfo:false,copy_images:false,external_subtitles:true,chapters:true})) {
       const field = dialog.locator('[data-option=' + key + ']');
       assert.equal(await field.isChecked(),checked,key);

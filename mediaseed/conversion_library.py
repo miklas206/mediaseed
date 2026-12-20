@@ -664,7 +664,7 @@ class Library:
                     created=time.time(),
                     status="queued",
                     kind="library",
-                    audioAc3Backup=True,
+                    audioAc3All=True,
                     hash="",
                     added=None,
                     name=name,
